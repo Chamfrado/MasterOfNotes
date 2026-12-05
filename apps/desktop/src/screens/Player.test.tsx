@@ -173,6 +173,9 @@ describe("Player", () => {
     expect(screen.getByText("Modo letra")).toBeInTheDocument();
     fireEvent.ended(video);
     expect(await screen.findByRole("heading", { name: "Analisando a letra…" })).toBeInTheDocument();
+    // Re-QA N7: no skip before finish_performance is in Rust (its first progress message);
+    // an earlier abort would drop the run and finish would fail with no_performance.
+    expect(screen.queryByRole("button", { name: "Pular análise da letra" })).toBeNull();
     act(() => report(0.6));
     expect(screen.getByRole("progressbar", { name: "Análise da letra" })).toHaveAttribute("value", "0.6");
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
