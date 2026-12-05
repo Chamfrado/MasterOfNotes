@@ -6,7 +6,7 @@
 
 - **O áudio do microfone nunca é gravado.** Ele é analisado dentro do seu computador e descartado. Na [pontuação pela letra](17-pontuacao-pela-letra.md), a voz fica na memória até o fim da música e é descartada depois da análise, sem ir para o disco.
 - **Tudo fica no seu computador.** Não há conta, cadastro, nuvem nem envio de dados de uso.
-- **A internet só é usada quando você pede:** para procurar atualizações (se você permitir), para buscar e baixar [músicas do YouTube](15-musicas-do-youtube.md) e as ferramentas que fazem isso, para buscar letras no LRCLIB (se você permitir) e para baixar o modelo de fala.
+- **A internet só é usada quando você pede ou liga a opção:** para procurar atualizações (se você permitir), para buscar e baixar [músicas do YouTube](15-musicas-do-youtube.md) e as ferramentas que fazem isso, para buscar letras no LRCLIB (se você permitir; com a opção ligada, a fila também busca sozinha ao preparar uma música do YouTube) e para baixar o modelo de fala.
 - **O acesso pelo celular fica na rede da sua casa** e vem desligado. Veja [Rede local (celular)](#rede-local-celular).
 
 ## O microfone
@@ -51,14 +51,14 @@ Para apagar tudo, desinstale o app e apague a pasta `%APPDATA%\com.masterofnotes
 
 ## Internet
 
-O app só acessa a internet nestes casos, sempre por uma ação sua:
+O app só acessa a internet nestes casos, sempre por uma ação sua ou por uma opção que você ligou:
 
 - **Verificação de atualizações**, na página de versões do projeto no GitHub: automática ao abrir o app, **só se você ligar** **Verificar atualizações ao abrir** (vem desligado), ou quando você clica em **Verificar agora**.
 - **Instalar as ferramentas do YouTube** (quando você clica em **Instalar**): o app baixa o yt-dlp e o ffmpeg dos sites oficiais. **Atualizar yt-dlp** também baixa a versão nova do site oficial do yt-dlp.
 - **Músicas do YouTube**: quando você (ou alguém pelo celular) busca ou adiciona um vídeo, e quando a fila que você montou prepara uma música. Quem acessa o YouTube é o yt-dlp, **sem login e sem os cookies do seu navegador**.
 - **Buscar letra** (quando você clica em **Buscar letra**, ou quando a fila prepara uma música do YouTube sem letra), **só se você ligar** **Buscar letras na internet** em Ajustes (vem desligado): o app pergunta ao [LRCLIB](https://lrclib.net) pela letra e manda **só o título, o artista e a duração** da música.
 - **Legendas do YouTube** (quando você clica no botão, numa música do YouTube): o yt-dlp pede ao YouTube a legenda do vídeo.
-- **Instalar modelo de fala** (quando você clica no botão, depois do aceite): o app baixa o modelo de reconhecimento de fala uma vez, da página oficial, e confere os arquivos. O reconhecimento em si roda sem internet.
+- **Instalar modelo de fala** (quando você clica no botão, depois do aceite): o app baixa o modelo de reconhecimento de fala uma vez, da conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT), e confere cada arquivo antes de usar. O reconhecimento em si roda sem internet.
 
 O app **não baixa** o modelo de separação: quem baixa é você, pelo navegador, na página da fonte.
 

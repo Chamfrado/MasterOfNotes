@@ -281,6 +281,7 @@ Ligar o modo em Ajustes não basta: a apresentação só é pontuada pela letra 
 - *"Esta música não tem letra ativa: a nota desta apresentação é só de afinação."* Dê uma letra à música, na seção **Letra** da tela dela (veja [A letra da música](17-pontuacao-pela-letra.md#a-letra-da-música)).
 - *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."* Instale o modelo em **Ajustes → Pontuação da letra** (veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala)).
 - *"A análise da letra falhou: a apresentação foi gravada só com a nota de afinação."* Cante de novo. Se repetir, remova e instale o modelo de fala outra vez.
+- *"A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação."* Alguém clicou em **Pular análise da letra** (veja [Cantando no modo letra](17-pontuacao-pela-letra.md#cantando-no-modo-letra)).
 
 A música também precisa de referência melódica, como em qualquer pontuação.
 
@@ -318,7 +319,7 @@ O LRCLIB é um serviço comunitário e gratuito, sem garantia de funcionamento. 
 - *"O LRCLIB pediu para esperar um pouco. Tente de novo em instantes."*;
 - *"O LRCLIB não respondeu como esperado. Tente de novo mais tarde."*
 
-Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** (músicas do YouTube) ou **Gerar da voz** (músicas da biblioteca). A fila nunca falha por causa da letra: com o modelo de fala instalado, ela reconhece a letra na voz da música; sem ele, a música fica pronta sem letra.
+Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** (músicas do YouTube) ou **Gerar da voz** (músicas da biblioteca). A fila nunca falha por causa da letra: com o modelo de fala instalado (e ninguém cantando no modo letra), ela reconhece a letra na voz da música; senão, a música fica pronta sem letra.
 
 ### "Este vídeo não tem legendas em português ou inglês."
 
@@ -330,7 +331,7 @@ A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajuste
 
 ### A tela "Analisando a letra…" não deixa sair
 
-É de propósito: se você saísse no meio, a nota se perderia. A análise leva alguns segundos. Depois, o Resultado aparece sozinho.
+É de propósito: o **Esc** não sai da tela, para a nota não se perder. A análise leva alguns segundos, e depois o Resultado aparece sozinho. Se não quiser esperar, clique em **Pular análise da letra**: a apresentação é gravada só com a nota de afinação, e o Resultado mostra o motivo.
 
 ## Geral
 
@@ -344,7 +345,7 @@ Não há versão normal mais nova que a sua. Versões de testes, quando houver, 
 
 ### Funciona sem internet?
 
-Sim: tudo que está no computador funciona sem internet, inclusive as músicas que você já baixou do YouTube. A internet só é usada quando você pede: para procurar atualizações (se você permitir), para instalar ou atualizar as ferramentas do YouTube, para buscar e baixar músicas de lá, para buscar letras no LRCLIB (se você permitir) e para baixar o modelo de fala. A pontuação pela letra roda no computador, sem internet. O acesso pelo celular usa só o Wi-Fi da casa, sem internet. Veja [Privacidade](12-privacidade.md#internet).
+Sim: tudo que está no computador funciona sem internet, inclusive as músicas que você já baixou do YouTube. A internet só é usada quando você pede ou liga a opção: para procurar atualizações (se você permitir), para instalar ou atualizar as ferramentas do YouTube, para buscar e baixar músicas de lá, para buscar letras no LRCLIB (se você permitir; com a opção ligada, a fila também busca sozinha) e para baixar o modelo de fala. A pontuação pela letra roda no computador, sem internet. O acesso pelo celular usa só o Wi-Fi da casa, sem internet. Veja [Privacidade](12-privacidade.md#internet).
 
 ### Funciona no Mac ou no Linux?
 
