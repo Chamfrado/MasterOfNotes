@@ -57,6 +57,11 @@ As ferramentas ficam em `%APPDATA%\com.masterofnotes.karaoke\tools\`. **Remover*
 
 *Títulos e canais de exemplo, inventados.*
 
+**O que não dá para baixar:**
+
+- vídeos com **mais de 20 minutos**: *"Vídeo longo demais (máximo de 20 minutos)."*;
+- **transmissões ao vivo e estreias**: *"Transmissões ao vivo e estreias não são aceitas."* Elas também não aparecem nos resultados da busca.
+
 Se você adicionar de novo um vídeo que já está na biblioteca, o app **não baixa outra vez**: avisa *"“<título>” já está na biblioteca."* Se o arquivo dela foi apagado ou sumiu da pasta, o app baixa de novo.
 
 ## O que acontece no preparo
@@ -84,6 +89,8 @@ Um karaokê não tem voz para o app ouvir, então ele precisa de outro vídeo da
 5. O app baixa **só o áudio** do clipe, separa a voz, anota as notas e **encaixa o tempo delas no karaokê**. O áudio do clipe é apagado no fim.
 6. Se o clipe e o karaokê combinam, a música ganha a referência (**Extraída**, **Referência experimental**). A [página da música](03-biblioteca.md#tela-da-música-detalhes) passa a mostrar também a linha **Clipe da referência**.
 
+O clipe só pode ser escolhido (ou trocado) enquanto a música espera o preparo, está **Precisa do clipe oficial** ou ficou **Sem referência**. Numa música **Pronta**, o app recusa: *"Esta música já está pronta; o clipe não pode ser trocado."* Numa música que **Falhou**, use **Tentar de novo** antes: *"O preparo desta música falhou. Use "Tentar de novo" antes de trocar o clipe."*
+
 Se o resultado escolhido em **Adicionar do YouTube** já parece karaokê (o título fala em karaoke, playback, instrumental ou "sem voz"), a janela pede o clipe logo na hora. Dá para pular com **Salvar sem o clipe (escolher depois)**.
 
 ![Janela Escolha o videoclipe oficial: o texto que explica por que o clipe é necessário, o campo "Buscar o clipe oficial ou colar o link" com a sugestão já buscada, resultados de exemplo com o botão Usar este clipe e, embaixo, Salvar sem o clipe (escolher depois).](media/youtube-clipe.png)
@@ -94,9 +101,11 @@ Se o resultado escolhido em **Adicionar do YouTube** já parece karaokê (o tít
 
 A referência criada a partir do YouTube **nunca é validada sozinha**. Antes de valer ranking, confira as notas sobre o vídeo e clique em **Validar alinhamento**, como em [Revise antes de validar](05-referencia-melodica.md#revise-antes-de-validar).
 
+E o contrário também vale: **uma referência que você validou nunca é substituída pelo preparo automático**, nem com **Tentar de novo**. Se quiser outra, troque-a você mesmo na [tela da referência](05-referencia-melodica.md).
+
 ### Quanto tempo leva
 
-O download depende da sua internet. A separação da voz leva o mesmo tempo de [Gerar automaticamente](05-referencia-melodica.md#passo-a-passo): cerca de 2,5 minutos para uma música de 4 minutos num notebook recente, e mais em computadores mais lentos. O app prepara **uma música por vez** (**Na fila de preparo** quer dizer que ela espera a vez); as que estão na fila de karaokê vêm primeiro.
+O download depende da sua internet. A separação da voz leva o mesmo tempo de [Gerar automaticamente](05-referencia-melodica.md#passo-a-passo): cerca de 2,5 minutos para uma música de 4 minutos num notebook recente, e mais em computadores mais lentos. O app prepara **uma música por vez** (**Na fila de preparo** quer dizer que ela espera a vez); as que estão na fila de karaokê vêm primeiro. Em computadores com **4 núcleos de processador ou menos**, o preparo costuma levar mais tempo que a própria música: numa festa, ponha os pedidos com bastante antecedência.
 
 Se você fechar o app no meio, o preparo recomeça da próxima vez que o app abrir, e nenhum arquivo pela metade fica na biblioteca.
 
@@ -113,7 +122,7 @@ A música fica **Falhou**, com a mensagem do motivo, e o botão **Tentar de novo
 - **Vídeo final:** na pasta da biblioteca, numa subpasta `YouTube`, com o nome `Artista - Título [código do vídeo].mp4`. Por exemplo: `Banda Exemplo - Canção Inventada [abc123XYZ_-].mp4` *(nome de exemplo)*. Caracteres que o Windows não aceita em nomes de arquivo são trocados.
 - **Arquivos temporários:** durante o preparo, o app usa uma pasta própria em `%APPDATA%\com.masterofnotes.karaoke\downloads\`. Ela é limpa ao terminar ou se algo der errado.
 - **A subpasta `YouTube` sempre entra na biblioteca**, mesmo com **Procurar também nas subpastas** desligado em Ajustes.
-- **Na Biblioteca**, a música aparece com o selo **YouTube**. Na [página da música](03-biblioteca.md#tela-da-música-detalhes), a linha **Origem** traz o link do vídeo e, para karaokês, a linha **Clipe da referência** traz o link do clipe usado. Os links abrem no navegador.
+- **Na Biblioteca**, a música aparece com o selo **YouTube**. A duração dela só aparece depois da primeira vez que a música toca. Na [página da música](03-biblioteca.md#tela-da-música-detalhes), a linha **Origem** traz o link do vídeo e, para karaokês, a linha **Clipe da referência** traz o link do clipe usado. Os links abrem no navegador.
 
 Para tirar uma música do YouTube da biblioteca, apague o arquivo na subpasta `YouTube`, como faria com qualquer vídeo. O histórico e o ranking dela continuam guardados (veja [Renomeei ou mudei um vídeo de lugar](13-problemas-e-faq.md#renomeei-ou-mudei-um-vídeo-de-lugar-perdi-o-ranking)). Se mais tarde você adicionar o mesmo link de novo, o app baixa o vídeo outra vez, e a música volta com o histórico dela.
 

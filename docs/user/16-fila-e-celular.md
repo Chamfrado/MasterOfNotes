@@ -14,7 +14,7 @@ Clique em **Fila** no menu do topo. A tela mostra a fila, o formulário **Adicio
 
 ### Adicionar à fila
 
-1. Em **Quem vai cantar**, digite o nome (até 40 letras). Se a pessoa já cantou antes no app, o nome é reconhecido (maiúsculas e minúsculas não fazem diferença), e as notas dela ficam juntas.
+1. Em **Quem vai cantar**, digite o nome (até 40 letras). Se a pessoa já cantou antes no app, o nome é reconhecido e as notas dela ficam juntas. Maiúsculas e minúsculas não fazem diferença, nem com acento: **Érica** e **ÉRICA** são a mesma pessoa no placar. Nomes com caracteres invisíveis ou de controle (às vezes colados sem querer de outro app) são recusados: *"O nome tem caracteres não permitidos."*
 2. Em **De onde vem a música**, escolha:
    - **Da biblioteca**: digite em **Buscar na biblioteca** (título, artista ou arquivo) e clique em **Adicionar** na música.
    - **Do YouTube**: use **Buscar no YouTube ou colar um link** e clique em **Adicionar** no resultado. O vídeo entra na fila na hora e é preparado em segundo plano (veja [Músicas do YouTube](15-musicas-do-youtube.md)). Se o resultado parece karaokê, o app pede o clipe oficial; para pular, clique em **Adicionar sem o clipe (escolher depois)**.
@@ -45,7 +45,7 @@ Cada pedido tem os botões:
 
 - **Cantar**: toca o pedido agora (desativado enquanto ele não pode tocar);
 - **↑ Subir** e **↓ Descer**: mudam a ordem;
-- **Pular**: tira o pedido da vez sem cantar;
+- **Pular**: tira o pedido da vez sem cantar. Uma música pulada **não conta** no placar da noite, mesmo que alguém tenha começado a cantá-la;
 - **Remover**: apaga o pedido da fila.
 
 Isso só pode ser feito no computador. O celular não pode remover, reordenar nem tocar (veja [O que o celular pode fazer](#o-que-o-celular-pode-fazer)).
@@ -100,13 +100,15 @@ O acesso vem **desligado** e não liga sozinho quando o app abre: ligue a cada f
 
 ### A primeira vez: o aviso do Firewall do Windows
 
-Na primeira vez que você liga o acesso, o Windows pode abrir uma janela do **Firewall do Windows Defender** perguntando em quais redes o Master Of Notes pode receber conexões.
+Na primeira vez que você liga o acesso, o Windows pode abrir uma janela do **Firewall do Windows Defender** perguntando em quais redes o Master Of Notes pode receber conexões. **Essa liberação pede aprovação de administrador**: o Windows pode pedir a senha de um administrador do computador ou a confirmação de uma conta de administrador.
 
 - **Deixe marcada só a opção de redes privadas** (a rede da sua casa).
 - **Deixe desmarcada a de redes públicas** (aeroporto, café, hotel).
 - Confirme para permitir o acesso.
 
-Assim, o celular só consegue falar com o app na rede de casa, nunca numa rede pública. Se você liberou também as redes públicas por engano, veja [no FAQ](13-problemas-e-faq.md#liberei-o-firewall-em-rede-pública-por-engano).
+Assim, o celular só consegue falar com o app na rede de casa, nunca numa rede pública.
+
+**Se você não é administrador do computador**, peça a quem administra (por exemplo, quem cuida do computador da casa ou do trabalho) para aprovar essa janela, ou para liberar o Master Of Notes no Firewall do Windows só em redes privadas. **Sem essa liberação, o celular não conecta**, mesmo com o acesso ligado e no mesmo Wi-Fi. A fila continua funcionando normalmente no computador. Se você liberou também as redes públicas por engano, veja [no FAQ](13-problemas-e-faq.md#liberei-o-firewall-em-rede-pública-por-engano).
 
 > **O Windows precisa considerar o seu Wi-Fi uma rede privada.** Se o celular não consegue abrir a página, confira em **Configurações do Windows → Rede e Internet → Wi-Fi → (a sua rede) → Tipo de perfil de rede** se está marcado **Rede privada**. Numa rede marcada como **Rede pública**, o Windows bloqueia o acesso. Só mude para privada a rede da sua casa, nunca a de um lugar público.
 

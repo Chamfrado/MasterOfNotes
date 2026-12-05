@@ -194,6 +194,14 @@ O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o 
 
 O botão **Adicionar do YouTube** só aparece na Biblioteca depois que a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta) foi escolhida: é lá que o vídeo fica. Se a janela abre com *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."*, falta [instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas): clique em **Abrir Ajustes → YouTube**.
 
+### "Vídeo longo demais" ou "Transmissões ao vivo e estreias não são aceitas"
+
+O app não baixa vídeos com mais de 20 minutos (*"Vídeo longo demais (máximo de 20 minutos)."*) nem transmissões ao vivo ou estreias (*"Transmissões ao vivo e estreias não são aceitas."*). Procure outro vídeo da mesma música, de estúdio ou um clipe.
+
+### "Esta música já está pronta; o clipe não pode ser trocado."
+
+O clipe oficial só pode ser escolhido enquanto a música espera, precisa do clipe ou ficou sem referência. Uma música pronta já tem a referência (que você pode até ter validado), e o app não a troca. Se a música **Falhou**, use **Tentar de novo** antes de escolher outro clipe.
+
 ### "Este vídeo não está disponível"
 
 O vídeo é privado, foi removido ou tem restrição de idade ou de região. O app não entra na sua conta do YouTube, então não consegue baixar esses vídeos. Escolha outro vídeo da mesma música.
@@ -230,10 +238,14 @@ Confira, nesta ordem:
 
 1. **O celular está no mesmo Wi-Fi do computador?** Dados móveis (4G/5G) não funcionam. Uma **rede de convidados** do roteador costuma isolar os aparelhos: use a rede principal.
 2. **O acesso pelo celular está ligado** no computador? Ele desliga quando o app fecha.
-3. **O Firewall do Windows liberou o app em redes privadas?** Veja [o aviso do Firewall](16-fila-e-celular.md#a-primeira-vez-o-aviso-do-firewall-do-windows).
+3. **O Firewall do Windows liberou o app em redes privadas?** A liberação pede aprovação de administrador; se você cancelou a janela ou não é administrador, o celular não conecta. Veja [o aviso do Firewall](16-fila-e-celular.md#a-primeira-vez-o-aviso-do-firewall-do-windows).
 4. **O Windows considera o seu Wi-Fi uma rede privada?** Em **Configurações → Rede e Internet → Wi-Fi → (a sua rede)**, o **Tipo de perfil de rede** precisa ser **Rede privada**.
 5. **O código é o atual?** Se alguém clicou em **Gerar novo código**, leia o QR de novo.
 6. Uma **VPN** ligada no computador ou no celular pode impedir a conexão: desligue-a durante a festa.
+
+### O Windows pediu senha de administrador ao ligar o acesso pelo celular
+
+É a janela do Firewall do Windows, na primeira vez que o acesso pelo celular é ligado: liberar um programa no firewall exige aprovação de administrador. Se você é administrador, aprove e deixe marcadas só as redes privadas. Se não é, peça a quem administra o computador para aprovar ou para liberar o Master Of Notes no firewall só em redes privadas. Sem essa liberação, o celular não conecta; a fila no computador continua funcionando.
 
 ### Liberei o Firewall em rede pública por engano
 
