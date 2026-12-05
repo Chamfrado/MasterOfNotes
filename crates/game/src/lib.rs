@@ -1,4 +1,5 @@
-//! Game rules: sessions, rounds, standings, leaderboard compatibility. Owner: Agent 4. Specs: SPEC-007, SPEC-008.
+//! Game rules: sessions, rounds, standings, leaderboard compatibility, night scoreboard.
+//! Owner: Agent 4. Specs: SPEC-007, SPEC-008, SPEC-016 (R6).
 //!
 //! Pure functions, no I/O. Persistence and name lookup live in `src-tauri`.
 
@@ -213,6 +214,61 @@ pub fn leaderboard(records: &[PerformanceRecord], compat: &CompatKey) -> Vec<Lea
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NightScore {
+    pub participant_id: i64,
+    /// Best score of the person in the session.
+    pub best: f32,
+    /// Scored runs of the person in the session.
+    pub runs: u32,
+    /// 1-based; equal `best` (after rounding to 0.1, the displayed precision) = same rank.
+    pub rank: u32,
+}
+
+/// Night scoreboard of a queue session (SPEC-016 R6): best score per participant, competitive
+/// or not (the caller passes every scored run of the session). Order: best desc, then whoever
+/// sang first (oldest first run), then id. Anonymous records are ignored.
+pub fn night_scoreboard(records: &[PerformanceRecord]) -> Vec<NightScore> {
+    // (score, first run time) per participant.
+    let mut rows: Vec<(NightScore, i64)> = Vec::new();
+    for r in records {
+        let Some(id) = r.participant_id else { continue };
+        match rows.iter_mut().find(|(s, _)| s.participant_id == id) {
+            Some((s, first)) => {
+                s.best = s.best.max(r.score);
+                s.runs += 1;
+                *first = (*first).min(r.created_ms);
+            }
+            None => rows.push((
+                NightScore {
+                    participant_id: id,
+                    best: r.score,
+                    runs: 1,
+                    rank: 0,
+                },
+                r.created_ms,
+            )),
+        }
+    }
+    let tenths = |s: f32| (s * 10.0).round() as i64;
+    rows.sort_by(|(a, fa), (b, fb)| {
+        tenths(b.best)
+            .cmp(&tenths(a.best))
+            .then(fa.cmp(fb))
+            .then(a.participant_id.cmp(&b.participant_id))
+    });
+    let mut out: Vec<NightScore> = Vec::with_capacity(rows.len());
+    for (i, (mut s, _)) in rows.into_iter().enumerate() {
+        s.rank = match out.last() {
+            Some(prev) if tenths(prev.best) == tenths(s.best) => prev.rank,
+            _ => i as u32 + 1,
+        };
+        out.push(s);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,6 +472,42 @@ mod tests {
         assert_eq!(rows.len(), LEADERBOARD_SIZE);
         assert_eq!((rows[0].position, rows[0].score), (1, 59.0));
         assert_eq!(rows[49].score, 10.0);
+    }
+
+    // SPEC-016 R6 criterion: Ana 60 and 80 (one not competitive: the caller passes both), Beto 70.
+    #[test]
+    fn night_scoreboard_best_per_person() {
+        let mut ana_training = rec_at(Some(1), 80.0, 300);
+        ana_training.compat = key("easy");
+        let r = [
+            rec_at(Some(1), 60.0, 100),
+            rec_at(Some(2), 70.0, 200),
+            ana_training,
+            rec_at(None, 99.0, 50),
+        ];
+        let view: Vec<_> = night_scoreboard(&r)
+            .iter()
+            .map(|s| (s.participant_id, s.best, s.runs, s.rank))
+            .collect();
+        assert_eq!(view, [(1, 80.0, 2, 1), (2, 70.0, 1, 2)]);
+        assert!(night_scoreboard(&[]).is_empty());
+    }
+
+    #[test]
+    fn night_scoreboard_ties_share_rank_earliest_first() {
+        // 3 and 2 tie at 75.0 (75.04 rounds to 75.0); 3 sang first. 1 is below them: rank 3.
+        let r = [
+            rec_at(Some(3), 75.04, 100),
+            rec_at(Some(2), 75.0, 200),
+            rec_at(Some(1), 50.0, 50),
+        ];
+        let view: Vec<_> = night_scoreboard(&r)
+            .iter()
+            .map(|s| (s.participant_id, s.rank))
+            .collect();
+        assert_eq!(view, [(3, 1), (2, 1), (1, 3)]);
+        let json = serde_json::to_string(&night_scoreboard(&r)[0]).expect("serialize");
+        assert!(json.contains("\"participantId\":3") && json.contains("\"runs\":1"));
     }
 
     #[test]

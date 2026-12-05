@@ -67,7 +67,7 @@ Critérios:
 | T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
 | T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
-| T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
+| T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | todo |
 | T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
 
@@ -89,3 +89,11 @@ Criada em 2026-12-05 (coordenador).
     | Andamento 3% diferente | 0,08 |
 
   - O limiar de similaridade de 0,5 ainda não foi medido com clipes reais.
+- 2026-12-05 — **T-016-05 em `review`** (Agente 4):
+  - `game::night_scoreboard`: melhor nota por pessoa; empate (décimos) divide o rank, e quem cantou antes fica na frente.
+  - `sessions.rs`: sessões `queue` aparecem no Histórico, com `GameSession.mode` em `String` e `scoreboard`. Em sessões queue, `Round.score` usa a última performance pontuada, competitiva ou não.
+  - `queue.rs`: os 7 comandos da fila, `queue_state`/`add` para o `lan.rs` e o evento `queue://changed`.
+    - Um link cria ou reaproveita o job; o clipe é aplicado quando o job ainda não tem um.
+    - O item só fica tocável fora de waiting/downloading/preparing.
+    - A fila aceita até 100 itens `queued`, em uma transação: um erro não deixa job órfão.
+  - **Exceção de dono, aprovada pelo coordenador:** `live.rs` (`persist`). Um round de sessão `queue` é concluído quando a música termina, competitiva ou não, com ou sem performance gravada. As outras sessões continuam como na SPEC-008. Testes em `live::tests::queue_rounds_complete_with_the_song`.

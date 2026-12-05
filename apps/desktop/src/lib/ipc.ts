@@ -492,6 +492,7 @@ export interface AddToQueue {
   singer: string;
   songId?: string; // a library song
   url?: string; // a YouTube link (creates or reuses the job)
+  title?: string; // shown until the download gives the real one (e.g. the search result's title)
   originalUrl?: string | null; // official clip, for a karaoke video
 }
 export interface QueueStart {

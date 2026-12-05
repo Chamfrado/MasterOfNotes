@@ -28,6 +28,10 @@ audio-engine = { path = "../../../crates/audio-engine" }
 scoring-engine = { path = "../../../crates/scoring-engine" }
 game = { path = "../../../crates/game" }
 song-analysis = { path = "../../../crates/song-analysis" }
+tiny_http = "0.12"
+getrandom = "0.3"
+subtle = "2"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 url = "2"
 # SPEC-015 tool downloads: same versions/features the updater already pulls in.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }

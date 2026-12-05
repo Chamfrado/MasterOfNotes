@@ -51,9 +51,18 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | todo |
+| T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | doing |
 | T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | todo |
 | T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | todo |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
+- 2026-12-05 — **T-017-01 em andamento** (Agente 4). Pronto em `lan.rs`:
+  - servidor `tiny_http` com 4 workers, nas portas 41420–41429;
+  - IP da rede local via `UdpSocket::connect`;
+  - token de 128 bits (`getrandom`), comparado em tempo constante (`subtle`);
+  - origem: IP privado, link-local ou loopback (incluindo IPv4-mapped); o resto recebe 403;
+  - corpo de até 4 KB (413) e 20 adições ou escolhas de clipe por IP por minuto (429);
+  - `/`, `/assets/*` (pelo resolvedor do Tauri; `X-Content-Type-Options: nosniff`, CSP `default-src 'self'`, `Referrer-Policy: no-referrer`) e `/api/state` (com `youtubeAvailable`), `/api/library`, `POST /api/queue`, `POST /api/jobs/<id>/original` (só para jobs da fila ativa; job ocupado = 409);
+  - QR em SVG (`qrcode`) e os 4 comandos.
+  - **Falta:** `GET /api/search` e `GET /api/jobs/<id>/suggestions`, que esperam `youtube::search` e `jobs::suggest_original_clips` (Agente 1).
