@@ -122,13 +122,30 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 ### 12-privacidade.md, 13-problemas-e-faq.md, 14-glossario.md
 Só texto; reusam recortes das páginas 03, 04 e 06 (ex.: `detalhes-incompativel`, `microfone-calibrar-problemas`).
 
-## Totais (2026-11-20, integ/014; T-013-05 gerou referencia-ultrastar e regenerou referencia-vazia)
+### 15-musicas-do-youtube.md (v0.2.0)
+| ID | Tipo | Conteúdo | Estado do mock |
+|---|---|---|---|
+| youtube-ferramentas | P | Ajustes → **YouTube** antes de instalar: as duas ferramentas, o aviso, a caixa de aceite, **Instalar** desativado | fake `tools: null`; versões/tamanhos/links de exemplo (`knownTools`) |
+| youtube-adicionar | P | Janela **Adicionar do YouTube** com 3 resultados inventados (um com a marca karaokê) | fake `youtube.results` |
+| youtube-clipe | P | Janela **Escolha o videoclipe oficial** com as sugestões | fake `youtube.clips` |
+
+### 16-fila-e-celular.md (v0.2.0)
+| ID | Tipo | Conteúdo | Estado do mock |
+|---|---|---|---|
+| fila | P | Tela **Fila** inteira: 4 pedidos (Pronta, Preparando 45 %, Precisa do clipe oficial, Pronta sem nota), Placar da noite (Ana 80 ×2, Beto 70), cartão Celular desligado | `get_queue` fixo (`NIGHT`) |
+| celular-qr | P | Cartão **Celular** ligado: QR real de um endereço de exemplo (`qr-exemplo.svg`, crate `qrcode` do `lan.rs`), endereço, **Gerar novo código**, **Desligar** | `start_lan_server` fixo |
+| celular-pagina | P | `mobile.html` a 360 px: Cantando agora, Adicionar música, a fila | `/api` simulado por `page.route` |
+| menu-principal, inicio-primeira-vez, inicio-pronto | P | Regeneradas porque o menu ganhou **Fila** | página 02 |
+
+As demais capturas ainda mostram o menu sem **Fila** no topo; o conteúdo delas não mudou. Regenerar tudo (`playwright test -c …` sem `-g`) atualiza o menu em todas, ao custo de reescrever cerca de 10 MB no histórico.
+
+## Totais (2026-12-05, v0.2.0: +6 capturas novas e 3 regeneradas)
 | Tipo | Qtd | Tamanho |
 |---|---|---|
-| PNG | 45 (inclui a captura real `instalador-concluido`) | 5,0 MB |
+| PNG | 51 (inclui a captura real `instalador-concluido`) | 5,6 MB |
 | GIF | 11 | 3,5 MB (maior: 0,65 MB) |
 | Vídeo | 1 | 3,1 MB |
-| **Total** | 57 | **11,6 MB** (limite 40 MB) |
+| **Total** | 63 | **12,2 MB** (limite 40 MB) |
 
 ## GIF sem ffmpeg (aprovado pelo coordenador)
 1. O script tira screenshots em sequência (≈ 8 fps) com `page.screenshot()` durante o fluxo.

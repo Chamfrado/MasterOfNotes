@@ -180,15 +180,23 @@ Linhas de trecho livre (freestyle) ou falado (rap), o que vem depois do fim (`E`
 
 ### A busca ou o download do YouTube parou de funcionar
 
-O YouTube muda com frequência, e versões antigas do yt-dlp deixam de funcionar. Abra **Ajustes → YouTube** e clique em **Atualizar yt-dlp**, depois use **Tentar de novo** no pedido que falhou. Confira também se há internet. Veja [Quando parar de funcionar](15-musicas-do-youtube.md#quando-parar-de-funcionar-atualizar-yt-dlp).
+O YouTube muda com frequência, e versões antigas do yt-dlp deixam de funcionar. A mensagem diz *"O YouTube mudou e o yt-dlp precisa ser atualizado. Use "Atualizar yt-dlp" em Ajustes → YouTube e tente de novo."* Abra **Ajustes → YouTube**, clique em **Atualizar yt-dlp** e depois em **Tentar de novo** na música que falhou. Se a mensagem for *"Sem conexão com o YouTube. Verifique a internet e tente de novo."*, o problema é a internet.
+
+### "Não foi possível atualizar o yt-dlp"
+
+Confira a internet. Se ela está funcionando, o GitHub (de onde vem a atualização do yt-dlp) pode estar limitando pedidos naquele momento: espere alguns minutos e clique em **Atualizar yt-dlp** de novo. Veja [Quando parar de funcionar](15-musicas-do-youtube.md#quando-parar-de-funcionar-atualizar-yt-dlp).
 
 ### A instalação das ferramentas do YouTube foi recusada
 
-O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o arquivo não for exatamente o esperado, por exemplo num download que veio corrompido ou interrompido, ele é recusado e nada fica instalado pela metade. Clique em **Instalar** de novo. Se continuar, a rede pode estar alterando o download (antivírus, proxy ou internet instável).
+O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o arquivo não for exatamente o esperado, aparece *"O download das ferramentas veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo."* Sem internet, a mensagem é *"Não foi possível baixar as ferramentas. Verifique a conexão com a internet e tente de novo."* Clique em **Instalar** de novo. Se continuar, a rede pode estar alterando o download (antivírus, proxy ou internet instável).
 
-### "Adicionar do YouTube" não deixa adicionar
+### Não encontro "Adicionar do YouTube", ou ele não deixa buscar
 
-O app precisa de duas coisas: a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta) escolhida (é lá que o vídeo fica) e as [ferramentas instaladas](15-musicas-do-youtube.md#instalar-as-ferramentas). A mensagem diz qual das duas falta.
+O botão **Adicionar do YouTube** só aparece na Biblioteca depois que a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta) foi escolhida: é lá que o vídeo fica. Se a janela abre com *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."*, falta [instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas): clique em **Abrir Ajustes → YouTube**.
+
+### "Este vídeo não está disponível"
+
+O vídeo é privado, foi removido ou tem restrição de idade ou de região. O app não entra na sua conta do YouTube, então não consegue baixar esses vídeos. Escolha outro vídeo da mesma música.
 
 ### A música do YouTube ficou "Sem referência"
 
@@ -225,15 +233,19 @@ Confira, nesta ordem:
 
 ### Liberei o Firewall em rede pública por engano
 
-Abra **Segurança do Windows → Firewall e proteção de rede → Permitir um aplicativo pelo firewall**, clique em **Alterar configurações**, encontre **Master Of Notes** e deixe marcada só a coluna **Privada**. <!-- ❓ conferir o nome com que o app aparece na lista do Firewall -->
+Abra a **Segurança do Windows**, entre em **Firewall e proteção de rede** e escolha a opção de **permitir um aplicativo pelo firewall**. Libere a edição das configurações, encontre o Master Of Notes na lista e deixe marcada só a coluna de redes **privadas**, desmarcando a de redes **públicas**. Os nomes exatos variam um pouco conforme a versão do Windows.
+
+### O celular mostra "Este código não vale mais"
+
+A mensagem completa é *"Este código não vale mais. Escaneie de novo o QR code da tela Fila do computador."* Alguém clicou em **Gerar novo código**, ou o acesso foi desligado e ligado de novo (o código muda a cada vez). Escaneie o QR code que está na tela agora.
 
 ### O celular mostra "O acesso pelo celular foi desligado no computador."
 
-Alguém desligou o acesso no computador, ou o app foi fechado. Ligue de novo e leia o QR code novo: o código muda a cada vez.
+O celular não conseguiu falar com o computador. Normalmente alguém clicou em **Desligar** ou fechou o app: ligue de novo e escaneie o QR code novo. Se o acesso está ligado, o celular pode ter saído do Wi-Fi da casa (veja [O celular não abre a página da fila](#o-celular-não-abre-a-página-da-fila)).
 
 ### O celular diz que passei do limite
 
-Cada celular pode fazer até 20 pedidos e 10 buscas no YouTube por minuto. Espere um pouco e tente de novo.
+A mensagem é *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Cada celular pode fazer até 20 pedidos e 10 buscas no YouTube por minuto.
 
 ## Geral
 

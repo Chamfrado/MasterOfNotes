@@ -4,51 +4,60 @@
 
 Para uma noite de karaokê com amigos: cada pessoa escolhe a música que quer cantar, a música entra numa **fila**, e o app vai tocando uma depois da outra. Enquanto alguém canta, o app já prepara as próximas. Os convidados podem pôr músicas na fila **pelo celular**, sem ir até o computador.
 
-<!-- ❓ Onde fica a tela Fila (item do menu do topo ou dentro de Jogar) e os rótulos dos botões que a SPEC-016 não fixa: conferir quando a UI entrar em main. -->
-
 ## A fila
 
-### Montar a fila
+Clique em **Fila** no menu do topo. A tela mostra a fila, o formulário **Adicionar à fila**, o **Placar da noite** e o cartão **Celular**.
 
-Para cada pedido, informe:
+![Tela Fila: a lista com quatro pedidos de exemplo (quem canta, a música e a situação de cada um, com os botões Cantar, Subir, Descer, Pular e Remover), o formulário Adicionar à fila, o Placar da noite e o cartão Celular.](media/fila.png)
 
-- **quem vai cantar**: um nome de 1 a 40 letras. Se a pessoa já cantou antes no app, o nome é reconhecido (maiúsculas e minúsculas não fazem diferença), e as notas dela continuam juntas;
-- **a música**: uma da sua [biblioteca](03-biblioteca.md) ou um vídeo do [YouTube](15-musicas-do-youtube.md) (busca ou link). Um vídeo do YouTube entra na fila na hora e é preparado em segundo plano.
+*Nomes, músicas e notas de exemplo.*
 
-A fila aceita até 100 pedidos esperando a vez.
+### Adicionar à fila
 
-<!-- TODO screenshot: media/fila.png — tela Fila com 4 pedidos de exemplo (nomes e músicas inventados) em estados diferentes, e o placar da noite ao lado. -->
+1. Em **Quem vai cantar**, digite o nome (até 40 letras). Se a pessoa já cantou antes no app, o nome é reconhecido (maiúsculas e minúsculas não fazem diferença), e as notas dela ficam juntas.
+2. Em **De onde vem a música**, escolha:
+   - **Da biblioteca**: digite em **Buscar na biblioteca** (título, artista ou arquivo) e clique em **Adicionar** na música.
+   - **Do YouTube**: use **Buscar no YouTube ou colar um link** e clique em **Adicionar** no resultado. O vídeo entra na fila na hora e é preparado em segundo plano (veja [Músicas do YouTube](15-musicas-do-youtube.md)). Se o resultado parece karaokê, o app pede o clipe oficial; para pular, clique em **Adicionar sem o clipe (escolher depois)**.
+3. Aparece *"<nome> entrou na fila."*
 
-### O que cada estado significa
+A fila aceita até 100 pedidos esperando a vez. Sem as ferramentas do YouTube instaladas, a opção **Do YouTube** avisa *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."*
 
-| Estado | O que significa | O que fazer |
+### O que cada situação significa
+
+Cada pedido mostra quem canta, a música e um selo com a situação:
+
+| Selo | O que significa | O que fazer |
 |---|---|---|
-| **Preparando** | O app está baixando o vídeo ou criando a referência, com o progresso. | Esperar. A música só pode ser tocada quando ficar pronta. |
-| **Pronta** | Pode tocar, com referência. | Cantar. |
-| **Sem referência** | Pode tocar, mas sem nota: canta-se só por diversão (treino). A mensagem diz o motivo, por exemplo *"Instale o modelo de separação em Ajustes para preparar a referência"* ou *"O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."* | Cantar mesmo assim, ou resolver o motivo. |
-| **Precisa do clipe oficial** | É um vídeo de karaokê, e o app precisa do videoclipe da música para criar a referência. Já pode tocar como treino. | Escolher o clipe: veja [Vídeo de karaokê](15-musicas-do-youtube.md#vídeo-de-karaokê-sem-a-voz). |
+| **Na fila de preparo** | Vídeo do YouTube esperando a vez de ser preparado. O app prepara uma música por vez. | Esperar. |
+| **Baixando** / **Preparando** | O app está baixando o vídeo ou criando a referência. Ao lado, a etapa e a porcentagem (*baixando*, *separando a voz*, *escrevendo as notas*…). | Esperar. A música só pode ser tocada quando o preparo termina. |
+| **Pronta** | Pode tocar, com nota. | **Cantar**. |
+| **Pronta, sem nota (treino)** | Pode tocar, mas a música não tem [referência melódica](05-referencia-melodica.md): canta-se só por diversão. | **Cantar** mesmo assim, ou dar uma referência à música. |
+| **Sem referência** | Vídeo do YouTube que ficou sem referência. A mensagem embaixo diz o motivo, por exemplo *"Instale o modelo de separação em Ajustes para preparar a referência"* ou *"O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."* Pode tocar como treino. | Resolver o motivo e clicar em **Tentar de novo**, ou **Escolher clipe oficial** outra vez. |
+| **Precisa do clipe oficial** | Vídeo de karaokê: o app precisa do videoclipe da música para criar a referência. Já pode tocar como treino. | **Escolher clipe oficial**: veja [Vídeo de karaokê](15-musicas-do-youtube.md#vídeo-de-karaokê-sem-a-voz). |
 | **Falhou** | Algo deu errado no download ou no preparo. A mensagem explica o quê. | **Tentar de novo**. Se o problema for o YouTube, veja [Atualizar yt-dlp](15-musicas-do-youtube.md#quando-parar-de-funcionar-atualizar-yt-dlp). |
+| **Cantando agora** | É a vez desta pessoa. | — |
 
-O app prepara **uma música por vez**, na ordem da fila. Por isso, ponha os pedidos com antecedência: quem pede cedo tem a música pronta quando chega a vez.
+As músicas são preparadas na ordem da fila. Por isso, ponha os pedidos com antecedência: quem pede cedo tem a música pronta quando chega a vez.
 
 ### Organizar
 
-No computador, quem comanda a noite pode:
+Cada pedido tem os botões:
 
-- **remover** um pedido;
-- **mudar a ordem**;
-- **pular** um pedido (ele sai da vez sem ser cantado);
-- **tocar** um pedido.
+- **Cantar**: toca o pedido agora (desativado enquanto ele não pode tocar);
+- **↑ Subir** e **↓ Descer**: mudam a ordem;
+- **Pular**: tira o pedido da vez sem cantar;
+- **Remover**: apaga o pedido da fila.
 
-O celular não pode fazer nada disso (veja [O que o celular pode fazer](#o-que-o-celular-pode-fazer)).
+Isso só pode ser feito no computador. O celular não pode remover, reordenar nem tocar (veja [O que o celular pode fazer](#o-que-o-celular-pode-fazer)).
 
-### Cantar
+### Cantar e a próxima música
 
-1. Clique em **Cantar** no pedido da vez. O app abre o [player](06-cantar.md) já com o nome de quem canta.
+1. Clique em **Cantar** no pedido. O app abre o [player](06-cantar.md) já com o nome de quem canta.
 2. Cante normalmente. A nota vale como qualquer outra apresentação, com as mesmas regras de [ranking e treino](06-cantar.md).
-3. No fim da música, o app volta para a fila e conta **10 segundos** até a próxima música que pode ser tocada. Para parar a contagem, clique em **Cancelar**.
+3. No fim, a tela **Resultado** mostra a nota. Clique em **Voltar para a fila**.
+4. A Fila mostra o cartão **Próxima música**: *"<nome> canta <música> em 10 s"*, contando os segundos. Quando chega a zero, a próxima música começa sozinha. Clique em **Cantar agora** para não esperar ou em **Cancelar** para parar a contagem.
 
-Pedidos ainda **preparando** são pulados pela contagem até ficarem prontos.
+Pedidos que ainda não podem tocar ficam de fora da contagem. Se nenhum estiver pronto, o cartão diz *"A próxima música começa assim que uma estiver pronta."* e espera.
 
 ### Fechou o app no meio?
 
@@ -56,7 +65,7 @@ A fila continua ali ao abrir de novo. Uma música que estava sendo preparada rec
 
 ## Placar da noite e ranking oficial
 
-A fila tem um **placar da noite**: a **melhor nota de cada pessoa** nesta noite, da maior para a menor, com quantas músicas cada uma cantou. Em caso de empate, fica na frente quem chegou primeiro ao placar.
+O **Placar da noite** mostra a *"Melhor nota de cada pessoa hoje, valendo ranking ou não. O ranking das músicas não muda."* As colunas são **Posição**, **Nome**, **Melhor nota** e **Músicas** (quantas músicas a pessoa cantou com nota). Quem tem a mesma nota divide a posição, e quem cantou antes aparece primeiro. Antes da primeira nota, aparece *"Ninguém cantou com nota ainda."*
 
 O placar da noite e o [ranking](09-ranking-e-historico.md) da música **são coisas diferentes**:
 
@@ -72,7 +81,7 @@ Por isso, uma música baixada do YouTube que ainda está com a referência **exp
 
 ### Encerrar a noite
 
-Clique em **Encerrar a noite** quando a festa acabar. A fila é fechada, e o placar fica guardado em **[Jogar → Histórico](09-ranking-e-historico.md#histórico-de-partidas)**. Na próxima vez, começa uma fila nova, vazia.
+Quando a festa acabar, clique em **Encerrar a noite**. O app pergunta *"Encerrar a noite?"*: *"O placar fica no Histórico e a fila recomeça vazia. As músicas continuam na biblioteca."* Clique em **Encerrar a noite** para confirmar ou em **Continuar a noite** para voltar. Ao encerrar, aparece *"Noite encerrada. O placar está no Histórico."* O placar fica em **[Jogar → Histórico](09-ranking-e-historico.md#histórico-de-partidas)**.
 
 ## Pedir músicas pelo celular
 
@@ -80,24 +89,22 @@ Os convidados podem ver a fila e pedir músicas pelo navegador do celular, lendo
 
 ### Ligar o acesso pelo celular
 
-1. Na tela **Fila**, ou em **[Ajustes](10-ajustes-e-modo-tv.md#celular) → Celular**, ligue o acesso pelo celular. <!-- ❓ rótulo do botão/chave de ligar e desligar não está na SPEC-017 -->
-2. O app mostra um **QR code** e, embaixo, o **endereço em texto** (algo como `http://192.168.0.10:41420/?t=…`), para quem não consegue ler o QR.
-3. **Todos precisam estar no mesmo Wi-Fi do computador.**
-4. No celular, abra a câmera e aponte para o QR code (ou digite o endereço no navegador). A página da fila abre.
+1. No cartão **Celular**, na tela **Fila** ou em **[Ajustes](10-ajustes-e-modo-tv.md#celular)**, clique em **Ligar acesso pelo celular**.
+2. O app mostra o **QR code** e, embaixo, *"Ou digite no navegador do celular:"* com o endereço em texto (algo como `http://192.168.0.10:41420/?t=…`).
+3. **O celular e o computador precisam estar no mesmo Wi-Fi.** O cartão lembra disso: *"O celular e este computador precisam estar no mesmo Wi-Fi."*
+4. No celular, abra a câmera e aponte para o QR code, ou digite o endereço no navegador. Abre a página **Fila do karaokê**.
 
 O acesso vem **desligado** e não liga sozinho quando o app abre: ligue a cada festa.
 
-<!-- TODO screenshot: media/celular-qr.png — cartão do QR code com o endereço em texto e o aviso do mesmo Wi-Fi (QR e endereço de exemplo). -->
+![Cartão Celular ligado: o QR code de exemplo, "Ou digite no navegador do celular:" com um endereço de exemplo, o aviso "O celular e este computador precisam estar no mesmo Wi-Fi." e os botões Gerar novo código e Desligar.](media/celular-qr.png)
 
 ### A primeira vez: o aviso do Firewall do Windows
 
-Na primeira vez que você liga o acesso, o Windows pode mostrar uma janela do **Firewall do Windows Defender** perguntando se o Master Of Notes pode se comunicar nas redes.
+Na primeira vez que você liga o acesso, o Windows pode abrir uma janela do **Firewall do Windows Defender** perguntando em quais redes o Master Of Notes pode receber conexões.
 
-- **Marque só "Redes privadas"** (a rede da sua casa).
-- **Deixe "Redes públicas" desmarcado** (aeroporto, café, hotel).
-- Clique em **Permitir acesso**.
-
-<!-- TODO screenshot: media/celular-firewall.png — janela do Firewall do Windows com só Redes privadas marcado (se não for possível capturar, manter só o texto). ❓ textos exatos da janela do Windows em pt-BR a conferir na captura. -->
+- **Deixe marcada só a opção de redes privadas** (a rede da sua casa).
+- **Deixe desmarcada a de redes públicas** (aeroporto, café, hotel).
+- Confirme para permitir o acesso.
 
 Assim, o celular só consegue falar com o app na rede de casa, nunca numa rede pública. Se você liberou também as redes públicas por engano, veja [no FAQ](13-problemas-e-faq.md#liberei-o-firewall-em-rede-pública-por-engano).
 
@@ -105,26 +112,28 @@ Assim, o celular só consegue falar com o app na rede de casa, nunca numa rede p
 
 ### O que o celular pode fazer
 
-Pela página no celular, os convidados podem:
+Na página **Fila do karaokê**, os convidados podem:
 
-- **ver a fila**: a posição, quem canta, a música, o estado (preparando, pronta, sem referência, precisa do clipe oficial) e quem está cantando agora. A página se atualiza sozinha a cada 2 segundos;
-- **pedir uma música**: buscar na **biblioteca** do computador ou no **YouTube** (ou colar um link), digitar o nome de quem vai cantar e adicionar. O celular lembra o nome para o próximo pedido;
-- **escolher o clipe oficial** de um karaokê, na hora de pedir ou depois, num pedido marcado **precisa do clipe oficial**.
+- **ver a fila**: quem está **Cantando agora**, e cada pedido com a posição, quem canta, a música e a situação (os mesmos selos do computador). A página se atualiza sozinha a cada 2 segundos;
+- **pedir uma música** em **Adicionar música**: digitar em **Quem vai cantar**, escolher **Da biblioteca** ou **Do YouTube** (buscar ou colar um link) e tocar em **Adicionar**. Aparece *"Pronto! <nome> entrou na fila."* O celular lembra o nome para o próximo pedido;
+- **escolher o clipe oficial** de um karaokê: na hora de pedir (ou **Adicionar sem o clipe**) ou depois, com **Escolher clipe oficial** num pedido marcado **Precisa do clipe oficial**.
 
 O celular **não pode** remover nem reordenar pedidos, tocar músicas, mudar ajustes nem ver arquivos do computador. Isso fica só no computador.
 
-Se as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) não estiverem instaladas no computador, a busca no YouTube não aparece no celular: só a biblioteca e o link colado.
+Se as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) não estiverem instaladas no computador, a página avisa *"A busca no YouTube não está disponível: as ferramentas não estão instaladas no computador. Cole um link do YouTube ou escolha da biblioteca."*, e o campo vira **Colar um link do YouTube**.
 
-<!-- TODO screenshot: media/celular-pagina.png — página do celular (largura de telefone) com a fila de exemplo e o formulário de pedido. -->
+![Página Fila do karaokê num celular (360 px de largura): quem está cantando agora, a fila de exemplo com os selos de situação e o formulário Adicionar música com Quem vai cantar, De onde vem a música e o campo de busca.](media/celular-pagina.png)
+
+*Página de exemplo, com dados inventados.*
 
 ### Limites
 
-Para ninguém encher a fila sem querer (ou de propósito), cada celular pode fazer até **20 pedidos por minuto** e **10 buscas no YouTube por minuto**. Passou disso, a página mostra uma mensagem e é só esperar um pouco. Os pedidos seguem os mesmos limites da fila: nome de 1 a 40 letras e até 100 pedidos esperando.
+Para ninguém encher a fila sem querer (ou de propósito), cada celular pode fazer até **20 pedidos por minuto** e **10 buscas no YouTube por minuto**. Passou disso, a página mostra *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Os pedidos seguem os mesmos limites da fila: nome de até 40 letras e até 100 pedidos esperando.
 
 ### Gerar novo código e desligar
 
-- **Gerar novo código** troca o QR code. Os celulares que entraram com o código antigo param de funcionar e precisam ler o novo. Use se alguém de fora da festa fotografou o QR, ou para "expulsar" todos os celulares de uma vez.
-- **Desligar** o acesso fecha a porta para os celulares. A página no celular mostra *"O acesso pelo celular foi desligado no computador."* <!-- ❓ rótulo do botão de desligar -->
+- **Gerar novo código** troca o QR code (*"Novo código gerado. Os celulares precisam escanear de novo."*). Quem entrou com o código antigo vê no celular *"Este código não vale mais. Escaneie de novo o QR code da tela Fila do computador."* Use se alguém de fora da festa fotografou o QR, ou para tirar todos os celulares de uma vez.
+- **Desligar** fecha a porta para os celulares (*"Acesso pelo celular desligado."*). A página no celular mostra *"O acesso pelo celular foi desligado no computador."*
 - O código também muda toda vez que você liga o acesso de novo.
 
 ### Segurança, em resumo

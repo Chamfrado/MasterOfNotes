@@ -79,3 +79,4 @@ Criada em 2026-12-05 (coordenador).
   - Gerar novo código, desligar e a mensagem do celular; resumo de segurança; porta 41420–41429.
   - Também: capítulo 12 (Rede local) e FAQ do 13 (celular não abre, Firewall em rede pública, limite).
   - ⏳ Capturas e rótulos reais (botão de ligar/desligar; textos da janela do Firewall) depois da UI em main.
+- T-017-03 `review` (Agente 5, 2026-12-05), com a UI em main (e39d4cf; conferido de novo sobre 2efa051): capítulo 16, parte do celular: cartão Celular (Ligar acesso pelo celular, endereço, Gerar novo código, Desligar), página Fila do karaokê, mensagens reais (código vencido, acesso desligado, limite), Firewall descrito sem texto literal da janela. Capturas: celular-qr (QR real de endereço de exemplo, crate qrcode) e celular-pagina (360 px, /api simulado). Verificador de links: 17 páginas, 0 problemas. Mídia total: 12,2 MB.

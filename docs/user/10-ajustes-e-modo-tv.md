@@ -35,11 +35,11 @@ Aqui você instala o **modelo de separação** usado por **Gerar automaticamente
 
 ## YouTube
 
-Aqui você instala as ferramentas que baixam músicas do YouTube (yt-dlp e ffmpeg). A seção mostra a versão, o tamanho, o resumo da licença e o link da fonte oficial de cada uma, e o aviso de responsabilidade: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais. Para instalar, marque **Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade** e clique em **Instalar**. Com as ferramentas instaladas, aparecem **Atualizar yt-dlp** (para quando o YouTube muda e o download para de funcionar) e **Remover**. Veja [Músicas do YouTube](15-musicas-do-youtube.md).
+Aqui você instala as ferramentas que baixam músicas do YouTube (yt-dlp e ffmpeg). A seção mostra, para cada uma, a versão, o tamanho, a **Licença** e o link **Fonte oficial**, e o aviso de responsabilidade: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais. Para instalar, marque **Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade** e clique em **Instalar**. Com as ferramentas instaladas, aparecem a data da instalação, **Atualizar yt-dlp** (para quando o YouTube muda e o download para de funcionar) e **Remover**. Veja [Músicas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas).
 
 ## Celular
 
-Aqui você liga e desliga o acesso pelo celular, como na tela **Fila**: aparecem o QR code, o endereço em texto e **Gerar novo código**. Vem desligado e não liga sozinho ao abrir o app. Veja [Pedir músicas pelo celular](16-fila-e-celular.md#pedir-músicas-pelo-celular), com o aviso do Firewall do Windows.
+O mesmo cartão **Celular** da tela **Fila**: **Ligar acesso pelo celular** mostra o QR code e o endereço em texto, com os botões **Gerar novo código** e **Desligar**. Vem desligado e não liga sozinho ao abrir o app. Veja [Pedir músicas pelo celular](16-fila-e-celular.md#pedir-músicas-pelo-celular), com o aviso do Firewall do Windows.
 
 ## Microfone e volume
 

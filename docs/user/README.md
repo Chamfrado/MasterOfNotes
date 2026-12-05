@@ -24,7 +24,7 @@ Se é a primeira vez, siga nesta ordem:
 - Desinstalar: o que é removido e o que fica (seus dados)
 
 ### 2. [Primeira execução](02-primeira-execucao.md)
-- A tela **Início** e o menu do topo (**Início · Jogar · Biblioteca · Microfone · Ranking · Ajustes**)
+- A tela **Início** e o menu do topo (**Início · Jogar · Fila · Biblioteca · Microfone · Ranking · Ajustes**)
 - A pergunta sobre atualizações (**Sim, verificar** / **Agora não**) e o que cada resposta faz
 - A seção **Preparação**: os dois passos (**Biblioteca** e **Microfone**) e como saber que estão prontos
 - Voltar para a tela anterior com **Esc**
