@@ -1852,6 +1852,51 @@ mod tests {
         }
     }
 
+    /// T-016-03 (SPEC-016 R7): with PERF_PREPARE_MODEL=<installed .onnx>, the vocal
+    /// separation (>99% of prepare_song's cost) runs in a loop on a background thread
+    /// until `stop`, with prepare's thread count or PERF_PREPARE_THREADS.
+    /// Returns (threads, handle → (chunks done, seconds)).
+    #[allow(clippy::type_complexity)]
+    fn background_separation(
+        stop: &Arc<std::sync::atomic::AtomicBool>,
+    ) -> Option<(usize, std::thread::JoinHandle<(u32, f64)>)> {
+        use std::time::Instant;
+        std::env::var_os("PERF_PREPARE_MODEL").map(|path| {
+            let threads = std::env::var("PERF_PREPARE_THREADS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or_else(crate::prepare::intra_threads);
+            let stop = stop.clone();
+            let handle = std::thread::spawn(move || {
+                const MODEL_SR: u32 = 44_100; // the model's rate (the mic test uses SR)
+                // 60 s of audio (the separation cost does not depend on the content).
+                let mix: Vec<f32> = (0..60 * MODEL_SR as usize)
+                    .map(|i| {
+                        (0.2 * (std::f64::consts::TAU * 220.0 * i as f64 / MODEL_SR as f64).sin())
+                            as f32
+                    })
+                    .collect();
+                let model = song_analysis::known_models()[0];
+                let mut sep = song_analysis::Separator::load_with_threads(
+                    std::path::Path::new(&path),
+                    &model,
+                    threads,
+                )
+                .expect("model loads");
+                let (t, mut chunks) = (Instant::now(), 0u32);
+                loop {
+                    match sep.vocals(&mix, MODEL_SR, &mut |f| chunks += u32::from(f > 0.0), &stop) {
+                        Ok(_) => {}
+                        Err(song_analysis::AnalysisError::Cancelled) => break,
+                        Err(e) => panic!("separation: {e}"),
+                    }
+                }
+                (chunks, t.elapsed().as_secs_f64())
+            });
+            (threads, handle)
+        })
+    }
+
     /// 5-minute reference: 500 notes of 500 ms with 100 ms rests.
     fn five_minute_song() -> Vec<(u32, u32, f32)> {
         (0..500)
@@ -1981,44 +2026,9 @@ mod tests {
                 .args(["-NoProfile", "-Command", &script])
                 .status();
         }
-        // T-016-03 (SPEC-016 R7): PERF_PREPARE_MODEL=<installed .onnx> keeps the vocal
-        // separation (>99% of prepare_song's cost) running on a background thread for the
-        // whole measurement, with prepare's thread count or PERF_PREPARE_THREADS.
+        // Song preparation in the background (PERF_PREPARE_MODEL, T-016-03).
         let stop = Arc::new(AtomicBool::new(false));
-        let prep = std::env::var_os("PERF_PREPARE_MODEL").map(|path| {
-            let threads = std::env::var("PERF_PREPARE_THREADS")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or_else(crate::prepare::intra_threads);
-            let stop = stop.clone();
-            let handle = std::thread::spawn(move || {
-                const MODEL_SR: u32 = 44_100; // the model's rate (the mic test uses SR)
-                // 60 s of audio (the separation cost does not depend on the content).
-                let mix: Vec<f32> = (0..60 * MODEL_SR as usize)
-                    .map(|i| {
-                        (0.2 * (std::f64::consts::TAU * 220.0 * i as f64 / MODEL_SR as f64).sin())
-                            as f32
-                    })
-                    .collect();
-                let model = song_analysis::known_models()[0];
-                let mut sep = song_analysis::Separator::load_with_threads(
-                    std::path::Path::new(&path),
-                    &model,
-                    threads,
-                )
-                .expect("model loads");
-                let (t, mut chunks) = (Instant::now(), 0u32);
-                loop {
-                    match sep.vocals(&mix, MODEL_SR, &mut |f| chunks += u32::from(f > 0.0), &stop) {
-                        Ok(_) => {}
-                        Err(song_analysis::AnalysisError::Cancelled) => break,
-                        Err(e) => panic!("separation: {e}"),
-                    }
-                }
-                (chunks, t.elapsed().as_secs_f64())
-            });
-            (threads, handle)
-        });
+        let prep = background_separation(&stop);
         // T-018-12: PERF_LYRICS=1 keeps the 16 kHz voice buffer on (lyrics mode).
         let lyrics = std::env::var_os("PERF_LYRICS").is_some();
         let session = Arc::new(Mutex::new(Session::new(&PerformanceConfig {
@@ -2177,6 +2187,185 @@ mod tests {
         );
         assert!(err.is_none());
         assert!(!lat.is_empty());
+    }
+
+    /// (f) T-019-04, SPEC-019 R4: the end-of-song lyrics analysis on 4 min of voice, through
+    /// the app's code (`with_recognizer` cache + `analyze_lyrics`, the body of
+    /// `live::finish_lyrics`) with the real recognizer; twice, so the second run is from
+    /// the cache. PERF_VOICE_F32 = mono 16 kHz f32le voice (`spike --dump`);
+    /// MON_SPEECH_MODEL_DIR = installed model folder; PERF_PREPARE_MODEL as in (e).
+    #[test]
+    #[ignore = "measurement (T-019-04), needs the speech model and a voice file"]
+    fn perf_lyrics_end_of_song() {
+        use crate::live::{LiveState, LyricsRun, Transcriber, analyze_lyrics, with_recognizer};
+        use std::sync::atomic::AtomicBool;
+        use std::time::Instant;
+        let (Some(voice), Some(dir)) = (
+            std::env::var_os("PERF_VOICE_F32"),
+            std::env::var_os("MON_SPEECH_MODEL_DIR"),
+        ) else {
+            eprintln!("skipped: set PERF_VOICE_F32 and MON_SPEECH_MODEL_DIR");
+            return;
+        };
+        let bytes = std::fs::read(&voice).expect("voice file");
+        let pcm: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        let model = speech::known_speech_models()[0];
+        let loads = std::cell::Cell::new(0.0f64);
+        let load = |id: &str| -> Result<Box<dyn Transcriber>, String> {
+            let t = Instant::now();
+            let m = speech::known_speech_models()
+                .iter()
+                .find(|m| m.id == id)
+                .ok_or("unknown model")?;
+            let r = speech::Recognizer::load(
+                std::path::Path::new(&dir),
+                m,
+                crate::prepare::intra_threads(),
+            )
+            .map_err(|e| e.to_string())?;
+            loads.set(loads.get() + t.elapsed().as_secs_f64());
+            Ok(Box::new(r))
+        };
+        let run = LyricsRun {
+            mode: scoring_engine::LyricsMode::Combined,
+            lyrics_id: 1,
+            revision: 1,
+            validated: true,
+            lines: Vec::new(),
+            language: Some("en".into()),
+            model_id: model.id.into(),
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let prep = background_separation(&stop);
+        if prep.is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(5)); // separation at full speed
+        }
+        let live = LiveState::default();
+        for pass in ["first (loads the model)", "second (cached)"] {
+            let voice = LyricsVoice {
+                pcm: pcm.clone(),
+                ..LyricsVoice::default()
+            };
+            let mut result = ScoreResult::default();
+            let (t, l0) = (Instant::now(), loads.get());
+            let segments = with_recognizer(&live, &load, &run.model_id, |r| {
+                analyze_lyrics(
+                    &run,
+                    voice,
+                    &mut result,
+                    r,
+                    &mut |_| {},
+                    &AtomicBool::new(false),
+                )
+            })
+            .expect("recognizer loads")
+            .expect("lyrics analysed");
+            let total = t.elapsed().as_secs_f64();
+            let load_s = loads.get() - l0;
+            eprintln!(
+                "PERF lyrics end of song, {pass}: {:.0} s of voice, total {total:.2} s = load {load_s:.2} s + recognize {:.2} s; {} segments; peak WS {:.0} MB; separation in background: {}",
+                pcm.len() as f64 / 16_000.0,
+                total - load_s,
+                segments.len(),
+                peak_working_set_mb(),
+                prep.is_some()
+            );
+        }
+        // T-018-16b: the end of the song arrives while a queue job recognizes in the
+        // background (same cache and lock; the job's stop flag follows `preempt` as in
+        // `jobs::recognize_yielding`, polled every 10 ms).
+        if std::env::var_os("PERF_PREEMPT").is_some() {
+            use std::sync::atomic::Ordering::{Acquire, Release, SeqCst};
+            let job_started = AtomicBool::new(false);
+            let (job, waited, total) = std::thread::scope(|s| {
+                let job = s.spawn(|| {
+                    let (stop, done) = (AtomicBool::new(false), AtomicBool::new(false));
+                    std::thread::scope(|w| {
+                        w.spawn(|| {
+                            while !done.load(Acquire) {
+                                if live.preempt_flag().load(Acquire) {
+                                    stop.store(true, Release);
+                                    return;
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(10));
+                            }
+                        });
+                        let cached = |_: &str| -> Result<Box<dyn Transcriber>, String> {
+                            Err("not cached".into())
+                        };
+                        let r = with_recognizer(&live, &cached, &run.model_id, |r| {
+                            job_started.store(true, SeqCst);
+                            r.transcribe(&pcm, None, &mut |_| {}, &stop)
+                        });
+                        done.store(true, Release);
+                        r
+                    })
+                });
+                while !job_started.load(SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                std::thread::sleep(std::time::Duration::from_secs(10)); // job mid-recognition
+                let voice = LyricsVoice {
+                    pcm: pcm.clone(),
+                    ..LyricsVoice::default()
+                };
+                let mut result = ScoreResult::default();
+                let t = Instant::now();
+                live.preempt_flag().store(true, Release); // what finish_lyrics raises
+                let mut waited = None;
+                with_recognizer(&live, &load, &run.model_id, |r| {
+                    waited = Some(t.elapsed().as_secs_f64());
+                    analyze_lyrics(
+                        &run,
+                        voice,
+                        &mut result,
+                        r,
+                        &mut |_| {},
+                        &AtomicBool::new(false),
+                    )
+                })
+                .expect("recognizer cached")
+                .expect("lyrics analysed");
+                let total = t.elapsed().as_secs_f64();
+                live.preempt_flag().store(false, Release);
+                (job.join().expect("job thread"), waited, total)
+            });
+            eprintln!(
+                "PERF lyrics end of song, preempting a background recognition: total {total:.2} s = waiting for the job {:.2} s + recognize {:.2} s; job result: {}",
+                waited.unwrap_or(f64::NAN),
+                total - waited.unwrap_or(0.0),
+                match job {
+                    Ok(Err(crate::live::TranscribeError::Cancelled)) =>
+                        "cancelled (yielded)".to_string(),
+                    other => format!("{other:?}"),
+                }
+            );
+        }
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Some((threads, h)) = prep {
+            let (chunks, secs) = h.join().expect("background separation ran");
+            eprintln!(
+                "PERF separation in background, {threads} ONNX threads: {:.2}x real time",
+                chunks as f64 * 5.747 / secs
+            );
+        }
+    }
+
+    fn peak_working_set_mb() -> f64 {
+        let script = format!("(Get-Process -Id {}).PeakWorkingSet64", std::process::id());
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .expect("powershell runs");
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<f64>()
+            .map_or(f64::NAN, |b| b / 1_048_576.0)
     }
 
     /// (c) stability: 10 performances in a row in the same process; threads and

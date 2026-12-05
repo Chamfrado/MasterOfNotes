@@ -8,6 +8,7 @@
 //!   --mix <audio> <db>    add this audio (e.g. instrumental) with the input at <db> relative RMS
 //!   --synth <la|aa>       replace the input by a synthetic "la"/"a" vowel following its melody
 //!   --repeat-to <secs>    loop the input up to this length (timing runs)
+//!   --dump <file>         also write the 16 kHz recognizer input as f32le
 //!
 //! ORT_DYLIB_PATH must point at onnxruntime.dll.
 
@@ -95,6 +96,11 @@ fn main() {
     let t = Instant::now();
     let pcm = speech::resample_to_16k(&source, sr);
     let resample_s = t.elapsed().as_secs_f32();
+    if let Some(path) = opt("--dump") {
+        // 16 kHz f32le of the recognizer input (the app's perf_lyrics_end_of_song reads it).
+        let bytes: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
+        std::fs::write(&path[0], bytes).expect("dump");
+    }
     let (enc, dec) = match variant {
         "fp32" => ("encoder_model.onnx", "decoder_model_merged.onnx"),
         "q" => (
