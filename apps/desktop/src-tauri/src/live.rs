@@ -97,6 +97,9 @@ const REASON_TRAINING: &str = "A apresentação valeu como treino.";
 const MIN_CAPTURED_NOTES: usize = 3;
 const REASON_FEW_NOTES: &str =
     "Poucas notas detectadas: cante a melodia mais perto do microfone e tente de novo.";
+/// The guide vocal leaking from the speakers is read by the recognizer: lyrics need the
+/// same passed leak check as competition (decision 2026-12-05, T-018-12).
+const REASON_LYRICS_LEAK: &str = "Faça o teste de vazamento (Ajustes) para pontuar pela letra.";
 const REASON_LYRICS_NO_LYRICS: &str =
     "Esta música não tem letra ativa: a nota desta apresentação é só de afinação.";
 const REASON_LYRICS_NO_MODEL: &str = "O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação.";
@@ -242,10 +245,12 @@ fn raw_setting(conn: &Connection, key: &str) -> AppResult<Option<serde_json::Val
 }
 
 /// SPEC-018 R6: the lyrics scoring of a scored run. `speech_ready(model id)` = that
-/// model is installed and the engine can load it. `(None, reason)` = pitch only.
+/// model is installed and the engine can load it; `leak_ok` = the leak check passed for
+/// the current device and volume. `(None, reason)` = pitch only.
 fn resolve_lyrics(
     conn: &Connection,
     song_id: &str,
+    leak_ok: bool,
     speech_ready: &dyn Fn(&str) -> bool,
 ) -> AppResult<(Option<LyricsRun>, Option<&'static str>)> {
     let mode = raw_setting(conn, "lyricsScoring")?
@@ -253,6 +258,9 @@ fn resolve_lyrics(
         .unwrap_or_default();
     if mode == LyricsMode::Off {
         return Ok((None, None));
+    }
+    if !leak_ok {
+        return Ok((None, Some(REASON_LYRICS_LEAK)));
     }
     let active = conn
         .query_row(
@@ -413,7 +421,7 @@ pub fn prepare_run(
     let (lyrics, lyrics_reason) = if active.is_none() || capture_run || probe || args.leak_check {
         (None, None)
     } else {
-        resolve_lyrics(conn, &args.song_id, speech_ready)?
+        resolve_lyrics(conn, &args.song_id, s.leak_check_ok(), speech_ready)?
     };
     // R9: a lyrics run ranks only with validated lyrics too.
     let unvalidated = lyrics.as_ref().is_some_and(|l| !l.validated);
@@ -1634,29 +1642,51 @@ mod tests {
 
     #[test]
     fn lyrics_mode_in_effect_needs_setting_lyrics_and_model() {
-        let (_d, conn) = env(Some("validated"), Some(10_000));
-        let start = |ready: &dyn Fn(&str) -> bool| prepare_run(&conn, &args(), ready).unwrap();
+        let (_d, mut conn) = env(Some("validated"), Some(10_000));
+        let start = |conn: &Connection, ready: &dyn Fn(&str) -> bool| {
+            prepare_run(conn, &args(), ready).unwrap()
+        };
         let mode = |s: &PerformanceStarted| (s.lyrics_mode, s.lyrics_reason.clone());
         assert_eq!(
-            mode(&start(&|_| true).2),
+            mode(&start(&conn, &|_| true).2),
             (LyricsMode::Off, None),
             "setting off"
         );
         raw(&conn, "lyricsScoring", r#""gate""#);
         let no_lyrics = Some(REASON_LYRICS_NO_LYRICS.to_owned());
-        assert_eq!(mode(&start(&|_| true).2), (LyricsMode::Off, no_lyrics));
+        assert_eq!(
+            mode(&start(&conn, &|_| true).2),
+            (LyricsMode::Off, no_lyrics)
+        );
         let lyrics_id = add_lyrics(&conn, "validated");
         let no_model = Some(REASON_LYRICS_NO_MODEL.to_owned());
         assert_eq!(
-            mode(&start(&|_| true).2),
+            mode(&start(&conn, &|_| true).2),
             (LyricsMode::Off, no_model.clone())
         );
         raw(&conn, "speechModel", r#"{"id":"m1"}"#);
-        assert_eq!(mode(&start(&|_| false).2), (LyricsMode::Off, no_model));
+        assert_eq!(
+            mode(&start(&conn, &|_| false).2),
+            (LyricsMode::Off, no_model)
+        );
 
-        let (cfg, ctx, s) = start(&ready);
+        let (cfg, ctx, s) = start(&conn, &ready);
         assert_eq!(mode(&s), (LyricsMode::Gate, None));
         assert!(s.competitive && cfg.lyrics);
+        // The leak check gates lyrics like competition: a failed check, another device
+        // or a louder video than checked turns lyrics off with a reason.
+        let leak = Some(REASON_LYRICS_LEAK.to_owned());
+        for c in [
+            check(None, 1.0, false),
+            check(Some("other-mic"), 1.0, true),
+            check(None, 0.5, true),
+        ] {
+            set(&mut conn, c);
+            let (cfg, ctx, s) = start(&conn, &ready);
+            assert_eq!(mode(&s), (LyricsMode::Off, leak.clone()));
+            assert!(!cfg.lyrics && ctx.lyrics.is_none());
+        }
+        set(&mut conn, check(None, 1.0, true));
         let run = ctx.lyrics.unwrap();
         assert_eq!(
             (run.lyrics_id, run.revision, run.validated),
@@ -1670,7 +1700,7 @@ mod tests {
         // Experimental lyrics: still scored with lyrics, but training (R9).
         conn.execute("UPDATE song_lyrics SET status = 'experimental'", [])
             .unwrap();
-        let (cfg, _, s) = start(&ready);
+        let (cfg, _, s) = start(&conn, &ready);
         let unvalidated = Some(REASON_LYRICS_UNVALIDATED.to_owned());
         assert_eq!(mode(&s), (LyricsMode::Gate, unvalidated.clone()));
         assert!(!s.competitive && cfg.lyrics);
