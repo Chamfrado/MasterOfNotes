@@ -300,7 +300,7 @@ Na tela da música, seção **Letra**, clique em **Editar**. Corrija o texto, ma
 - **A letra é de outra música**: clique em **Música errada?**, corrija o título e o artista e busque de novo.
 - **"Esta música não tem letra."**: o LRCLIB marca a música como instrumental.
 - **"O LRCLIB só tem a letra sem tempo…"**: gere ou importe a referência melódica e busque de novo.
-- Sem resultado no LRCLIB, use **Legendas do YouTube**, **Gerar da voz** ou **Colar letra**.
+- Sem resultado no LRCLIB, use **Legendas do YouTube** (músicas do YouTube), **Gerar da voz** (músicas da biblioteca) ou **Colar letra**.
 
 ### O LRCLIB está fora do ar
 
@@ -310,7 +310,7 @@ O LRCLIB é um serviço comunitário e gratuito, sem garantia de funcionamento. 
 - *"O LRCLIB pediu para esperar um pouco. Tente de novo em instantes."*;
 - *"O LRCLIB não respondeu como esperado. Tente de novo mais tarde."*
 
-Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** ou **Gerar da voz**. A fila nunca falha por causa da letra: com o modelo de fala instalado, ela reconhece a letra na voz da música; sem ele, a música fica pronta sem letra.
+Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** (músicas do YouTube) ou **Gerar da voz** (músicas da biblioteca). A fila nunca falha por causa da letra: com o modelo de fala instalado, ela reconhece a letra na voz da música; sem ele, a música fica pronta sem letra.
 
 ### "Este vídeo não tem legendas em português ou inglês."
 

@@ -87,7 +87,7 @@ Clique no título de uma música para abrir a tela dela.
 - **Informações**: corrija título e artista e clique em **Salvar alterações**. Abaixo, o nome do arquivo, o formato, a duração e o tamanho.
 - **Reprodução**: se o vídeo abre neste computador.
 - **Referência melódica**: a situação da referência e o botão **Importar referência** (ou **Abrir referência**, se já existir uma).
-- **Letra**: a letra da música, para a [pontuação pela letra](17-pontuacao-pela-letra.md#a-letra-da-música): **Buscar letra**, **Legendas do YouTube**, **Gerar da voz**, **Colar letra** / **Editar**, ajuste de tempo e **Validar letra**.
+- **Letra**: a letra da música, para a [pontuação pela letra](17-pontuacao-pela-letra.md#a-letra-da-música): **Buscar letra**, **Legendas do YouTube** (só músicas do YouTube), **Gerar da voz** (só músicas da biblioteca), **Colar letra** / **Editar**, ajuste de tempo e **Validar letra**.
 - **Recordes**: as 5 melhores notas da música na dificuldade atual. Em **Recorde pessoal de**, escolha um cantor para ver a melhor nota dele.
 - **Suas apresentações**: as últimas 10 vezes que alguém cantou esta música. O selo **Treino** marca as que não valeram ranking, e **Versão anterior** marca as que foram pontuadas com outra versão da referência ou do cálculo (veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior)).
 - No topo: **Ranking completo** e **Cantar**.

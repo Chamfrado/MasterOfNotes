@@ -964,7 +964,7 @@ const songLyrics = (id: number, source: SongLyrics["source"], extra: Partial<Son
 });
 const LYRICS_VERSIONS = [
   songLyrics(2, "lrclib", { active: true, offsetConfidence: 0.32, sourceRef: "LRCLIB #48213" }),
-  songLyrics(1, "captions", { offsetConfidence: 1, createdMs: day(20, 19) }),
+  songLyrics(1, "auto", { createdMs: day(20, 19) }),
 ];
 const lyricsOn = ready({ lyricsScoring: "combined", lyricsOnline: true });
 
@@ -1008,9 +1008,8 @@ const resultLyrics: PerformanceOutcome = {
 };
 
 test("17 pontuação pela letra — ajustes e página da música", async ({ page }) => {
-  // a1 as a YouTube song, so the section shows every source button.
-  const songs = LIBRARY.map((s) => (s.id === "a1" ? { ...s, sourceUrl: "https://www.youtube.com/watch?v=exemploLYR1" } : s));
-  await open(page, { get_settings: { ok: lyricsOn }, list_songs: { ok: songs }, get_lyrics: { ok: LYRICS_VERSIONS } });
+  // a1 is a library song: "Gerar da voz" is there (YouTube songs get lyrics from the voice in the queue job instead).
+  await open(page, { get_settings: { ok: lyricsOn }, get_lyrics: { ok: LYRICS_VERSIONS } });
   await nav(page, "Ajustes");
   const card = page.getByRole("heading", { level: 2, name: "Pontuação da letra" }).locator("..");
   await card.scrollIntoViewIfNeeded();
