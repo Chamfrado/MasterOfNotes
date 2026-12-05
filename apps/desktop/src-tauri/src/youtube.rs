@@ -15,7 +15,7 @@ use crate::commands::blocking;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{Song, YOUTUBE_DIR, content_id, get_song};
-use crate::tools::{ProcError, Tools, command, installed, run};
+use crate::tools::{ProcError, Tools, ToolsInUse, command, installed, run};
 
 /// Mirrors `YoutubeResult` in ipc.ts.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -101,10 +101,11 @@ pub fn normalize_url(input: &str) -> AppResult<String> {
 
 // ---------- yt-dlp ----------
 
-/// yt-dlp with no user config, its cache inside the tools folder (removed with the tools).
+/// yt-dlp with no user config or plugins, its cache inside the tools folder (removed with the tools).
 fn yt_dlp(tools: &Tools) -> Command {
     let mut cmd = command(&tools.yt_dlp);
-    cmd.args(["--ignore-config", "--no-warnings"]);
+    // B2: neither config files nor plugins of the user's own yt-dlp.
+    cmd.args(["--ignore-config", "--no-plugin-dirs", "--no-warnings"]);
     if let Some(dir) = tools.yt_dlp.parent() {
         cmd.arg("--cache-dir").arg(dir.join("cache"));
     }
@@ -176,6 +177,7 @@ pub fn search(tools: &Tools, query: &str, limit: usize) -> AppResult<Vec<Youtube
         ));
     }
     let limit = limit.clamp(1, SEARCH_LIMIT);
+    let _in_use = ToolsInUse::acquire()?;
     let mut cmd = yt_dlp(tools);
     // The query is one argument after a fixed prefix: never parsed as an option.
     cmd.args(["--flat-playlist", "-J"])

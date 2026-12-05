@@ -327,12 +327,14 @@ pub mod cmd {
         app: AppHandle,
         url: String,
         original_url: Option<String>,
+        title: Option<String>,
     ) -> AppResult<SongJob> {
         let state = app.state::<AppState>();
         let job = {
             let conn = lock(state.db()?);
             let original = original_url.as_deref().map(str::trim);
-            let job = create_job(&conn, &url, "", original)?;
+            // Display only until the metadata arrives (B5: never a file name or argument).
+            let job = create_job(&conn, &url, title.as_deref().unwrap_or(""), original)?;
             // Same rule as the queue: a clip given now is applied when the job has none yet.
             match original {
                 Some(clip) if job.original_url.is_none() && !job.status.in_progress() => {
@@ -644,6 +646,13 @@ fn run_job(app: &AppHandle, db: &Mutex<Connection>, downloads: &Path, job: &Song
         last: Cell::new((None, 0.0)),
     };
     let tmp = downloads.join(job.id.to_string());
+    // B1: install/update/remove of the tools waits for this job, and this job for them.
+    let _in_use = loop {
+        match tools::ToolsInUse::acquire() {
+            Ok(guard) => break guard,
+            Err(_) => std::thread::sleep(Duration::from_secs(1)),
+        }
+    };
     let started = Instant::now();
     let result = prepare_job(&ctx, job, &tmp);
     if let Err(e) = std::fs::remove_dir_all(&tmp)
