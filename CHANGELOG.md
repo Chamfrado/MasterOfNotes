@@ -29,7 +29,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 ### Segurança
 - O acesso pelo celular vem **desligado**, só funciona dentro da rede local e exige o código do QR, que muda a cada vez e pode ser trocado em **Gerar novo código**. O servidor do celular aguenta pedidos malformados e limita abusos (pedidos e buscas por minuto).
 - As ferramentas do YouTube são baixadas só dos sites oficiais, e cada arquivo é conferido antes de ser usado.
-- Na primeira vez que você ligar o acesso pelo celular, o Windows pede aprovação de administrador no firewall: libere só em redes privadas.
+- Na primeira vez que você ligar o acesso pelo celular, o Windows **pode pedir** aprovação de administrador no firewall: libere só em redes privadas.
 
 ### Aviso
 - **Os Termos de Serviço do YouTube proíbem baixar vídeos sem permissão,** e baixar pode violar direitos autorais. O app avisa e pede o seu aceite antes de instalar as ferramentas; a responsabilidade por cada uso é sua.
