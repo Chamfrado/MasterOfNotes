@@ -44,8 +44,9 @@ macro_rules! whisper_base {
 // ponytail: local copy of the list Agent 2 measured (T-019-01, provisional until the sung-voice
 // check); replaced by `speech::known_speech_models()` when crates/speech is in main.
 const KNOWN: &[KnownSpeechModel] = &[KnownSpeechModel {
-    // Package id: SHA-256 of the decoder (suggested by Agent 2; pending the coordinator).
-    id: "514903744bb1b45803ec571af99b31110491c6f77b0a154825866995fb124b73",
+    // Package id = SHA-256 of "name:sha256\n" per file, sorted by name (coordinator): any
+    // file change makes a new id and folder. Recomputed by `package_id_matches_the_files`.
+    id: "e627386cf16b3a06e088be650c030be5b17ba5391250ed5fcbebc018226a8824",
     name: "Whisper base (multilíngue)",
     files: &[
         (
@@ -520,6 +521,35 @@ mod tests {
                 *size
             );
         }
+    }
+
+    /// The same rule crates/speech uses (coordinator): SHA-256 of the sorted "name:sha256\n" list.
+    fn package_id(model: &KnownSpeechModel) -> String {
+        let mut entries: Vec<String> = model
+            .files
+            .iter()
+            .map(|(name, _, _, sha)| format!("{name}:{sha}\n"))
+            .collect();
+        entries.sort();
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("list");
+        std::fs::write(&p, entries.concat()).unwrap();
+        song_analysis::sha256_file(&p).unwrap()
+    }
+
+    #[test]
+    fn package_id_matches_the_files() {
+        for m in known() {
+            assert_eq!(m.id, package_id(m), "{}", m.name);
+        }
+        // Any file change → another id (and another folder).
+        let mut files = known()[0].files.to_vec();
+        files[0].3 = "0000000000000000000000000000000000000000000000000000000000000000";
+        let changed = KnownSpeechModel {
+            files: Box::leak(files.into_boxed_slice()),
+            ..known()[0]
+        };
+        assert_ne!(package_id(&changed), known()[0].id);
     }
 
     #[test]
