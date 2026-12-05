@@ -951,6 +951,18 @@ pub async fn sync_performance(
     }
 }
 
+/// Takes the run to finish. A lyrics run raises `preempt` first, under the same lock
+/// (QA N6): `lyrics_busy` never reads false between the run leaving `running` and the
+/// end-of-song analysis, so a queue job cannot start recognizing during `perf.finish`.
+fn take_for_finish(live: &LiveState) -> AppResult<(Running, Option<Preempt<'_>>)> {
+    let mut slot = running(live);
+    let first = slot
+        .as_ref()
+        .is_some_and(|r| r.ctx.lyrics.is_some())
+        .then(|| Preempt::raise(&live.preempt));
+    Ok((slot.take().ok_or_else(not_running)?, first))
+}
+
 /// SPEC-018 R7 order: pitch score (`perf.finish`), lyrics analysis with progress on
 /// `on_lyrics_progress`, voice discarded, then the run is stored.
 #[tauri::command]
@@ -960,7 +972,7 @@ pub async fn finish_performance(
 ) -> AppResult<PerformanceOutcome> {
     blocking(move || {
         let live = app.state::<LiveState>();
-        let r = running(&live).take().ok_or_else(not_running)?;
+        let (r, _first) = take_for_finish(&live)?;
         live.cancel_lyrics.store(false, Ordering::Relaxed);
         let mut summary = r.perf.finish();
         finish_lyrics(

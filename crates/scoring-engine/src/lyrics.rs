@@ -5,13 +5,18 @@
 //!
 //! - Words: [`normalize`] (lowercase, pt/en/es accents removed, letters and
 //!   digits only; apostrophes join, anything else splits).
+//! - Each recognized word gets a time, spread evenly over its segment, and counts
+//!   only for lines whose window (± 1 s) holds that time.
 //! - One alignment for the whole song: the expected words (line order) against the
 //!   recognized words (time order), longest common subsequence, so pairs never
-//!   cross and each recognized word counts once. Two words pair when the
-//!   recognized one's segment overlaps the expected line ± 1 s and their normalized
-//!   Levenshtein similarity is ≥ 0.75 (number words compare as digits).
-//! - Unpaired recognized words are extras of the nearest line they could belong to;
-//!   beyond half the line's word count each extra cancels a hit (QA #3: spam).
+//!   cross and each recognized word counts once. Two words pair when they share a
+//!   window and their normalized Levenshtein similarity is ≥ 0.75 (number words
+//!   compare as digits).
+//! - Unpaired recognized words are extras of the nearest line whose window holds
+//!   them. A substituted word is already a miss, so only extras beyond the line's
+//!   misses count, and past half the line's word count each one cancels a hit
+//!   (QA #3: spam).
+//! - Bounded work and memory for any input (see [`score_lyrics`]).
 //! - A line scores only if the singer was voiced on ≥ 30% of the frames where its
 //!   notes are sung, so the guide voice leaking from the speakers earns nothing.
 //! - `ratio = Σ hits / Σ words`.
@@ -30,6 +35,16 @@ const MIN_VOICED: f32 = 0.3;
 /// Extra recognized words a line tolerates (fillers, split words) before each one
 /// cancels a hit: half its expected words, rounded up.
 const EXTRA_ALLOWANCE: f64 = 0.5;
+/// Bounds of [`score_lyrics`] for any input (QA N1). A 20-min song has ~3 000 words.
+const MAX_HEARD: usize = 8_000;
+const MAX_EXPECTED: usize = 4_000;
+/// Cost of the word comparisons: Σ (letters + 1) × (letters + 1) over the pairs compared
+/// (expected words × heard words in their line's window), what Levenshtein pays. A
+/// 4-min song costs ~0.2 M; at 10 M the worst input measured ~0.2 s in release (0.7 s
+/// debug) and a 50 MB peak (`tests/lyrics_bounds.rs`).
+const MAX_COMPARE_COST: usize = 10_000_000;
+/// Longest recognized text kept per line result.
+const MAX_SHOWN_CHARS: usize = 500;
 /// Combined mode weights (SPEC-018 R6).
 const W_COMBINED_PITCH: f64 = 0.7;
 const W_COMBINED_LYRICS: f64 = 0.3;
@@ -164,18 +179,33 @@ fn fold(c: char) -> char {
     }
 }
 
-/// Segments within ± [`WINDOW_MS`] of some line: everything [`score_lyrics`] reads, so
-/// keeping only these (QA #7, Law 14) still recomputes the same score.
+/// Segments with a word inside ± [`WINDOW_MS`] of some line: everything
+/// [`score_lyrics`] reads, so keeping only these (QA #7, Law 14) still recomputes the
+/// same score.
 pub fn scored_segments(lines: &[LyricLine], recognized: &[Segment]) -> Vec<Segment> {
+    let near = Windows::new(lines);
     recognized
         .iter()
-        .filter(|s| lines.iter().any(|l| overlaps(s, window(l))))
+        .filter(|s| word_times(s).any(|(t, _)| near.contain(t)))
         .cloned()
         .collect()
 }
 
+/// A recognized word at its time in the song.
+struct Heard {
+    t: f64,
+    seg: usize,
+    word: String,
+}
+
 /// `notes` = `ScoreResult::notes` of the same run; `voiced(t0, t1)` = fraction of the
 /// singer's voiced frames in `[t0, t1)` (song ms).
+///
+/// Bounded for any input (QA N1: lyrics come from the internet, `metrics_json` is
+/// rescored): at most [`MAX_HEARD`] recognized words (time order) and, in line order,
+/// lines while the expected words stay ≤ [`MAX_EXPECTED`] and the comparison cost ≤
+/// [`MAX_COMPARE_COST`]. Lines past that are not scored (`words_total` 0: their notes
+/// count normally in gate).
 pub fn score_lyrics(
     lines: &[LyricLine],
     recognized: &[Segment],
@@ -183,91 +213,136 @@ pub fn score_lyrics(
     voiced: &dyn Fn(u32, u32) -> f32,
 ) -> LyricsScore {
     let windows: Vec<(u32, u32)> = lines.iter().map(window).collect();
-    let is_voiced: Vec<bool> = lines
-        .iter()
-        .map(|l| {
-            let (t0, t1) = sung_span(l, notes);
-            voiced(t0, t1) >= MIN_VOICED
-        })
-        .collect();
-    // Expected words in line order; recognized words in time order, each with its
-    // segment and a time estimate (spread evenly over the segment).
-    let expected: Vec<(usize, String)> = lines
+    let near = Windows::new(lines);
+    let mut heard: Vec<Heard> = recognized
         .iter()
         .enumerate()
-        .flat_map(|(k, l)| normalize(&l.text).into_iter().map(move |w| (k, w)))
+        .flat_map(|(seg, s)| word_times(s).map(move |(t, word)| Heard { t, seg, word }))
+        .filter(|h| near.contain(h.t))
         .collect();
-    let mut segs: Vec<&Segment> = recognized
-        .iter()
-        .filter(|s| windows.iter().any(|w| overlaps(s, *w)))
+    heard.sort_by(|a, b| a.t.total_cmp(&b.t)); // stable: segment order on ties
+    heard.truncate(MAX_HEARD);
+    let cost = |w: &String| w.chars().count() + 1;
+    // cost_until[j] = Σ cost of heard[..j].
+    let cost_until: Vec<usize> = std::iter::once(0)
+        .chain(heard.iter().scan(0, |sum, h| {
+            *sum += cost(&h.word);
+            Some(*sum)
+        }))
         .collect();
-    segs.sort_by_key(|s| (s.start_ms, s.end_ms));
-    let heard: Vec<(&Segment, f64, String)> = segs
-        .iter()
-        .flat_map(|&s| {
-            let words = normalize(&s.text);
-            let (n, span) = (
-                words.len() as f64,
-                s.end_ms.saturating_sub(s.start_ms) as f64,
-            );
-            words
-                .into_iter()
-                .enumerate()
-                .map(move |(k, w)| (s, s.start_ms as f64 + (k as f64 + 0.5) / n * span, w))
-        })
-        .collect();
-    let (hit, used) = align(expected.len(), heard.len(), |i, j| {
-        let (k, e) = &expected[i];
-        let (s, _, g) = &heard[j];
-        is_voiced[*k] && overlaps(s, windows[*k]) && similar(e, g)
-    });
-    // Each unpaired recognized word is an extra of the nearest line it can belong to.
-    let mut extras = vec![0u32; lines.len()];
-    for ((s, t, _), _) in heard.iter().zip(&used).filter(|(_, u)| !**u) {
-        let dist = |k: &usize| {
-            let l = &lines[*k];
-            (l.start_ms as f64 - t).max(t - l.end_ms as f64).max(0.0)
-        };
-        if let Some(k) = (0..lines.len())
-            .filter(|&k| overlaps(s, windows[k]))
-            .min_by(|a, b| dist(a).total_cmp(&dist(b)))
-        {
-            extras[k] += 1;
+    // Lines in order while within bounds: expected words, voiced, the heard range of
+    // their window (heard is sorted by time).
+    struct Scored {
+        words: Vec<String>,
+        first: usize,
+        voiced: bool,
+        range: std::ops::Range<usize>,
+    }
+    let (mut scored, mut n_expected, mut spent) = (Vec::new(), 0usize, 0usize);
+    for (l, &(w0, w1)) in lines.iter().zip(&windows) {
+        let words = normalize(&l.text);
+        let range =
+            heard.partition_point(|h| h.t < w0 as f64)..heard.partition_point(|h| h.t < w1 as f64);
+        n_expected += words.len();
+        spent += words.iter().map(cost).sum::<usize>().max(1)
+            * (cost_until[range.end] - cost_until[range.start]);
+        if n_expected > MAX_EXPECTED || spent > MAX_COMPARE_COST {
+            break;
+        }
+        let (t0, t1) = sung_span(l, notes);
+        scored.push(Scored {
+            first: n_expected - words.len(),
+            voiced: voiced(t0, t1) >= MIN_VOICED,
+            words,
+            range,
+        });
+    }
+    // Candidate pairs (expected i, heard j): same window and similar words.
+    let mut pairs: Vec<(u32, u32)> = Vec::new();
+    for line in scored.iter().filter(|x| x.voiced) {
+        for (k, e) in line.words.iter().enumerate() {
+            // j descending within one i, as `align` needs.
+            for j in line.range.clone().rev() {
+                if similar(e, &heard[j].word) {
+                    pairs.push(((line.first + k) as u32, j as u32));
+                }
+            }
+        }
+    }
+    let partner = align(&pairs, heard.len());
+    let mut hit = vec![false; n_expected.min(MAX_EXPECTED)];
+    for i in partner.iter().flatten() {
+        hit[*i as usize] = true;
+    }
+    // Each unpaired heard word is an extra of the nearest line whose window holds it.
+    let mut nearest: Vec<Option<(f64, usize)>> = vec![None; heard.len()];
+    for (k, line) in scored.iter().enumerate() {
+        let l = &lines[k];
+        for j in line.range.clone().filter(|&j| partner[j].is_none()) {
+            let t = heard[j].t;
+            let d = (l.start_ms as f64 - t).max(t - l.end_ms as f64).max(0.0);
+            if nearest[j].is_none_or(|(best, _)| d < best) {
+                nearest[j] = Some((d, k));
+            }
+        }
+    }
+    let mut extras = vec![0u32; scored.len()];
+    let mut shown: Vec<Vec<usize>> = vec![Vec::new(); scored.len()];
+    for (j, n) in nearest.iter().enumerate() {
+        if let Some((_, k)) = n {
+            extras[*k] += 1;
+            shown[*k].push(heard[j].seg);
         }
     }
     let lines: Vec<LyricsLineResult> = lines
         .iter()
         .enumerate()
         .map(|(k, l)| {
-            let mine = || {
-                expected
-                    .iter()
-                    .zip(&hit)
-                    .filter(move |((line, _), _)| *line == k)
+            let Some(line) = scored.get(k) else {
+                return LyricsLineResult {
+                    start_ms: l.start_ms,
+                    end_ms: l.end_ms,
+                    expected: l.text.clone(),
+                    recognized: String::new(),
+                    words_total: 0,
+                    words_hit: 0,
+                    missed: Vec::new(),
+                    extra_words: 0,
+                    voiced: false,
+                };
             };
-            let total = mine().count() as u32;
-            let paired = mine().filter(|(_, h)| **h).count() as u32;
+            let hits = &hit[line.first..line.first + line.words.len()];
+            let total = line.words.len() as u32;
+            let paired = hits.iter().filter(|h| **h).count() as u32;
+            // The segments of the words heard for this line, paired or extra.
+            let mine = line.first as u32..(line.first + line.words.len()) as u32;
+            let mut segs = shown[k].clone();
+            segs.extend(
+                line.range
+                    .clone()
+                    .filter(|&j| partner[j].is_some_and(|i| mine.contains(&i)))
+                    .map(|j| heard[j].seg),
+            );
+            // A substituted word is a miss and an extra: count it once (QA N2), so only
+            // extras beyond the misses, past the allowance, cancel hits.
+            let beyond = extras[k].saturating_sub(total - paired);
             let allowed = (EXTRA_ALLOWANCE * total as f64).ceil() as u32;
             LyricsLineResult {
                 start_ms: l.start_ms,
                 end_ms: l.end_ms,
                 expected: l.text.clone(),
-                recognized: segs
-                    .iter()
-                    .filter(|s| overlaps(s, windows[k]))
-                    .map(|s| s.text.trim())
-                    .filter(|t| !t.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" "),
+                recognized: shown_text(recognized, segs),
                 words_total: total,
-                // Extras beyond the allowance cancel hits one for one.
-                words_hit: paired.saturating_sub(extras[k].saturating_sub(allowed)),
-                missed: mine()
+                words_hit: paired.saturating_sub(beyond.saturating_sub(allowed)),
+                missed: line
+                    .words
+                    .iter()
+                    .zip(hits)
                     .filter(|(_, h)| !**h)
-                    .map(|((_, w), _)| w.clone())
+                    .map(|(w, _)| w.clone())
                     .collect(),
                 extra_words: extras[k],
-                voiced: is_voiced[k],
+                voiced: line.voiced,
             }
         })
         .collect();
@@ -290,10 +365,6 @@ fn window(l: &LyricLine) -> (u32, u32) {
         l.start_ms.saturating_sub(WINDOW_MS),
         l.end_ms.saturating_add(WINDOW_MS),
     )
-}
-
-fn overlaps(s: &Segment, (w0, w1): (u32, u32)) -> bool {
-    s.start_ms < w1 && s.end_ms > w0
 }
 
 /// A note belongs to the line holding its midpoint.
@@ -354,40 +425,94 @@ fn canon(w: &str) -> &str {
     }
 }
 
-/// Longest ordered pairing of `n` expected × `m` recognized items (LCS with a pair
-/// predicate): each item pairs at most once and pairs never cross. Returns which
-/// expected and which recognized items paired.
-// ponytail: full (n+1)(m+1) table, ~0.8 MB for a 4-min song and up to ~64 MB for 20
-// min of dense rap; band it by the line windows if that ever matters.
-fn align(n: usize, m: usize, pairs: impl Fn(usize, usize) -> bool) -> (Vec<bool>, Vec<bool>) {
-    let at = |i: usize, j: usize| i * (m + 1) + j;
-    // dp[i][j] = best pair count of expected[i..] × recognized[j..].
-    let mut dp = vec![0u32; (n + 1) * (m + 1)];
-    for i in (0..n).rev() {
-        for j in (0..m).rev() {
-            let diag = if pairs(i, j) {
-                dp[at(i + 1, j + 1)] + 1
-            } else {
-                0
-            };
-            dp[at(i, j)] = diag.max(dp[at(i + 1, j)]).max(dp[at(i, j + 1)]);
+/// Longest ordered pairing (LCS) over the candidate `pairs` (expected i, heard j),
+/// sorted by i ascending and j descending within one i: the longest chain strictly
+/// increasing in both, so each word pairs at most once and pairs never cross. Sparse
+/// (patience LIS on j): O(pairs · log) time, O(pairs) memory. Returns, per heard word,
+/// the expected word it paired with.
+fn align(pairs: &[(u32, u32)], m: usize) -> Vec<Option<u32>> {
+    // tails[len] = pair ending the best chain of length len + 1 (smallest j).
+    let mut tails: Vec<u32> = Vec::new();
+    let mut prev = vec![u32::MAX; pairs.len()];
+    for (p, &(_, j)) in pairs.iter().enumerate() {
+        let len = tails.partition_point(|&t| pairs[t as usize].1 < j);
+        if len > 0 {
+            prev[p] = tails[len - 1];
         }
-    }
-    let (mut hit, mut used) = (vec![false; n], vec![false; m]);
-    let (mut i, mut j) = (0, 0);
-    while i < n && j < m {
-        if dp[at(i, j)] == dp[at(i + 1, j + 1)] + 1 && pairs(i, j) {
-            hit[i] = true;
-            used[j] = true;
-            i += 1;
-            j += 1;
-        } else if dp[at(i + 1, j)] >= dp[at(i, j + 1)] {
-            i += 1;
+        if len == tails.len() {
+            tails.push(p as u32);
         } else {
-            j += 1;
+            tails[len] = p as u32;
         }
     }
-    (hit, used)
+    let mut partner = vec![None; m];
+    let mut p = tails.last().copied().unwrap_or(u32::MAX);
+    while p != u32::MAX {
+        let (i, j) = pairs[p as usize];
+        partner[j as usize] = Some(i);
+        p = prev[p as usize];
+    }
+    partner
+}
+
+/// Merged line windows, sorted, for "is this time near some line".
+struct Windows(Vec<(f64, f64)>);
+
+impl Windows {
+    fn new(lines: &[LyricLine]) -> Self {
+        let mut w: Vec<(f64, f64)> = lines
+            .iter()
+            .map(|l| {
+                let (a, b) = window(l);
+                (a as f64, b as f64)
+            })
+            .collect();
+        w.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f64, f64)> = Vec::with_capacity(w.len());
+        for (a, b) in w {
+            match merged.last_mut() {
+                Some(last) if a <= last.1 => last.1 = last.1.max(b),
+                _ => merged.push((a, b)),
+            }
+        }
+        Self(merged)
+    }
+
+    fn contain(&self, t: f64) -> bool {
+        let i = self.0.partition_point(|w| w.0 <= t);
+        i > 0 && t < self.0[i - 1].1
+    }
+}
+
+/// The words of a segment, each at a time spread evenly over it (QA N2: a word counts
+/// for a line only when this estimate falls in the line's window).
+fn word_times(s: &Segment) -> impl Iterator<Item = (f64, String)> + '_ {
+    let words = normalize(&s.text);
+    let (n, span) = (
+        words.len() as f64,
+        s.end_ms.saturating_sub(s.start_ms) as f64,
+    );
+    words
+        .into_iter()
+        .enumerate()
+        .map(move |(k, w)| (s.start_ms as f64 + (k as f64 + 0.5) / n * span, w))
+}
+
+/// Text of the given segments (indices into `recognized`), in order, at most
+/// [`MAX_SHOWN_CHARS`] characters.
+fn shown_text(recognized: &[Segment], mut segs: Vec<usize>) -> String {
+    segs.sort_unstable();
+    segs.dedup();
+    let text = segs
+        .iter()
+        .map(|&i| recognized[i].text.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    match text.char_indices().nth(MAX_SHOWN_CHARS) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text,
+    }
 }
 
 /// Final 0..100 score of the mode (rounded to 0.1). `lyrics` must come from
@@ -449,15 +574,36 @@ mod tests {
     fn align_pairs_in_order_and_once() {
         let al = |e: &str, g: &str| {
             let (e, g) = (normalize(e), normalize(g));
-            align(e.len(), g.len(), |i, j| similar(&e[i], &g[j]))
+            let pairs: Vec<(u32, u32)> = (0..e.len())
+                .flat_map(|i| (0..g.len()).rev().map(move |j| (i, j)))
+                .filter(|&(i, j)| similar(&e[i], &g[j]))
+                .map(|(i, j)| (i as u32, j as u32))
+                .collect();
+            let partner = align(&pairs, g.len());
+            let mut hit = vec![false; e.len()];
+            partner
+                .iter()
+                .flatten()
+                .for_each(|&i| hit[i as usize] = true);
+            (hit, partner)
         };
-        let (hit, used) = al("a lua brilha no mar", "e a lua brilhava ali no mar");
+        let (hit, partner) = al("a lua brilha no mar", "e a lua brilhava ali no mar");
         assert_eq!(hit, [true; 5]);
-        assert_eq!(used, [false, true, true, true, false, true, true]);
+        assert_eq!(
+            partner,
+            [None, Some(0), Some(1), Some(2), None, Some(3), Some(4)]
+        );
         // Out of order: only the longest ordered subsequence pairs.
-        assert_eq!(al("one two three", "three two one").0, [false, false, true]);
+        assert_eq!(
+            al("one two three", "three two one")
+                .0
+                .iter()
+                .filter(|h| **h)
+                .count(),
+            1
+        );
         // One recognized word pairs with one expected word only.
-        assert_eq!(al("sol sol", "sol").0, [true, false]);
+        assert_eq!(al("sol sol", "sol").0.iter().filter(|h| **h).count(), 1);
         assert_eq!(al("casa", "").0, [false]);
     }
 

@@ -244,3 +244,24 @@ Critérios:
   - O fake devolve `extraWords: 0`.
   - Testes: Vitest, uma linha dentro da tolerância e outra acima.
 - 2026-12-05 — `extraWords` (Agente 4, `agent-4/extra-words`): `LyricsLineResult.extra_words` (`#[serde(default)]`, `extraWords` no JSON) = as palavras reconhecidas sem par que foram contadas para a linha. São as mesmas que a penalidade do #3 usa. Linha gravada antes do campo lê 0. Testes: spam (≥ 10 extras por linha), extras honestos [2, 2, 0, 0] e serde (nome e valor padrão).
+- 2026-12-05 — Re-QA N1, N2 e N6 (Agente 4, `agent-4/reqa`, T-018-15). `LYRICS_ALGORITHM_VERSION` continua 1.
+  - **N1 (limite):** `score_lyrics` tem tempo e memória limitados para qualquer entrada.
+    - **Limites:** até 8 000 palavras reconhecidas (em ordem de tempo); as linhas, em ordem, enquanto as esperadas forem ≤ 4 000 e o custo das comparações ≤ 10 M. O custo é Σ (letras + 1) × (letras + 1) por par comparado, o que o Levenshtein paga. Uma música de 4 min custa ~0,2 M.
+    - **Linhas além do limite:** não pontuam (`wordsTotal` 0, como o `full_until`). No gate, as notas delas contam normalmente.
+    - **LCS:** agora esparsa (LIS sobre os pares candidatos), O(pares · log) e sem a tabela n × m. O laço L × n por linha saiu (as palavras de cada linha são uma faixa contígua), e o texto "Ouvido" ficou limitado a 500 caracteres.
+    - **Medido:** 2 000 linhas × 150 palavras de 1 letra contra 3 000 reconhecidas, tudo na mesma janela: 0,7 s em debug, 0,19 s em release, pico de 50 MB. A mesma forma com palavras de 40 letras: 10 ms em debug, 13 MB.
+  - **N2:**
+    - (a) só os extras além das faltas da linha contam para a penalidade, porque a palavra trocada já é uma falta;
+    - (b) cada palavra reconhecida tem o tempo interpolado dentro do seu segmento e só conta para as linhas cuja janela ±1 s contém esse tempo. Isso vale para os pares, os extras, o "Ouvido" e o `scored_segments`, que guarda só os segmentos com alguma palavra numa janela.
+    - O `extraWords` mantém o formato: as palavras reconhecidas sem par contadas para a linha.
+  - **N6:** o `finish_performance` levanta o `preempt` antes de tirar a execução de `running`, sob o mesmo lock (`take_for_finish`), e só quando a execução tem letra.
+  - **Testes:**
+    - troca de palavra (1 certa + 3 trocadas = 1 acerto, 3 extras);
+    - comentário depois da linha (segmento de 2,5–8 s): 3/3, 0 extras, e não é guardado;
+    - janela por palavra (±10 ms nas bordas);
+    - os dois casos hostis (`tests/lyrics_bounds.rs`, com alocador que mede o pico);
+    - spam 0; ordem inversa 2/18; refrão ×3 21/21; goldens antigos iguais.
+  - **Mutação:** sem (a), sem a faixa por janela e sem os limites (o teste hostil não termina), cada um derruba um teste.
+  - **Sem teste automático:**
+    - o N6 precisa de microfone para montar um `Running`, e foi conferido por leitura;
+    - a interpolação de (b) pode tirar a última palavra de uma linha quando um único segmento cobre a linha e uma pausa longa depois dela. Isso ainda não foi medido com canto real.
