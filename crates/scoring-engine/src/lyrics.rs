@@ -94,6 +94,10 @@ pub struct LyricsLineResult {
     pub words_hit: u32,
     /// Expected words not sung (normalized).
     pub missed: Vec<String>,
+    /// Recognized words that paired with nothing, counted in this line (the nearest
+    /// one); those beyond half the line's words cancel hits.
+    #[serde(default)]
+    pub extra_words: u32,
     /// The singer was singing during the line (else it scores 0).
     pub voiced: bool,
 }
@@ -262,6 +266,7 @@ pub fn score_lyrics(
                     .filter(|(_, h)| !**h)
                     .map(|((_, w), _)| w.clone())
                     .collect(),
+                extra_words: extras[k],
                 voiced: is_voiced[k],
             }
         })
