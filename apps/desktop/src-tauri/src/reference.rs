@@ -210,6 +210,12 @@ pub fn import(
         _ => (scoring_engine::import_midi(&bytes, midi_track), "midi"),
     };
     let reference = store(conn, song_id, source, &parsed.map_err(ref_err)?, None)?;
+    // T-018-10: the UltraStar file also brings the lyrics. To wire once
+    // `scoring_engine::import_ultrastar_lyrics` (Agent 4, T-018-11) is in main — keep the
+    // "txt" arm's `bytes` and, here, when source == "ultrastar":
+    //   let lines = scoring_engine::import_ultrastar_lyrics(&bytes).map_err(ref_err)?;
+    //   crate::lyrics::store_ultrastar(conn, song_id, lines /* same JSON shape */)?;
+    // (`store_ultrastar` stores nothing for a file without lyrics.)
     Ok(Reference {
         notice,
         ..reference

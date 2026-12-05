@@ -1268,6 +1268,39 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
         }
     }
 
+    /// Network + real yt-dlp: captions of a Creative Commons film (Sintel, Blender
+    /// Foundation, CC BY). Checks the structure only; nothing is kept. MON_TOOLS_DIR as above.
+    #[test]
+    #[ignore = "downloads CC BY captions from youtube.com"]
+    fn real_captions_cc_video() {
+        let dir = std::path::PathBuf::from(std::env::var("MON_TOOLS_DIR").expect("MON_TOOLS_DIR"));
+        let tmp = tempfile::tempdir().unwrap();
+        let tools = Tools {
+            yt_dlp: tmp.path().join("yt-dlp.exe"),
+            ffmpeg: dir.join("ffmpeg.exe"),
+        };
+        std::fs::copy(dir.join("yt-dlp.exe"), &tools.yt_dlp).unwrap();
+        let out = tmp.path().join("caps");
+        let c = fetch_captions(
+            &tools,
+            "https://www.youtube.com/watch?v=eRsGyueVLvQ",
+            &out,
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+        .expect("captions");
+        assert_eq!(c.language, "en");
+        assert!(c.vtt.starts_with("WEBVTT"));
+        let lines = crate::lyrics::parse_vtt(&c.vtt);
+        assert!(!lines.is_empty());
+        assert!(lines.windows(2).all(|w| w[0].start_ms <= w[1].start_ms));
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.text.contains('<') && !l.text.contains("[Music]"))
+        );
+    }
+
     #[test]
     fn captions_only_in_the_original_language() {
         let keys = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
