@@ -2,6 +2,7 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
+mod lan;
 // ponytail: allow(dead_code) until the worker, the commands and queue.rs (Agent 4) use the API.
 #[allow(dead_code)]
 mod jobs;
@@ -10,6 +11,7 @@ mod live;
 mod mic;
 mod performance;
 mod prepare;
+mod queue;
 mod reference;
 mod sessions;
 mod settings;
@@ -83,6 +85,7 @@ pub fn run() {
             app.manage(mic::MicMonitor::default());
             app.manage(live::LiveState::default());
             app.manage(analysis::AnalysisState::default());
+            app.manage(lan::LanState::default());
             app.manage(jobs::JobSignal::default());
             commands::restore_library(app.handle());
             Ok(())
@@ -112,6 +115,17 @@ pub fn run() {
             sessions::cmd::complete_session,
             sessions::cmd::get_leaderboard,
             sessions::cmd::list_performances,
+            queue::cmd::get_queue,
+            queue::cmd::add_to_queue,
+            queue::cmd::remove_queue_item,
+            queue::cmd::move_queue_item,
+            queue::cmd::skip_queue_item,
+            queue::cmd::start_queue_item,
+            queue::cmd::end_queue,
+            lan::cmd::get_lan_status,
+            lan::cmd::start_lan_server,
+            lan::cmd::stop_lan_server,
+            lan::cmd::regenerate_lan_code,
             live::start_performance,
             live::sync_performance,
             live::finish_performance,

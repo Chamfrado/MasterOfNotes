@@ -89,3 +89,11 @@ Criada em 2026-12-05 (coordenador).
     | Andamento 3% diferente | 0,08 |
 
   - O limiar de similaridade de 0,5 ainda não foi medido com clipes reais.
+- 2026-12-05 — **T-016-05 em `review`** (Agente 4):
+  - `game::night_scoreboard`: melhor nota por pessoa; empate (décimos) divide o rank, e quem cantou antes fica na frente.
+  - `sessions.rs`: sessões `queue` aparecem no Histórico, com `GameSession.mode` em `String` e `scoreboard`. Em sessões queue, `Round.score` usa a última performance pontuada, competitiva ou não.
+  - `queue.rs`: os 7 comandos da fila, `queue_state`/`add` para o `lan.rs` e o evento `queue://changed`.
+    - Um link cria ou reaproveita o job; o clipe é aplicado quando o job ainda não tem um.
+    - O item só fica tocável fora de waiting/downloading/preparing.
+    - A fila aceita até 100 itens `queued`, em uma transação: um erro não deixa job órfão.
+  - **Exceção de dono, aprovada pelo coordenador:** `live.rs` (`persist`). Um round de sessão `queue` é concluído quando a música termina, competitiva ou não, com ou sem performance gravada. As outras sessões continuam como na SPEC-008. Testes em `live::tests::queue_rounds_complete_with_the_song`.
