@@ -312,6 +312,11 @@ pub fn prepare(
     ))
 }
 
+/// Completes the run's round: a competitive run completes any round (SPEC-008); in a queue
+/// session the round ends with the song, competitive or not, stored or not (SPEC-016 R5).
+const COMPLETE_ROUND: &str = "UPDATE rounds SET status = 'completed' WHERE id = ?1 AND status != 'completed'
+     AND session_id IN (SELECT id FROM game_sessions WHERE status = 'active' AND (?2 OR mode = 'queue'))";
+
 /// Stores a finished run. Without a reference nothing is stored (SPEC-007 R1).
 pub fn persist(
     conn: &mut Connection,
@@ -411,6 +416,9 @@ pub fn persist(
         });
     }
     let (Some(result), Some((ref_id, revision))) = (summary.result, ctx.reference) else {
+        if let Some(round_id) = ctx.round_id {
+            conn.execute(COMPLETE_ROUND, (round_id, false))?;
+        }
         return Ok(PerformanceOutcome {
             exploratory: summary.exploratory,
             reason: ctx.start_reason.clone().or(summary.reason),
@@ -458,13 +466,8 @@ pub fn persist(
         ),
     )?;
     let performance_id = tx.last_insert_rowid();
-    // A round completes only with a competitive performance (SPEC-008).
-    if competitive && let Some(round_id) = ctx.round_id {
-        tx.execute(
-            "UPDATE rounds SET status = 'completed' WHERE id = ?1 AND status != 'completed'
-             AND session_id IN (SELECT id FROM game_sessions WHERE status = 'active')",
-            [round_id],
-        )?;
+    if let Some(round_id) = ctx.round_id {
+        tx.execute(COMPLETE_ROUND, (round_id, competitive))?;
     }
     tx.commit()?;
 
@@ -1111,5 +1114,78 @@ mod tests {
             "invalid_input",
             "completed round"
         );
+    }
+
+    /// SPEC-016 R5: a queue round ends with the song, competitive or not, stored or not;
+    /// other sessions still need a competitive run (SPEC-008).
+    #[test]
+    fn queue_rounds_complete_with_the_song() {
+        let round_in = |conn: &Connection, mode: &str, pid: i64| -> i64 {
+            conn.execute(
+                "INSERT INTO game_sessions (mode, status, started_ms) VALUES (?1, 'active', 1)",
+                [mode],
+            )
+            .unwrap();
+            let sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO rounds (session_id, position, song_id, participant_id, status) VALUES (?1, 1, 's1', ?2, 'pending')",
+                (sid, pid),
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        let status = |conn: &Connection, round: i64| -> String {
+            conn.query_row("SELECT status FROM rounds WHERE id = ?1", [round], |r| {
+                r.get(0)
+            })
+            .unwrap()
+        };
+        let perfs = |conn: &Connection, round: i64| -> Vec<bool> {
+            conn.prepare("SELECT competitive FROM performances WHERE round_id = ?1")
+                .unwrap()
+                .query_map([round], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        let run = |conn: &mut Connection, round: i64, pid: i64, s: PerformanceSummary| {
+            let args = StartPerformance {
+                song_id: "s1".into(),
+                round_id: Some(round),
+                participant_id: Some(pid),
+                leak_check: false,
+                latency_probe: None,
+                reference_capture: false,
+            };
+            let (_, ctx, _) = prepare(conn, &args).unwrap();
+            persist(conn, &ctx, s).unwrap()
+        };
+
+        // Queue + experimental reference: stored as training, round completed.
+        let (_d, mut conn) = env(Some("experimental"), Some(10_000));
+        let ana = sessions::create_participant(&conn, "Ana").unwrap().id;
+        let q = round_in(&conn, "queue", ana);
+        let out = run(&mut conn, q, ana, summary(false, 9_000, Some(70.0)));
+        assert!(!out.competitive && out.performance_id.is_some());
+        assert_eq!(status(&conn, q), "completed");
+        assert_eq!(perfs(&conn, q), [false]);
+
+        // Queue without reference: nothing stored, round completed.
+        let (_d, mut conn) = env(None, Some(10_000));
+        let ana = sessions::create_participant(&conn, "Ana").unwrap().id;
+        let q = round_in(&conn, "queue", ana);
+        let out = run(&mut conn, q, ana, summary(false, 10_000, None));
+        assert_eq!(out.performance_id, None);
+        assert_eq!(status(&conn, q), "completed");
+        assert!(perfs(&conn, q).is_empty());
+
+        // Party, training run (below 50%): round stays pending.
+        let (_d, mut conn) = env(Some("validated"), Some(10_000));
+        let ana = sessions::create_participant(&conn, "Ana").unwrap().id;
+        let p = round_in(&conn, "party", ana);
+        let out = run(&mut conn, p, ana, summary(true, 1_000, Some(90.0)));
+        assert!(!out.competitive);
+        assert_eq!(status(&conn, p), "pending");
+        assert_eq!(perfs(&conn, p), [false]);
     }
 }

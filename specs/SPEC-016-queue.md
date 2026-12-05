@@ -63,15 +63,38 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | todo |
-| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | todo |
+| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | done |
+| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
 | T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
-| T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
+| T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | review |
 | T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
+- 2026-12-05 — T-016-01/02 em `review` (Agente 2).
+  - `song-analysis` ganhou:
+    - `Separator::load_with_threads`;
+    - `instrumental`;
+    - `align_audio_ms`, que alinha a gravação inteira (cromas × cromas).
+  - **R4:** o alinhamento por notas contra um karaokê só com acompanhamento dá confiança de 0,00 a 0,02 (`docs/testing/auto-reference.md`). Por isso `reference_from_clip` alinha o instrumental do clipe (clipe − voz) com o áudio do karaokê. Essa troca foi aprovada pelo coordenador.
+  - Confianças nos testes sintéticos:
 
+    | Caso | Confiança |
+    |---|---|
+    | Mesmo áudio | 0,57 a 0,80 |
+    | Karaokê re-sintetizado | 0,62 |
+    | Outro tom | 0,01 a 0,12 |
+    | Andamento 3% diferente | 0,08 |
+
+  - O limiar de similaridade de 0,5 ainda não foi medido com clipes reais.
+- 2026-12-05 — **T-016-05 em `review`** (Agente 4):
+  - `game::night_scoreboard`: melhor nota por pessoa; empate (décimos) divide o rank, e quem cantou antes fica na frente.
+  - `sessions.rs`: sessões `queue` aparecem no Histórico, com `GameSession.mode` em `String` e `scoreboard`. Em sessões queue, `Round.score` usa a última performance pontuada, competitiva ou não.
+  - `queue.rs`: os 7 comandos da fila, `queue_state`/`add` para o `lan.rs` e o evento `queue://changed`.
+    - Um link cria ou reaproveita o job; o clipe é aplicado quando o job ainda não tem um.
+    - O item só fica tocável fora de waiting/downloading/preparing.
+    - A fila aceita até 100 itens `queued`, em uma transação: um erro não deixa job órfão.
+  - **Exceção de dono, aprovada pelo coordenador:** `live.rs` (`persist`). Um round de sessão `queue` é concluído quando a música termina, competitiva ou não, com ou sem performance gravada. As outras sessões continuam como na SPEC-008. Testes em `live::tests::queue_rounds_complete_with_the_song`.
 - 2026-12-05, Agente 3: T-016-06 em `review`. Tela Fila (adicionar da biblioteca/YouTube/link com o nome, preparo com progresso, clipe oficial, Tentar de novo, reordenar por botões/teclado, pular, remover, Cantar → Player com o round), volta do Resultado com contagem de 10 s e Cancelar, placar da noite, Encerrar a noite; sessões `queue` no Histórico, na tela da sessão e em Jogar. Fake-backend estendido (jobs, fila, `queue://changed`); Vitest + `e2e/queue.e2e.ts` (com axe).
