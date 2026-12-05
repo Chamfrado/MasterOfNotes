@@ -13,7 +13,8 @@
 use crate::error::AppError;
 use crate::library::lock;
 use audio_engine::{
-    AnalysisFrame, Capture, CaptureConfig, LatencyResult, detect_onsets, latency_from, window_len,
+    AnalysisFrame, Capture, CaptureConfig, LatencyResult, NoiseGate, detect_onsets, latency_from,
+    window_len,
 };
 use scoring_engine::{
     Difficulty, ExploratoryMetrics, LiveFeedback, MelodyReference, Note, ScoreResult, Scorer,
@@ -144,13 +145,10 @@ struct VoiceTap {
     /// starts a new mark.
     anchor: Option<Anchor>,
     next: u64,
-    /// Noise gate: sample index up to which the gate stays open, and the gated block.
-    open_until: u64,
+    /// Noise gate (created at the first block, at the device rate) and the gated block.
+    gate: Option<NoiseGate>,
     gated: Vec<f32>,
 }
-
-/// The gate stays open this long after a stretch above it (word tails, soft consonants).
-const GATE_HOLD_MS: u64 = 150;
 
 /// Outcome of a latency probe run.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -491,7 +489,7 @@ impl Session {
                 resampler: None,
                 anchor: None,
                 next: 0,
-                open_until: 0,
+                gate: None,
                 gated: Vec::new(),
             }),
         }
@@ -642,27 +640,13 @@ impl Session {
         tap.next = first + block.len() as u64;
         // QA #8: the recognizer hears only what passes the noise gate of the pitch
         // analysis (noise floor + margin), so a guide voice leaking below it is silence.
-        // 10 ms stretches (aligned to the stream) below it, past the hold, become zeros.
-        // ponytail: no look-ahead, a soft consonant before a word's first vowel may be cut;
-        // delay the buffer by the hold if the sung-accuracy test shows it matters.
-        let gate_ms = 10f64.powf((cfg.noise_floor_dbfs + cfg.gate_margin_db) as f64 / 10.0);
-        let hop = (sample_rate as u64 / 100).max(1);
-        let hold = sample_rate as u64 * GATE_HOLD_MS / 1000;
         tap.gated.clear();
         tap.gated.extend_from_slice(block);
-        let mut i = 0;
-        while i < block.len() {
-            let at = first + i as u64;
-            let end = ((at / hop + 1) * hop - first).min(block.len() as u64) as usize;
-            let part = &mut tap.gated[i..end];
-            let power = part.iter().map(|&s| s as f64 * s as f64).sum::<f64>() / part.len() as f64;
-            if power >= gate_ms {
-                tap.open_until = first + end as u64 + hold;
-            } else if at >= tap.open_until {
-                part.fill(0.0);
-            }
-            i = end;
-        }
+        tap.gate
+            .get_or_insert_with(|| {
+                NoiseGate::new(sample_rate, cfg.noise_floor_dbfs + cfg.gate_margin_db)
+            })
+            .apply(first, &mut tap.gated);
         tap.resampler
             .get_or_insert_with(|| Resampler16k::new(sample_rate))
             .push(&tap.gated, &mut tap.voice.pcm);
@@ -1585,7 +1569,7 @@ mod tests {
             resampler: None,
             anchor: None,
             next: 0,
-            open_until: 0,
+            gate: None,
             gated: Vec::new(),
         });
         let voice = run_audio(s, &audio).voice.expect("lyrics voice");
