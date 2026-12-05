@@ -605,7 +605,7 @@ export interface LyricsLineResult {
   wordsTotal: number;
   wordsHit: number;
   missed: string[]; // expected words not sung (normalized)
-  /** Recognized words that matched nothing in this line; those beyond half the line's words cancel hits (QA v0.3.0 #3). Absent = 0. */
+  /** Recognized words that matched nothing in this line; net of the line's misses, those beyond half its words cancel hits (QA v0.3.0 #3, re-QA N2). Absent = 0. */
   extraWords?: number;
   voiced: boolean; // the singer was singing during the line (else the line scores 0)
 }

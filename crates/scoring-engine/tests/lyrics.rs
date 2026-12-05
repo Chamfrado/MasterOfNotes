@@ -245,10 +245,13 @@ fn window_is_one_second_either_side() {
         }]
     };
     let hits = |by| score_lyrics(&lines()[1..2], &shifted(by), &[], &voiced(1.0)).words_hit;
-    assert_eq!(hits(2900), 4, "starts 100 ms before the window ends");
-    assert_eq!(hits(3000), 0, "starts where the window ends");
-    assert_eq!(hits(-2900), 4);
-    assert_eq!(hits(-3000), 0);
+    // 4 words over 2 s: estimated at +250, +750, +1250, +1750 ms of the segment. The
+    // window is 2000–6000 ms.
+    assert_eq!(hits(1240), 4, "last word at 5990");
+    assert_eq!(hits(1260), 3, "last word at 6010: outside");
+    assert_eq!(hits(-1250), 4, "first word at 2000");
+    assert_eq!(hits(-1260), 3, "first word at 1990: outside");
+    assert_eq!(hits(3000), 0);
     // A word sung near another line does not pay this one, even in the right order.
     let l = score_lyrics(
         &lines(),
@@ -405,7 +408,7 @@ fn lyrics_in_reverse_order_score_low() {
         text: backwards.join(" "),
     }];
     let l = score_lyrics(&lines(), &one, &pitch.notes, &voiced(0.9));
-    assert!(l.ratio <= 0.2, "ratio {}", l.ratio); // 3 of 18
+    assert!(l.ratio <= 0.2, "ratio {}", l.ratio); // 2 of 18
     // The same segment in the right order scores in full.
     let right = [Segment {
         text: TEXTS.join(" "),
@@ -491,4 +494,53 @@ fn kept_segments_recompute_the_same_score() {
     assert!(kept.iter().all(|s| s.text != "conversa no intervalo"));
     let score = |segs: &[Segment]| score_lyrics(&lines(), segs, &pitch.notes, &voiced(0.9));
     assert_eq!(score(&kept), score(&all));
+}
+
+/// QA N2: a word heard wrong is a miss; it must not cost a second time as an extra.
+#[test]
+fn a_substituted_word_is_one_miss_not_also_an_extra() {
+    let line = [LyricLine {
+        start_ms: 0,
+        end_ms: 2000,
+        text: "a chuva cai devagar".into(),
+    }];
+    let said = [Segment {
+        start_ms: 0,
+        end_ms: 2000,
+        text: "a luva mal sabia".into(),
+    }];
+    let l = score_lyrics(&line, &said, &[], &voiced(1.0));
+    assert_eq!((l.words_hit, l.lines[0].extra_words), (1, 3));
+    assert_eq!(l.lines[0].missed, ["chuva", "cai", "devagar"]);
+}
+
+/// QA N2: a remark right after a line (its segment starts inside the ± 1 s window but
+/// its words are estimated after it) is not charged to the line.
+#[test]
+fn a_remark_after_the_line_keeps_its_hits() {
+    let line = [LyricLine {
+        start_ms: 0,
+        end_ms: 2000,
+        text: "vem o sol".into(),
+    }];
+    let said = [
+        Segment {
+            start_ms: 0,
+            end_ms: 2000,
+            text: "vem o sol".into(),
+        },
+        Segment {
+            start_ms: 2500,
+            end_ms: 8000,
+            text: "nossa que música difícil gente".into(),
+        },
+    ];
+    let l = score_lyrics(&line, &said, &[], &voiced(1.0));
+    assert_eq!(
+        (l.words_hit, l.words_total, l.lines[0].extra_words),
+        (3, 3, 0)
+    );
+    assert_eq!(l.lines[0].recognized, "vem o sol");
+    // And it is not kept in the saved transcript.
+    assert_eq!(scored_segments(&line, &said), said[..1]);
 }
