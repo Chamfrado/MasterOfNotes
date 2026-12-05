@@ -97,7 +97,7 @@ Critérios:
 | T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | review |
 | T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | review |
 | T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | review |
-| T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | todo |
+| T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | review |
 | T-018-15 | Integração + E2E real + anti-trapaça real | Coordenador | todo |
 
 ## STATUS
@@ -155,3 +155,17 @@ Critérios:
   - `performance.rs`: o reamostrador agora é `speech::Resampler16k` (FIR em fluxo). O ~1 ms retido no filtro só desloca o trecho seguinte em ≤ 2 ms.
   - `speech_model.rs`: a lista vem de `speech::known_speech_models()`.
   - Teste `#[ignore]` `real_recognizer_transcribes_a_synthetic_voice`: carrega o modelo real (pasta instalada via `MON_SPEECH_MODEL_DIR`, ou a cópia de medição em `C:/tmp/mon-speech`) e transcreve uma vogal sintética de 4 s. Também confere o cancelamento.
+- 2026-12-05 — T-018-14 em `review` (Agente 5, `agent-5/work`). Capítulo novo [17-pontuacao-pela-letra.md](../docs/user/17-pontuacao-pela-letra.md):
+  - os modos, os quatro requisitos (referência, letra ativa, modelo de fala, teste de vazamento) e a letra validada para o ranking;
+  - a seção Letra: as cinco fontes e a prioridade entre elas, Buscar letra/"Música errada?", legendas (só o idioma original pt/en), Gerar da voz, Colar/Editar, "Confira o tempo da letra", Adiantar/Atrasar, Validar e Outras versões;
+  - a análise no fim, o Resultado, o ranking por modo, as regras de comparação e a privacidade.
+
+  Também foram atualizados:
+  - os capítulos 12 (memória até o fim, o que fica gravado e os novos usos da internet), 13 (8 perguntas) e 14 (4 termos);
+  - os capítulos 03, 05, 06, 07, 09, 10 e 16 e o índice.
+
+  Os textos de UI e os motivos (`lyricsReason`) foram conferidos no código: Settings.tsx, LyricsSection.tsx, lyrics.tsx, Player/Result, `live.rs` e `lyrics.rs`.
+
+  Capturas novas (6 PNG) geradas pelo `e2e/docs` com letras inventadas. `configuracoes` passou a mostrar só o topo, porque a página inteira passa do limite de PNG. A mídia soma 12,7 MB.
+
+  O CHANGELOG [Unreleased] tem o rascunho da 0.3.0.

@@ -5,7 +5,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { AppSettings, MelodyReference, PerformanceOutcome, PerformanceRow, QueueItem, QueueState, Song, SongJob, YoutubeResult } from "../../src/lib/ipc";
+import type { AppSettings, KnownSpeechModel, LyricsResult, MelodyReference, PerformanceOutcome, PerformanceRow, QueueItem, QueueState, Song, SongJob, SongLyrics, YoutubeResult } from "../../src/lib/ipc";
 import { installFakeBackend, installedTools, knownTools } from "../fake-backend";
 import { fullSpec, settings, song } from "../fixtures";
 import { mockTauri, setReply, type MockSpec } from "../tauri-mock";
@@ -76,6 +76,16 @@ const resultTraining: PerformanceOutcome = {
   reason: LEAK_REASON,
 };
 
+/** The real entry of speech_model.rs (a model, not music: Law 19 does not apply), so Ajustes shows what users will see. */
+const SPEECH_MODEL: KnownSpeechModel = {
+  id: "e627386cf16b3a06e088be650c030be5b17ba5391250ed5fcbebc018226a8824",
+  name: "Whisper base (multilíngue)",
+  sizeBytes: 232_765_501,
+  license: "MIT (pesos do OpenAI Whisper)",
+  pageUrl: "https://huggingface.co/onnx-community/whisper-base",
+  languages: ["pt", "en"],
+};
+
 /** Everything the screens call, answered with the example data above. */
 const BASE: MockSpec = {
   get_settings: { ok: ready() },
@@ -96,6 +106,9 @@ const BASE: MockSpec = {
   get_tools_status: { ok: { known: knownTools, installed: null } },
   get_lan_status: { ok: null },
   list_song_jobs: { ok: [] },
+  // v0.3.0: no lyrics yet, speech model not installed.
+  get_lyrics: { ok: [] },
+  get_speech_model_status: { ok: { known: [SPEECH_MODEL], installed: null } },
   "plugin:app|version": { ok: "0.1.0" },
   "plugin:resources|close": { ok: null },
   "plugin:updater|check": { ok: null },
@@ -717,7 +730,7 @@ test("09 ranking", async ({ page }) => {
 test("10 ajustes e modo TV", async ({ page }) => {
   await open(page, { get_settings: { ok: ready({ reducedMotion: "system" }) } }); // the real default
   await nav(page, "Ajustes");
-  await shot(page, "configuracoes", { fullPage: true });
+  await shot(page, "configuracoes"); // the top only: the full page passed the PNG budget in v0.3.0; later cards have their own images
 
   await nav(page, "Biblioteca");
   await page.getByRole("button", { name: "Detalhes de Música de teste" }).focus();
@@ -920,6 +933,138 @@ test("16 fila e celular — página do celular", async ({ browser }) => {
   await page.getByLabel("Quem vai cantar").fill("Bia");
   await shot(page, "celular-pagina", { fullPage: true });
   await context.close();
+});
+
+// ---------- 17 pontuação pela letra (invented lyrics, Law 19) ----------
+
+const lyricLine = (s: number, text: string) => ({ startMs: s * 1000, endMs: s * 1000 + 3800, text });
+const MORNING_LINES = [
+  lyricLine(14, "Acordei com o sol na janela"),
+  lyricLine(18, "O café cheirando a canção"),
+  lyricLine(23, "Lá fora a rua inteira espera"),
+  lyricLine(27, "Um bom dia de pé no chão"),
+  lyricLine(33, "Canta comigo essa manhã"),
+  lyricLine(37, "Que o dia é nosso de novo"),
+  lyricLine(42, "Abre a porta, deixa entrar"),
+  lyricLine(46, "A luz que vem do quintal"),
+];
+const songLyrics = (id: number, source: SongLyrics["source"], extra: Partial<SongLyrics> = {}): SongLyrics => ({
+  id,
+  songId: "a1",
+  source,
+  language: "pt",
+  lines: MORNING_LINES,
+  status: "experimental",
+  revision: 1,
+  active: false,
+  offsetConfidence: null,
+  sourceRef: null,
+  createdMs: day(20, 20),
+  ...extra,
+});
+const LYRICS_VERSIONS = [
+  songLyrics(2, "lrclib", { active: true, offsetConfidence: 0.32, sourceRef: "LRCLIB #48213" }),
+  songLyrics(1, "captions", { offsetConfidence: 1, createdMs: day(20, 19) }),
+];
+const lyricsOn = ready({ lyricsScoring: "combined", lyricsOnline: true });
+
+/** One line of the end-of-song analysis: `recognized` is what the recognizer heard; misses are normalized words. */
+const heard = (s: number, expected: string, recognized: string, missed: string[], voiced = true) => {
+  const wordsTotal = expected.split(" ").length;
+  return { startMs: s * 1000, endMs: s * 1000 + 3800, expected, recognized, wordsTotal, wordsHit: voiced ? wordsTotal - missed.length : 0, missed, voiced };
+};
+const RESULT_LINES = [
+  heard(2, "Acordei com o sol na janela", "acordei com o sol na janela", []),
+  heard(6, "O café cheirando a canção", "o café cheirando canção", ["a"]),
+  heard(11, "Lá fora a rua inteira espera", "lá fora a lua inteira espera", ["rua"]),
+  heard(15, "Um bom dia de pé no chão", "um bom dia de pé no chão", []),
+  heard(20, "Canta comigo essa manhã", "canta comigo", ["essa", "manha"]),
+  heard(24, "Que o dia é nosso", "", ["que", "o", "dia", "e", "nosso"], false),
+];
+const LYRICS_RESULT: LyricsResult = (() => {
+  const wordsTotal = RESULT_LINES.reduce((n, l) => n + l.wordsTotal, 0);
+  const wordsHit = RESULT_LINES.reduce((n, l) => n + l.wordsHit, 0);
+  return { mode: "combined", ratio: wordsHit / wordsTotal, wordsTotal, wordsHit, pitchScore: 82.4, lines: RESULT_LINES, lyricsId: 2, lyricsRevision: 1, lyricsAlgorithmVersion: 1, speechModelId: SPEECH_MODEL.id };
+})();
+const resultLyrics: PerformanceOutcome = {
+  performanceId: 21,
+  competitive: true,
+  result: {
+    score: Math.round((0.7 * LYRICS_RESULT.pitchScore + 30 * LYRICS_RESULT.ratio) * 10) / 10, // SPEC-018 R6 combined
+    pitch: 0.86,
+    rhythm: 0.78,
+    sustain: 0.81,
+    coverage: 0.88,
+    notesTotal: 25,
+    notesHit: 22,
+    algorithmVersion: 3,
+    lyrics: LYRICS_RESULT,
+  },
+  exploratory: null,
+  personalBest: null,
+  songRecord: null,
+  reason: null,
+  lyricsReason: null,
+};
+
+test("17 pontuação pela letra — ajustes e página da música", async ({ page }) => {
+  // a1 as a YouTube song, so the section shows every source button.
+  const songs = LIBRARY.map((s) => (s.id === "a1" ? { ...s, sourceUrl: "https://www.youtube.com/watch?v=exemploLYR1" } : s));
+  await open(page, { get_settings: { ok: lyricsOn }, list_songs: { ok: songs }, get_lyrics: { ok: LYRICS_VERSIONS } });
+  await nav(page, "Ajustes");
+  const card = page.getByRole("heading", { level: 2, name: "Pontuação da letra" }).locator("..");
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.getByText("Whisper base (multilíngue)")).toBeVisible();
+  await shot(card, "letra-ajustes");
+
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Detalhes de Canção da Manhã" }).click();
+  const lyrics = page.getByRole("region", { name: "Letra" });
+  await expect(lyrics.getByText("Confira o tempo da letra.")).toBeVisible();
+  await lyrics.getByText("Outras versões (1)").click();
+  await lyrics.scrollIntoViewIfNeeded();
+  await shot(lyrics, "letra-musica");
+
+  await lyrics.getByRole("button", { name: "Música errada?" }).click();
+  const find = page.getByRole("dialog", { name: "Buscar letra" });
+  await expect(find.getByLabel("Título")).toHaveValue("Canção da Manhã");
+  await pause(page, 800); // the dialog slides in
+  await shot(find, "letra-buscar");
+});
+
+test("17 pontuação pela letra — análise, resultado e ranking", async ({ page }) => {
+  await open(
+    page,
+    {
+      get_settings: { ok: lyricsOn },
+      start_performance: { ok: { competitive: true, reason: null, lyricsMode: "combined", lyricsReason: null } },
+      finish_performance: { ok: resultLyrics },
+    },
+    { delays: { finish_performance: 8000 } },
+  );
+  await startSinging(page);
+  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await expect(page.getByText("Modo letra")).toBeVisible();
+  await feedTicks(page);
+  await pause(page, 2000);
+  await page.evaluate(() => window.__docsStop?.());
+  await seekTo(page, 30.2);
+  const resume = page.getByRole("button", { name: "Continuar", exact: true });
+  if (await resume.isVisible()) await resume.click(); // the jump can leave the video paused
+  await expect(page.getByRole("heading", { name: "Analisando a letra…" })).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => window.__docsPush?.("finish_performance", "onLyricsProgress", 0.6));
+  await pause(page, 800); // the bar animates to the new value
+  await shot(page, "letra-analisando");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
+  await page.getByText("Ver linha por linha").click();
+  await shot(page, "letra-resultado", { fullPage: true });
+
+  await nav(page, "Ranking");
+  await page.getByLabel("Música").selectOption({ label: "Canção da Manhã" });
+  await expect(page.getByLabel("Pontuação")).toHaveValue("combined");
+  await expect(page.getByRole("table")).toBeVisible();
+  await shot(page, "letra-ranking");
 });
 
 // ---------- budget ----------

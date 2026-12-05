@@ -4,6 +4,44 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ## [Unreleased]
 
+<!-- Rascunho da 0.3.0 (Agente 5, T-018-14). O coordenador confere e troca o título pela versão e data na release. -->
+
+### Adicionado
+- **Pontuação pela letra (opcional):** além da afinação, o app pode conferir se você cantou **as palavras certas**. Cantar "lalalá" na nota certa deixa de pontuar. Há dois modos, em **Ajustes → Pontuação da letra**:
+  - **Afinação só vale com a letra certa:** cada nota vale os pontos da afinação vezes o quanto da letra daquela linha você cantou;
+  - **Nota combinada:** 70% afinação + 30% letra.
+- **Letra da música:** a página de cada música ganhou a seção **Letra**, com várias formas de conseguir uma letra:
+  - **Buscar letra**, no LRCLIB, um banco de letras gratuito na internet (só com o seu aceite);
+  - **Legendas do YouTube**, nas músicas baixadas de lá (só no idioma original do vídeo, português ou inglês, nunca uma tradução);
+  - **Gerar da voz**, que reconhece a letra na voz da própria música;
+  - **Colar letra** / **Editar**;
+  - importar um arquivo **UltraStar**, que agora traz também a letra.
+
+  O app acerta o tempo das linhas sozinho. Você pode **adiantar** ou **atrasar** a letra, **validar** e voltar a uma versão anterior.
+- **Modelo de reconhecimento de fala** (Whisper base, licença MIT, cerca de 222 MB): o app baixa o modelo em **Ajustes**, com o seu aceite, e confere cada arquivo antes de usar. O reconhecimento roda no seu computador, sem internet, em português e inglês.
+- No fim de uma música no modo letra, a tela **Analisando a letra…** confere as palavras. O **Resultado** mostra como a nota foi feita e o cartão **Letra: X de Y palavras**, linha por linha, com o que o app ouviu e o que faltou.
+- O **Ranking** ganhou o seletor **Pontuação** (**Só afinação**, **Afinação com letra**, **Combinada**): cada modo tem o seu ranking.
+- Com **Buscar letras na internet** ligado, a fila busca sozinha a letra das músicas do YouTube que ainda não têm.
+
+### Melhorado
+- Para valer ranking no modo letra, a letra precisa estar **validada**. Uma letra que você validou **nunca é trocada** por uma busca automática.
+- O modo letra exige o **teste de vazamento** aprovado, para que a voz do cantor original vazando pelas caixas não conte como se você tivesse cantado.
+- Se faltar algo (letra, modelo ou teste de vazamento), a música vale só pela afinação, e o player explica o motivo. Se a análise da letra falhar, a apresentação é gravada só com a nota da afinação.
+
+### Alterado
+- **Esta versão atualiza o banco de dados do app.** Antes, ele guarda uma cópia de segurança (`masterofnotes.db.bak-v4`). Depois de atualizar, versões anteriores não abrem mais o banco.
+- O app passa a usar a internet também para buscar letras no LRCLIB (só com **Buscar letras na internet** ligado, que vem desligado) e para baixar o modelo de fala (quando você clica em **Instalar modelo de fala**). Na busca de letra, **só o título, o artista e a duração** da música saem do computador.
+
+### Privacidade
+- No modo letra, a sua voz fica **só na memória** do computador até o fim da música, para o app reconhecer as palavras, e depois é descartada. Ela **nunca vai para o disco**. Ficam gravados só a nota e o texto reconhecido em cada linha.
+
+### Aviso
+- As letras são obras de terceiros. O app não vem com nenhuma: elas ficam só no seu computador, e o uso é responsabilidade sua.
+
+### Problemas conhecidos
+- O reconhecimento de fala erra mais com voz rouca ou gritada, sotaque forte e trechos muito rápidos, e só funciona em português e inglês.
+- O LRCLIB é um serviço comunitário, sem garantia de funcionamento. Quando ele está fora do ar, as letras já guardadas continuam valendo, e você pode colar a letra ou usar as outras fontes.
+
 ## [0.2.0] - 2026-12-05
 
 ### Adicionado

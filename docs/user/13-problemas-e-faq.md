@@ -263,6 +263,67 @@ O celular não conseguiu falar com o computador. Normalmente alguém clicou em *
 
 A mensagem é *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Cada celular pode fazer até 20 pedidos e 10 buscas no YouTube por minuto.
 
+## Pontuação pela letra
+
+### Por que a letra não contou na minha nota?
+
+Ligar o modo em Ajustes não basta: a apresentação só é pontuada pela letra com tudo pronto. Quando falta algo, a nota é só de afinação, e o player e o Resultado mostram o motivo:
+
+- *"Faça o teste de vazamento (Ajustes) para pontuar pela letra."* Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento) em **Microfone**. Sem ele, o app poderia "ouvir" a voz do cantor original vazando pelas caixas.
+- *"Esta música não tem letra ativa: a nota desta apresentação é só de afinação."* Dê uma letra à música, na seção **Letra** da tela dela (veja [A letra da música](17-pontuacao-pela-letra.md#a-letra-da-música)).
+- *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."* Instale o modelo em **Ajustes → Pontuação da letra** (veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala)).
+- *"A análise da letra falhou: a apresentação foi gravada só com a nota de afinação."* Cante de novo. Se repetir, remova e instale o modelo de fala outra vez.
+
+A música também precisa de referência melódica, como em qualquer pontuação.
+
+### A nota com letra não entrou no ranking
+
+Com a letra ainda **experimental**, a apresentação vira treino: *"A letra desta música ainda não foi validada: a apresentação é só treino."* Confira o texto e o tempo e clique em **Validar letra** (veja [Validar](17-pontuacao-pela-letra.md#validar)). Lembre também que cada modo tem o seu ranking: no seletor **Pontuação** da tela Ranking, escolha **Afinação com letra** ou **Combinada**.
+
+### O app reconheceu errado o que eu cantei
+
+Abra o Resultado em **Ver linha por linha**: *Ouvido* mostra o que o app entendeu.
+
+- **Quase todas as linhas erradas, ou "Você não estava cantando nesta linha." onde você cantou**: o tempo da letra deve estar errado. Ajuste com **Adiantar a letra** / **Atrasar a letra** e valide de novo (veja [Confira o tempo da letra](17-pontuacao-pela-letra.md#confira-o-tempo-da-letra)).
+- **A letra esperada está errada** (outra versão, palavra trocada): corrija com **Editar** (veja abaixo).
+- **Algumas palavras soltas**: o reconhecedor erra às vezes, principalmente com voz rouca ou gritada, sotaque forte ou trechos muito rápidos. Cante perto do microfone e articule bem. Pequenas diferenças ("pra" no lugar de "para") já passam.
+
+O app só reconhece **português e inglês**.
+
+### Como edito a letra?
+
+Na tela da música, seção **Letra**, clique em **Editar**. Corrija o texto, mantendo **uma linha de texto para cada linha cantada**, e clique em **Salvar**. O app aproveita o tempo da letra que já existia. A letra editada por você já fica validada. Veja [Colar ou editar](17-pontuacao-pela-letra.md#colar-ou-editar).
+
+### "Buscar letra" não acha a música, ou acha a música errada
+
+- **"Nenhuma letra encontrada. Confira o título e o artista."**: corrija o título e o artista (sem "karaokê", "ao vivo" etc.) e busque de novo. O app só aceita uma letra cuja duração bate com a da música, por isso uma versão ao vivo ou remix pode não ter letra no LRCLIB.
+- **A letra é de outra música**: clique em **Música errada?**, corrija o título e o artista e busque de novo.
+- **"Esta música não tem letra."**: o LRCLIB marca a música como instrumental.
+- **"O LRCLIB só tem a letra sem tempo…"**: gere ou importe a referência melódica e busque de novo.
+- Sem resultado no LRCLIB, use **Legendas do YouTube**, **Gerar da voz** ou **Colar letra**.
+
+### O LRCLIB está fora do ar
+
+O LRCLIB é um serviço comunitário e gratuito, sem garantia de funcionamento. As mensagens possíveis são:
+
+- *"Não foi possível falar com o LRCLIB. Verifique a internet e tente de novo."*;
+- *"O LRCLIB pediu para esperar um pouco. Tente de novo em instantes."*;
+- *"O LRCLIB não respondeu como esperado. Tente de novo mais tarde."*
+
+Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** ou **Gerar da voz**. A fila nunca falha por causa da letra: a música fica pronta sem ela.
+
+### "Este vídeo não tem legendas em português ou inglês."
+
+O app só usa a legenda no **idioma original** do vídeo, e só em português ou inglês. Nunca usa uma tradução automática, que não é o que se canta. Use outra fonte.
+
+### "Buscar letra" diz para ligar "Buscar letras na internet"
+
+A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajustes → Pontuação da letra**. Só o título, o artista e a duração saem do seu computador.
+
+### A tela "Analisando a letra…" não deixa sair
+
+É de propósito: se você saísse no meio, a nota se perderia. A análise leva alguns segundos. Depois, o Resultado aparece sozinho.
+
 ## Geral
 
 ### "Não foi possível verificar ou baixar a atualização"
@@ -275,7 +336,7 @@ Não há versão normal mais nova que a sua. Versões de testes, quando houver, 
 
 ### Funciona sem internet?
 
-Sim: tudo que está no computador funciona sem internet, inclusive as músicas que você já baixou do YouTube. A internet só é usada quando você pede: para procurar atualizações (se você permitir), para instalar ou atualizar as ferramentas do YouTube e para buscar e baixar músicas de lá. O acesso pelo celular usa só o Wi-Fi da casa, sem internet. Veja [Privacidade](12-privacidade.md#internet).
+Sim: tudo que está no computador funciona sem internet, inclusive as músicas que você já baixou do YouTube. A internet só é usada quando você pede: para procurar atualizações (se você permitir), para instalar ou atualizar as ferramentas do YouTube, para buscar e baixar músicas de lá, para buscar letras no LRCLIB (se você permitir) e para baixar o modelo de fala. A pontuação pela letra roda no computador, sem internet. O acesso pelo celular usa só o Wi-Fi da casa, sem internet. Veja [Privacidade](12-privacidade.md#internet).
 
 ### Funciona no Mac ou no Linux?
 

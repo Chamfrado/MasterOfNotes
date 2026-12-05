@@ -1,6 +1,6 @@
 # 16. Fila e celular
 
-[← Músicas do YouTube](15-musicas-do-youtube.md) · [Índice](README.md)
+[← Músicas do YouTube](15-musicas-do-youtube.md) · [Índice](README.md) · [Próximo: Pontuação pela letra →](17-pontuacao-pela-letra.md)
 
 Para uma noite de karaokê com amigos: cada pessoa escolhe a música que quer cantar, a música entra numa **fila**, e o app vai tocando uma depois da outra. Enquanto alguém canta, o app já prepara as próximas. Os convidados podem pôr músicas na fila **pelo celular**, sem ir até o computador.
 
@@ -149,4 +149,4 @@ Para quem precisa configurar a rede: o app usa a porta 41420 (ou a próxima livr
 
 ---
 
-[← Músicas do YouTube](15-musicas-do-youtube.md) · [Índice](README.md)
+[← Músicas do YouTube](15-musicas-do-youtube.md) · [Índice](README.md) · [Próximo: Pontuação pela letra →](17-pontuacao-pela-letra.md)

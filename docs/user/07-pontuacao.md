@@ -77,6 +77,10 @@ Mede quanto de cada nota você **segurou afinado do começo ao fim**. Parar no m
 - **A pontuação parcial**, mostrada durante a música, considera só as notas que já terminaram.
 - **Falha no áudio não é silêncio.** Se o computador perder pedacinhos do som do microfone (por exemplo, um cabo USB com mau contato), esses pedaços não contam contra você. Mas se faltar mais de 5% do áudio da música, a apresentação vira treino, porque a nota não seria confiável.
 
+## Pontuar também pela letra
+
+A nota descrita acima olha só a melodia. Se quiser que o app confira também **se você cantou as palavras certas**, ligue a [pontuação pela letra](17-pontuacao-pela-letra.md) em Ajustes: ela tem dois modos, *Afinação só vale com a letra certa* e *Nota combinada* (70% afinação + 30% letra).
+
 ## O painel ao vivo
 
 As avaliações que aparecem no player (**Excelente**, **Muito bom**, **Bom**, **Precisa melhorar**) resumem a sua afinação nos últimos 0,2 segundo. **Não detectado** significa que o app não ouviu voz nesse intervalo. Elas servem para você se corrigir na hora; a nota final vem do cálculo completo.

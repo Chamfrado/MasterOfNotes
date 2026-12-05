@@ -18,17 +18,25 @@
 
 **Dificuldade** — Fácil, Normal ou Difícil: quanto a afinação pode desviar e ainda contar como acerto. O ranking é separado por dificuldade.
 
-**Experimental** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido. Partidas com ela são treino.
+**Experimental** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido. Partidas com ela são treino. Uma letra que não foi colada ou editada por você também nasce experimental, até você validá-la.
 
 **Extraída** — Referência melódica criada com [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo): o app separou a voz do vídeo e anotou as notas. Pode ter erros; revise antes de validar.
 
 **ffmpeg** — Ferramenta gratuita, de outros autores, que junta o som e a imagem dos vídeos e prepara o áudio para a análise. O app a baixa do site oficial, só se você aceitar, junto com o yt-dlp. Veja [Instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas).
 
+**Letra ativa** — A versão da letra de uma música que vale para a [pontuação pela letra](17-pontuacao-pela-letra.md). Uma música pode ter várias versões (do LRCLIB, das legendas, colada por você…), mas só uma é a ativa.
+
 **Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). O app compensa com o **Ajuste de latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
+
+**LRCLIB** — Banco de letras de música gratuito e comunitário na internet, com o tempo de cada linha. O app busca nele só se você ligar **Buscar letras na internet**, e manda só o título, o artista e a duração. Veja [Buscar letra](17-pontuacao-pela-letra.md#buscar-letra-lrclib).
 
 **MIDI** — Formato de arquivo que descreve música como notas (qual nota, quando, quanto tempo), sem som gravado. Usado para importar a referência melódica.
 
+**Modelo de fala** — O Whisper base, um modelo de reconhecimento de fala (licença MIT) que o app baixa com o seu aceite e roda no computador, sem internet. Usado para conferir as palavras que você cantou e em **Gerar da voz**. Veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala).
+
 **Modelo de separação** — Arquivo `.onnx`, feito por outros autores, que o app usa para separar a voz da música do vídeo em [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo). Você o baixa da fonte original; o app não o distribui.
+
+**Modo letra** — Os dois modos da [pontuação pela letra](17-pontuacao-pela-letra.md): *Afinação só vale com a letra certa* e *Nota combinada*. Cada um tem o seu ranking.
 
 **mon-melody** — Formato JSON próprio do Master Of Notes para a referência melódica.
 
@@ -63,11 +71,11 @@
 
 **UltraStar** — Formato de karaokê em texto (`.txt`), criado pela comunidade do jogo UltraStar, com as notas e a letra da música. Pode ser importado como referência; depois, alinhe com o vídeo. Veja [Arquivos UltraStar](05-referencia-melodica.md#arquivos-ultrastar-txt).
 
-**Validada** — Referência melódica cujo alinhamento foi conferido. Libera o ranking.
+**Validada** — Referência melódica cujo alinhamento foi conferido. Libera o ranking. Uma letra validada é a que você conferiu (texto e tempo). No modo letra, o ranking também exige a letra validada.
 
 **Vazamento** — Quando o som da música sai pelas caixas e entra no microfone. Resolve-se com fones de ouvido ou volume mais baixo.
 
-**Versão anterior** — Selo das notas feitas com outra referência, outra revisão ou outra versão do cálculo. Ficam no histórico, fora do ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
+**Versão anterior** — Selo das notas feitas com outra referência, outra revisão, outra versão do cálculo ou, no modo letra, outra versão da letra. Ficam no histórico, fora do ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
 
 **yt-dlp** — Ferramenta gratuita, de outros autores, que busca e baixa vídeos do YouTube. O app a baixa do site oficial, só se você aceitar. Quando o YouTube muda e ela para de funcionar, use **Atualizar yt-dlp**. Veja [Músicas do YouTube](15-musicas-do-youtube.md).
 
