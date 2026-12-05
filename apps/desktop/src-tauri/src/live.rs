@@ -251,6 +251,41 @@ pub struct LiveState {
     recognizer: Mutex<Option<(String, Box<dyn Transcriber>)>>,
     /// Set by `abort_performance`: cancels a lyrics analysis in progress.
     cancel_lyrics: AtomicBool,
+    /// The singer comes first (T-018-16b): on while the end-of-song analysis wants or holds
+    /// the recognizer; a background recognition (queue job) stops when it sees it.
+    preempt: AtomicBool,
+}
+
+impl LiveState {
+    /// A live run with lyrics scoring, or its end-of-song analysis, needs the recognizer:
+    /// background work must not start recognizing now.
+    pub(crate) fn lyrics_busy(&self) -> bool {
+        self.preempt.load(Ordering::Acquire)
+            || running(self)
+                .as_ref()
+                .is_some_and(|r| r.ctx.lyrics.is_some())
+    }
+
+    /// Set while the end-of-song analysis wants or holds the recognizer.
+    pub(crate) fn preempt_flag(&self) -> &AtomicBool {
+        &self.preempt
+    }
+}
+
+/// Raises `preempt` for its lifetime (cleared even on panic).
+struct Preempt<'a>(&'a AtomicBool);
+
+impl<'a> Preempt<'a> {
+    fn raise(flag: &'a AtomicBool) -> Self {
+        flag.store(true, Ordering::Release);
+        Self(flag)
+    }
+}
+
+impl Drop for Preempt<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 fn running(state: &LiveState) -> std::sync::MutexGuard<'_, Option<Running>> {
@@ -826,6 +861,8 @@ fn finish_lyrics(
     else {
         return;
     };
+    // A queue job recognizing in the background yields the recognizer at once (T-018-16b).
+    let _first = Preempt::raise(&live.preempt);
     let analyzed = with_recognizer(live, load, &run.model_id, |recognizer| {
         analyze_lyrics(
             run,
@@ -1975,6 +2012,158 @@ mod tests {
             vec!["m1", "m2", "bad"],
             "loaded once per model change"
         );
+    }
+
+    /// A recognizer that, on its first call (the queue job), spins until its cancel flag is
+    /// set (or 10 s); later calls (the end of the song) answer at once.
+    struct SpinFirst {
+        calls: usize,
+        spinning: std::sync::Arc<AtomicBool>,
+    }
+
+    impl Transcriber for SpinFirst {
+        fn transcribe(
+            &mut self,
+            _pcm16k: &[f32],
+            _language: Option<&str>,
+            _progress: &mut dyn FnMut(f32),
+            cancel: &AtomicBool,
+        ) -> Result<Vec<Segment>, TranscribeError> {
+            self.calls += 1;
+            if self.calls == 1 {
+                self.spinning.store(true, Ordering::SeqCst);
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !cancel.load(Ordering::SeqCst) {
+                    assert!(std::time::Instant::now() < until, "never preempted");
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                return Err(TranscribeError::Cancelled);
+            }
+            Ok(vec![Segment {
+                start_ms: 400,
+                end_ms: 1200,
+                text: "sol do mar".into(),
+            }])
+        }
+    }
+
+    /// T-018-16b: the singer comes first. A queue job recognizing in the background stops as
+    /// soon as the end-of-song analysis asks for the recognizer.
+    #[test]
+    fn end_of_song_preempts_a_background_recognition() {
+        let (_d, conn, _) = lyrics_env("validated");
+        let (_, ctx, _) = prepare_run(&conn, &args(), &ready).unwrap();
+        let run = ctx.lyrics.unwrap();
+        let db = Mutex::new(conn);
+        let live = LiveState::default();
+        let spinning = std::sync::Arc::new(AtomicBool::new(false));
+        std::thread::scope(|s| {
+            let job = s.spawn(|| {
+                let spin = spinning.clone();
+                let load = move |_: &str| -> Result<Box<dyn Transcriber>, String> {
+                    Ok(Box::new(SpinFirst {
+                        calls: 0,
+                        spinning: spin.clone(),
+                    }))
+                };
+                crate::jobs::recognize_yielding(
+                    &live,
+                    &load,
+                    "m1",
+                    &db,
+                    "s1",
+                    vec![0.1; 44_100],
+                    &mut |_| {},
+                    &AtomicBool::new(false),
+                )
+            });
+            while !spinning.load(Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let t0 = std::time::Instant::now();
+            let mut sum = scored(80.0);
+            sum.voice = Some(voice());
+            let never = |_: &str| -> Result<Box<dyn Transcriber>, String> {
+                panic!("the cached model is used")
+            };
+            finish_lyrics(&live, &never, Some(&run), &mut sum, &mut |_| {});
+            let waited = t0.elapsed();
+            assert!(
+                waited < std::time::Duration::from_secs(2),
+                "waited {waited:?}"
+            );
+            assert!(sum.lyrics_reason.is_none() && sum.lyrics_transcript.is_some());
+            let got = job.join().unwrap();
+            assert!(
+                matches!(got, Ok(None)),
+                "the job yields, no lyrics: {got:?}"
+            );
+        });
+        assert!(!live.lyrics_busy(), "flag dropped after the analysis");
+        let auto: i64 = lock(&db)
+            .query_row(
+                "SELECT COUNT(*) FROM song_lyrics WHERE source = 'auto'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(auto, 0);
+    }
+
+    /// T-018-16b: while the singer needs the recognizer, the job does not even start.
+    #[test]
+    fn background_recognition_waits_for_the_singer() {
+        let (_d, conn, _) = lyrics_env("validated");
+        let db = Mutex::new(conn);
+        let live = LiveState::default();
+        live.preempt_flag().store(true, Ordering::SeqCst); // end-of-song analysis running
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        std::thread::scope(|s| {
+            let job = s.spawn(|| {
+                let calls = calls.clone();
+                let load = move |_: &str| -> Result<Box<dyn Transcriber>, String> {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(Box::new(fake(Some("sol do mar"))))
+                };
+                crate::jobs::recognize_yielding(
+                    &live,
+                    &load,
+                    "m1",
+                    &db,
+                    "s1",
+                    vec![0.1; 44_100],
+                    &mut |_| {},
+                    &AtomicBool::new(false),
+                )
+            });
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            assert_eq!(
+                calls.load(Ordering::SeqCst),
+                0,
+                "not started while the singer is first"
+            );
+            live.preempt_flag().store(false, Ordering::SeqCst);
+            let got = job.join().unwrap().unwrap();
+            assert!(got.is_some(), "then it runs and stores");
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // A job cancelled while waiting gives up with `cancelled`.
+        live.preempt_flag().store(true, Ordering::SeqCst);
+        let load =
+            |_: &str| -> Result<Box<dyn Transcriber>, String> { Ok(Box::new(fake(Some("x")))) };
+        let e = crate::jobs::recognize_yielding(
+            &live,
+            &load,
+            "m1",
+            &db,
+            "s1",
+            vec![0.0; 4410],
+            &mut |_| {},
+            &AtomicBool::new(true),
+        )
+        .unwrap_err();
+        assert_eq!(e.code, "cancelled");
     }
 
     #[test]
