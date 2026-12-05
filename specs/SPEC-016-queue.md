@@ -65,7 +65,7 @@ Critérios:
 |---|---|---|---|
 | T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | done |
 | T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
-| T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
+| T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | review |
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | todo |
@@ -89,3 +89,12 @@ Criada em 2026-12-05 (coordenador).
     | Andamento 3% diferente | 0,08 |
 
   - O limiar de similaridade de 0,5 ainda não foi medido com clipes reais.
+- 2026-12-05 — T-016-03 em `review` (Agente 2): a R7 foi medida (`docs/testing/performance.md` §e).
+  - **Antes das correções, a R7 reprovava sob carga.** Com a máquina carregada, 5,28% do áudio do microfone se perdia; com a CPU saturada, mais de 33%.
+  - Causa: a thread de captura rodava em prioridade normal. O cpal 0.15.3 erra o handle quando tenta subir a prioridade.
+  - Correções:
+    - prioridade TIME_CRITICAL no primeiro callback de captura (`audio-engine`);
+    - `with_intra_op_spinning(false)` (`song-analysis`);
+    - `intra_threads` = ¼ dos núcleos lógicos (3 em 6/12).
+  - Resultado na máquina comum: 0,03–0,49% de áudio perdido, p99 de 5,8–9,1 ms e preparo a 1,26–1,47× do tempo real.
+  - Com a CPU saturada por outros programas: 2,96% de áudio perdido, contra 3,46–5,11% sem preparo.
