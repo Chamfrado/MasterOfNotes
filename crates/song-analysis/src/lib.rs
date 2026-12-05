@@ -22,7 +22,7 @@ use scoring_engine::{Note, VoiceFrame, segment_notes};
 use sha2::{Digest, Sha256};
 
 pub use align::{AlignResult, align_audio_ms, align_offset_ms};
-pub use separate::Separator;
+pub use separate::{Separator, environment as onnx_environment};
 
 /// A separation model the app accepts (identified by the SHA-256 of the file).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

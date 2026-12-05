@@ -144,8 +144,9 @@ impl Separator {
     }
 }
 
-/// The ONNX Runtime environment, loaded once per process.
-fn environment() -> Result<&'static Environment, AnalysisError> {
+/// The ONNX Runtime environment, loaded once per process (`ort` allows one per
+/// process: every model in the app, separation or speech, uses this one).
+pub fn environment() -> Result<&'static Environment, AnalysisError> {
     static ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
     ENV.get_or_init(|| {
         let path = dylib_path();
