@@ -277,6 +277,25 @@ Build isolado novo (mesmas regras). A biblioteca de teste tinha só um arquivo s
   - com a fatia antiga, o teste de rotas entra em pânico;
   - servindo em série, o teste "served in parallel" falha.
 
+## T-018-05: últimos achados da re-revisão (re-teste no app real)
+
+| # | Correção | App real |
+|---|---|---|
+| N1 | Máximo de 4 conexões por IP dentro do teto global de 16 (`Slots`, contagem pura e testada) | PoC do revisor a partir de 127.0.0.1: 16 conexões sem token, 1 byte a cada 4 s, reabrindo sempre. Só 4 ficaram abertas, e 949 tentativas foram fechadas na hora. Pedidos legítimos de outro IP (o IP da LAN): **20/20 atendidos** (~10 ms) ✅ |
+| N2 | Cada `read` espera no máximo o que falta até o prazo do pedido | Cliente mandando o cabeçalho aos poucos (1 byte aos 4 s): cortado aos **5,04 s**. Antes era ~9 s ✅ |
+| N3 | Um clipe enviado junto com o link de um job `ready`/`failed` adiciona o item sem o clipe, e o job não muda | Coberto por teste (`ready` e `failed`) ⏳ fora do app real |
+| — | `Content-Length` só com dígitos ASCII | `+5` → 400 ✅ |
+| — | Nomes: U+00AD, U+034F, U+061C, U+180E e U+2061–2064 contam como invisíveis | Coberto por teste |
+
+Mutações conferidas:
+- sem o limite por `read`, o teste do N2 falha;
+- com `MAX_PER_IP` = 16, o teste de socket do N1 falha;
+- com a condição antiga, o teste do N3 falha.
+
+Log: 6 INFO, sem token. Desligar → conexão recusada.
+
+Os dados reais não foram tocados pelo build de teste. O WAL/SHM do `com.masterofnotes.karaoke` mudou porque o **app instalado do proprietário** abriu às 09:38:05 e escreveu no próprio banco às 09:38:06 e às 09:38:48. O build de teste só abriu às 09:39:30, com outro `identifier`.
+
 ## Pendências e limites
 
 - ⏳ IP público: não dá para simular.
