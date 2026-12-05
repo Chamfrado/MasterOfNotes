@@ -2,6 +2,7 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
+mod lan;
 mod library;
 mod live;
 mod mic;
@@ -76,6 +77,7 @@ pub fn run() {
             app.manage(mic::MicMonitor::default());
             app.manage(live::LiveState::default());
             app.manage(analysis::AnalysisState::default());
+            app.manage(lan::LanState::default());
             commands::restore_library(app.handle());
             Ok(())
         })
@@ -111,6 +113,10 @@ pub fn run() {
             queue::cmd::skip_queue_item,
             queue::cmd::start_queue_item,
             queue::cmd::end_queue,
+            lan::cmd::get_lan_status,
+            lan::cmd::start_lan_server,
+            lan::cmd::stop_lan_server,
+            lan::cmd::regenerate_lan_code,
             live::start_performance,
             live::sync_performance,
             live::finish_performance,
