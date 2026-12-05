@@ -310,7 +310,7 @@ O LRCLIB é um serviço comunitário e gratuito, sem garantia de funcionamento. 
 - *"O LRCLIB pediu para esperar um pouco. Tente de novo em instantes."*;
 - *"O LRCLIB não respondeu como esperado. Tente de novo mais tarde."*
 
-Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** ou **Gerar da voz**. A fila nunca falha por causa da letra: a música fica pronta sem ela.
+Enquanto ele não volta, as letras já guardadas continuam valendo, e você pode usar **Colar letra**, **Legendas do YouTube** ou **Gerar da voz**. A fila nunca falha por causa da letra: com o modelo de fala instalado, ela reconhece a letra na voz da música; sem ele, a música fica pronta sem letra.
 
 ### "Este vídeo não tem legendas em português ou inglês."
 
