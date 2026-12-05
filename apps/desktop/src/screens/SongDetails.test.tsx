@@ -336,6 +336,7 @@ describe("SongDetails → Letra (SPEC-018 R1)", () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([song({ sourceUrl: "https://www.youtube.com/watch?v=karaokekara" })]);
     vi.mocked(ipc.fetchCaptions).mockResolvedValue(lyrics({ source: "captions" }));
     const card = await section();
+    expect(within(card).queryByRole("button", { name: "Gerar da voz" })).toBeNull(); // instrumental-only file; the queue job did it
     await userEvent.click(within(card).getByRole("button", { name: "Legendas do YouTube" }));
     expect(ipc.fetchCaptions).toHaveBeenCalledWith("s1");
     expect(await screen.findByText("Legendas do YouTube carregadas como letra.")).toBeInTheDocument();
