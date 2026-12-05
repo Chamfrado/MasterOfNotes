@@ -69,7 +69,7 @@ Critérios:
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | done |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | done |
-| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
+| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
@@ -135,3 +135,13 @@ Criada em 2026-12-05 (coordenador).
     - Conferido com o binário real: acima do limite, sai com código 0 sem arquivo; dentro dele, baixa.
   - **B5:** o worker relê o job depois de esperar a trava das ferramentas.
   - **I2:** ao abrir, o `resume` apaga só os `*.part` de `<biblioteca>/YouTube/`.
+- T-016-07 `review` (Agente 5, 2026-12-05), só o texto. Parte da fila em [16-fila-e-celular.md](../docs/user/16-fila-e-celular.md):
+  - montar a fila (nome de 1 a 40, biblioteca ou YouTube, até 100);
+  - tabela de estados (preparando, pronta, sem referência, precisa do clipe oficial, falhou);
+  - o que o computador faz (remover, reordenar, pular, tocar), Cantar, contagem de 10 s com Cancelar, retomada ao abrir;
+  - placar da noite × ranking oficial, com o exemplo do critério (Ana 80 com 2 músicas, Beto 70);
+  - Encerrar a noite → Histórico.
+  - FAQ: placar sem ranking, sem referência, outro tom, disco cheio.
+  - ⏳ Capturas e rótulos reais (onde fica a tela Fila; nome da sessão no Histórico) depois da UI em main.
+- T-016-07 `review` (Agente 5, 2026-12-05), com a UI em main (e39d4cf; conferido de novo sobre 2efa051): capítulo 16, parte da fila: Fila no menu do topo; selos reais (Na fila de preparo, Baixando, Preparando, Pronta, Pronta sem nota (treino), Sem referência, Precisa do clipe oficial, Falhou, Cantando agora); botões (Cantar, ↑ Subir, ↓ Descer, Pular, Remover, Escolher clipe oficial, Tentar de novo); fluxo Resultado → Voltar para a fila → Próxima música (10 s, Cantar agora, Cancelar); Placar da noite com as colunas reais; diálogo Encerrar a noite. Capítulos 02 (menu) e 09 (Histórico: modo Fila, Melhor da noite). Capturas: fila; regeneradas menu-principal, inicio-primeira-vez, inicio-pronto. Verificador de links: 17 páginas, 0 problemas. Mídia total: 12,2 MB.
+- Agente 5, rodada final sobre main 3db6f2e (UI congelada): todas as capturas do guia regeneradas uma vez (21 grupos ✅, 63 arquivos, 12,3 MB); comportamentos da QA no guia (limite de 20 min, ao vivo/estreias, regras de troca do clipe, referência validada preservada, regras do nome, pulada fora do placar) e a aprovação de administrador do Firewall; CHANGELOG [Unreleased] escrito. Verificador de links: 17 páginas, 0 problemas.

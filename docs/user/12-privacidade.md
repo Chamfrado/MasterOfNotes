@@ -6,7 +6,8 @@
 
 - **O áudio do microfone nunca é gravado.** Ele é analisado na hora, dentro do seu computador, para descobrir a nota que você canta, e descartado em seguida.
 - **Tudo fica no seu computador.** Não há conta, cadastro, nuvem nem envio de dados de uso.
-- **A internet só é usada para procurar atualizações**, e só se você permitir.
+- **A internet só é usada quando você pede:** para procurar atualizações (se você permitir) e para buscar e baixar [músicas do YouTube](15-musicas-do-youtube.md) e as ferramentas que fazem isso.
+- **O acesso pelo celular fica na rede da sua casa** e vem desligado. Veja [Rede local (celular)](#rede-local-celular).
 
 ## O microfone
 
@@ -22,10 +23,13 @@ Tudo fica em `%APPDATA%\com.masterofnotes.karaoke\`, num banco de dados local (`
 - as referências melódicas que você importou;
 - os nomes dos cantores cadastrados;
 - as notas de cada apresentação, com data, dificuldade e versão do cálculo;
-- as partidas (Festa, Duelo, Desafio, Solo);
+- as partidas (Festa, Duelo, Desafio, Solo) e as noites de [fila](16-fila-e-celular.md), com o placar e os nomes de quem cantou;
+- o link do YouTube de cada música baixada de lá (e do clipe usado na referência);
 - os seus ajustes (microfone escolhido, calibração, latência, volume, dificuldade etc.).
 
-Seus **vídeos não são copiados**: o app guarda só o caminho deles.
+Seus **vídeos não são copiados**: o app guarda só o caminho deles. A exceção são as [músicas do YouTube](15-musicas-do-youtube.md): o app grava o vídeo baixado na sua pasta da biblioteca, na subpasta `YouTube`, e a partir daí ele é um arquivo seu como os outros.
+
+Se você instalar as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) (yt-dlp e ffmpeg), elas ficam em `%APPDATA%\com.masterofnotes.karaoke\tools\`. Durante o preparo de uma música, o download fica numa pasta temporária, `%APPDATA%\com.masterofnotes.karaoke\downloads\`, que é limpa no fim.
 
 Se você instalar o [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), uma cópia dele fica em `%APPDATA%\com.masterofnotes.karaoke\models\`. Ao gerar uma referência a partir do vídeo, o áudio do vídeo é analisado na memória e descartado: nenhum arquivo de áudio é criado e só as notas são guardadas.
 
@@ -35,20 +39,31 @@ Para apagar tudo, desinstale o app e apague a pasta `%APPDATA%\com.masterofnotes
 
 ## Internet
 
-O único acesso à internet é a **verificação de atualizações**, na página de versões do projeto no GitHub:
+O app só acessa a internet nestes casos, sempre por uma ação sua:
 
-- automática ao abrir o app, **só se você ligar** **Verificar atualizações ao abrir** (vem desligado);
-- ou quando você clica em **Verificar agora**.
+- **Verificação de atualizações**, na página de versões do projeto no GitHub: automática ao abrir o app, **só se você ligar** **Verificar atualizações ao abrir** (vem desligado), ou quando você clica em **Verificar agora**.
+- **Instalar as ferramentas do YouTube** (quando você clica em **Instalar**): o app baixa o yt-dlp e o ffmpeg dos sites oficiais. **Atualizar yt-dlp** também baixa a versão nova do site oficial do yt-dlp.
+- **Músicas do YouTube**: quando você (ou alguém pelo celular) busca ou adiciona um vídeo, e quando a fila que você montou prepara uma música. Quem acessa o YouTube é o yt-dlp, **sem login e sem os cookies do seu navegador**.
 
 O app **não baixa** o modelo de separação: quem baixa é você, pelo navegador, na página da fonte.
 
-Nessa consulta, como em qualquer acesso a um site, o servidor do GitHub recebe dados técnicos da conexão, como o endereço de rede do seu computador. O app não envia nada sobre você, suas músicas ou suas notas.
+Nesses acessos, como em qualquer acesso a um site, o servidor do outro lado recebe dados técnicos da conexão, como o endereço de rede do seu computador. O YouTube também fica sabendo **o que foi buscado e quais vídeos foram baixados**, como acontece quando você busca e assiste pelo navegador. O app não envia nada sobre você, seu microfone ou suas notas.
 
-Sem internet, tudo funciona normalmente.
+Sem internet, tudo que já está no computador funciona normalmente, inclusive as músicas já baixadas do YouTube. Só a busca e o download ficam indisponíveis.
+
+## Rede local (celular)
+
+O [acesso pelo celular](16-fila-e-celular.md#pedir-músicas-pelo-celular) faz o computador atender os celulares **dentro do Wi-Fi da sua casa**. Ele não usa a internet.
+
+- Vem **desligado** e não liga sozinho. Você liga a cada festa e desliga quando quiser.
+- Só funciona com o **QR code** (ou o endereço completo), que leva um código secreto. O código muda cada vez que o acesso é ligado ou em **Gerar novo código**, e **não é gravado** no computador.
+- Pedidos vindos de fora da rede local (da internet) são recusados.
+- O que passa pelo Wi-Fi são **nomes de quem canta e de músicas**, sem criptografia. Não passa senha nem dado pessoal sensível, e o celular não lê arquivos do computador.
+- Na primeira vez, o Windows pergunta se libera o app no firewall: libere **só em redes privadas** (veja [o passo a passo](16-fila-e-celular.md#a-primeira-vez-o-aviso-do-firewall-do-windows)).
 
 ## Direitos das músicas
 
-O Master Of Notes não vem com músicas, vídeos, letras ou referências. Você é responsável pelos direitos do conteúdo que usar.
+O Master Of Notes não vem com músicas, vídeos, letras ou referências. Você é responsável pelos direitos do conteúdo que usar. Isso vale em dobro para os vídeos do YouTube: **os termos do YouTube proíbem baixar vídeos** sem permissão, e baixar pode violar direitos autorais. Veja o aviso em [Músicas do YouTube](15-musicas-do-youtube.md).
 
 ---
 

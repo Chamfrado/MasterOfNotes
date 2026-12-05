@@ -3,10 +3,10 @@
 // Data is invented (Law 19); scores, notes and mic levels are injected by this script and illustrative (Law 03).
 // The app's IPC is answered by the E2E mock (imported, never changed here).
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { existsSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { AppSettings, MelodyReference, PerformanceOutcome, PerformanceRow, Song } from "../../src/lib/ipc";
-import { installFakeBackend } from "../fake-backend";
+import type { AppSettings, MelodyReference, PerformanceOutcome, PerformanceRow, QueueItem, QueueState, Song, SongJob, YoutubeResult } from "../../src/lib/ipc";
+import { installFakeBackend, installedTools, knownTools } from "../fake-backend";
 import { fullSpec, settings, song } from "../fixtures";
 import { mockTauri, setReply, type MockSpec } from "../tauri-mock";
 import { FILES, MELODY_JSON, generateTestSong } from "../tools/test-song.ts";
@@ -92,6 +92,10 @@ const BASE: MockSpec = {
     ],
   },
   list_sessions: { ok: [] },
+  // v0.2.0 screens (Ajustes → YouTube / Celular, Biblioteca → Do YouTube): tools not installed, phone access off, no jobs.
+  get_tools_status: { ok: { known: knownTools, installed: null } },
+  get_lan_status: { ok: null },
+  list_song_jobs: { ok: [] },
   "plugin:app|version": { ok: "0.1.0" },
   "plugin:resources|close": { ok: null },
   "plugin:updater|check": { ok: null },
@@ -773,6 +777,149 @@ test("11 atualizações — sem versão normal", async ({ page }) => {
   const msg = page.getByText("Nenhuma versão nova pelo canal de atualizações automáticas.");
   await expect(msg).toBeVisible();
   await shot(msg.locator(".."), "atualizacao-sem-versao");
+});
+
+// ---------- 15 músicas do YouTube, 16 fila e celular (v0.2.0) ----------
+
+const yt = (videoId: string, title: string, channel: string, durationS: number, looksKaraoke = false): YoutubeResult => ({
+  videoId,
+  url: `https://www.youtube.com/watch?v=${videoId}`,
+  title,
+  channel,
+  durationS,
+  looksKaraoke,
+});
+// Invented titles and channels (Law 19); 11-character ids like real ones, not real videos.
+const YT_RESULTS = [
+  yt("exemploAAA1", "Canção Inventada (Clipe Oficial)", "Banda Exemplo", 221),
+  yt("exemploKAR1", "Canção Inventada (Karaokê)", "Canal Karaokê Exemplo", 218, true),
+  yt("exemploVIV1", "Canção Inventada (Ao Vivo)", "Banda Exemplo", 254),
+];
+const YT_CLIPS = [YT_RESULTS[0], yt("exemploLYR1", "Canção Inventada (Vídeo com Letra)", "Banda Exemplo", 223)];
+/** A real, scannable QR for an example address (private IP, invented token), made with lan.rs's qrcode crate. */
+const QR_EXAMPLE = readFileSync(fileURLToPath(new URL("qr-exemplo.svg", import.meta.url)), "utf8");
+const LAN_EXAMPLE = { url: "http://192.168.0.10:41420/?t=0123456789abcdef0123456789abcdef", port: 41420, qrSvg: QR_EXAMPLE };
+
+const job = (id: number, title: string, patch: Partial<SongJob>): SongJob => ({
+  id,
+  sourceUrl: `https://www.youtube.com/watch?v=exemplo${id}XXX`,
+  originalUrl: null,
+  title,
+  status: "waiting",
+  stage: null,
+  fraction: 0,
+  songId: null,
+  message: null,
+  ...patch,
+});
+const item = (id: number, singerName: string, title: string, patch: Partial<QueueItem>): QueueItem => ({
+  id,
+  position: id,
+  singerName,
+  participantId: id,
+  songId: `s${id}`,
+  title,
+  status: "queued",
+  job: null,
+  playable: true,
+  referenceStatus: "validated",
+  roundId: null,
+  score: null,
+  ...patch,
+});
+/** A night in progress: every queue state the guide explains, and the SPEC-016 scoreboard example (Ana 80 ×2, Beto 70). */
+const NIGHT: QueueState = {
+  sessionId: 40,
+  items: [
+    item(1, "Ana", "Pôr do Sol em Óculos", {}),
+    item(2, "Beto", "Canção Inventada (Karaokê)", {
+      songId: null,
+      playable: false,
+      referenceStatus: "none",
+      job: job(2, "Canção Inventada (Karaokê)", { status: "preparing", stage: "separate", fraction: 0.45 }),
+    }),
+    item(3, "Caio", "Rua Inventada (Karaokê)", {
+      referenceStatus: "none",
+      job: job(3, "Rua Inventada (Karaokê)", { status: "needsOriginal", songId: "s3" }),
+    }),
+    item(4, "Duda", "Saudade Elétrica", { referenceStatus: "none" }),
+  ],
+  scoreboard: [
+    { rank: 1, participantId: 1, name: "Ana", best: 80, runs: 2 },
+    { rank: 2, participantId: 2, name: "Beto", best: 70, runs: 1 },
+  ],
+};
+/** Replaces fake handlers in the page (they win over the static spec), for fixed screens. */
+const fixHandlers = (page: Page, replies: Record<string, unknown>) =>
+  page.addInitScript((replies) => {
+    const apply = () => {
+      const h = (window as unknown as { __E2E_HANDLERS__?: Record<string, () => unknown> }).__E2E_HANDLERS__;
+      if (!h) return void setTimeout(apply, 0);
+      for (const [cmd, reply] of Object.entries(replies)) h[cmd] = () => structuredClone(reply);
+    };
+    apply();
+  }, replies);
+
+test("15 músicas do YouTube", async ({ page }) => {
+  // Settings → YouTube before installing (fake knownTools: example versions, sizes and links).
+  await open(page, {}, { fakeOptions: { tools: null } });
+  await nav(page, "Ajustes");
+  const tools = page.getByRole("heading", { level: 2, name: "YouTube" }).locator("..");
+  await tools.scrollIntoViewIfNeeded();
+  await expect(tools.getByRole("button", { name: "Instalar" })).toBeDisabled();
+  await shot(tools, "youtube-ferramentas");
+});
+
+test("15 músicas do YouTube — adicionar e clipe oficial", async ({ page }) => {
+  await open(page, {}, { fakeOptions: { tools: installedTools, youtube: { results: YT_RESULTS, clips: YT_CLIPS } } });
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Adicionar do YouTube" }).click();
+  const dialog = page.getByRole("dialog", { name: "Adicionar do YouTube" });
+  await dialog.getByLabel("Buscar no YouTube ou colar um link").fill("canção inventada");
+  await dialog.getByLabel("Buscar no YouTube ou colar um link").press("Enter");
+  await expect(dialog.getByRole("button", { name: "Salvar: Canção Inventada (Karaokê)" })).toBeVisible();
+  await shot(dialog, "youtube-adicionar");
+
+  await dialog.getByRole("button", { name: "Salvar: Canção Inventada (Karaokê)" }).click();
+  const clip = page.getByRole("dialog", { name: "Escolha o videoclipe oficial" });
+  await expect(clip.getByRole("button", { name: "Usar este clipe: Canção Inventada (Clipe Oficial)" })).toBeVisible();
+  await shot(clip, "youtube-clipe");
+});
+
+test("16 fila e celular", async ({ page }) => {
+  await fixHandlers(page, { get_queue: NIGHT, get_lan_status: null, start_lan_server: LAN_EXAMPLE });
+  await open(page, {}, { fakeOptions: { tools: installedTools } });
+  await nav(page, "Fila");
+  await expect(page.getByText("Precisa do clipe oficial")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ligar acesso pelo celular" })).toBeVisible();
+  await shot(page, "fila", { fullPage: true });
+
+  await page.getByRole("button", { name: "Ligar acesso pelo celular" }).click();
+  const phone = page.getByRole("heading", { level: 2, name: "Celular" }).locator("..");
+  await expect(phone.getByRole("button", { name: "Gerar novo código" })).toBeVisible();
+  await expect(page.getByText("Acesso pelo celular ligado.")).toBeHidden({ timeout: 15_000 }); // the toast covers the buttons
+  await phone.scrollIntoViewIfNeeded();
+  await shot(phone, "celular-qr");
+});
+
+test("16 fila e celular — página do celular", async ({ browser }) => {
+  // mobile.html at 360 px; /api answered here like contracts.md §5 (the real server is tested in Rust).
+  const context = await browser.newContext({ viewport: { width: 360, height: 760 }, deviceScaleFactor: 1, hasTouch: true, locale: "pt-BR" });
+  const page = await context.newPage();
+  const token = "0123456789abcdef0123456789abcdef";
+  const items = [item(1, "Ana", "Pôr do Sol em Óculos", { status: "playing" }), ...NIGHT.items.slice(1, 3)];
+  await page.route("**/api/**", async (route) => {
+    if (route.request().headers().authorization !== `Bearer ${token}`) return route.fulfill({ status: 401, body: "" });
+    const path = new URL(route.request().url()).pathname;
+    const body = path === "/api/state" ? { sessionId: 40, items, scoreboard: NIGHT.scoreboard, youtubeAvailable: true } : [];
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.goto(`/mobile.html?t=${token}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Fila do karaokê" })).toBeVisible();
+  await expect(page.getByText("Precisa do clipe oficial")).toBeVisible();
+  await page.getByLabel("Quem vai cantar").fill("Bia");
+  await shot(page, "celular-pagina", { fullPage: true });
+  await context.close();
 });
 
 // ---------- budget ----------

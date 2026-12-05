@@ -65,6 +65,9 @@ Em **Jogar → Histórico** ficam todas as partidas (Festa, Duelo, Desafio e Sol
 
 Clique numa partida para abrir a tela dela, com as rodadas e a classificação.
 
+As noites de [fila](16-fila-e-celular.md) também aparecem no Histórico, com o modo **Fila** e *"Melhor da noite: <nome> (<nota>)"* no lugar do vencedor. Clique para ver o placar da noite. Esse placar conta até as apresentações de treino; o [ranking](#ranking) da música, não.
+
+
 ---
 
 [← Modos de jogo](08-modos-de-jogo.md) · [Índice](README.md) · [Próximo: Ajustes e Modo TV →](10-ajustes-e-modo-tv.md)

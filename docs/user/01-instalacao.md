@@ -10,7 +10,7 @@
 - **Fones de ouvido (recomendado).** Sem fones, o microfone pode captar a música que sai das caixas de som, e aí a partida não vale ranking. Veja [Teste de vazamento](04-microfone.md#teste-de-vazamento).
 - **Seus vídeos de karaokê** numa pasta do computador. O app não vem com músicas.
 
-Não precisa de internet para usar o app nem de conta ou cadastro.
+Não precisa de internet para usar o app nem de conta ou cadastro. A internet só entra se você quiser procurar atualizações ou [baixar músicas do YouTube](15-musicas-do-youtube.md).
 
 ## Instalar
 

@@ -4,6 +4,41 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ## [Unreleased]
 
+### Adicionado
+- **Músicas do YouTube:** na Biblioteca, **Adicionar do YouTube** busca pelo nome ou aceita um link colado, e o app baixa o vídeo para a sua pasta de músicas (subpasta `YouTube`). Depois de baixada, a música funciona como qualquer outra: toca sem internet, tem ranking e histórico.
+  - **Vídeo com a voz do cantor:** o app tira a voz (o vídeo vira karaokê) e usa essa voz para criar a referência das notas.
+  - **Vídeo de karaokê:** você escolhe o videoclipe oficial da música, e o app cria a referência a partir dele. Só o áudio do clipe é baixado, e ele é apagado depois.
+  - É preciso instalar o modelo de separação antes; sem ele, a música é baixada, mas fica sem referência (toca só como treino).
+- **Ferramentas do YouTube (yt-dlp e ffmpeg),** instaladas pelo próprio app em **Ajustes → YouTube**, só depois do seu aceite. **Atualizar yt-dlp** resolve quando o YouTube muda e os downloads param de funcionar.
+- **Fila de karaokê** (novo item **Fila** no menu): cada pessoa pede a sua música, da biblioteca ou do YouTube, e o app prepara as próximas enquanto alguém canta. Depois do Resultado, **Voltar para a fila** conta 10 segundos até a próxima música (dá para cancelar). O **Placar da noite** mostra a melhor nota de cada pessoa; ao **Encerrar a noite**, ele fica no Histórico.
+- **Pedir músicas pelo celular:** no cartão **Celular** (na Fila ou em Ajustes), **Ligar acesso pelo celular** mostra um QR code. Quem está no mesmo Wi-Fi vê a fila e pede músicas pelo navegador do celular, sem instalar nada. O celular não pode remover, reordenar nem tocar músicas.
+- A página de uma música baixada do YouTube mostra o link de origem e o do clipe usado na referência; os links abrem no navegador.
+
+### Melhorado
+- O placar da noite conta todas as notas da noite, inclusive as de treino, mas o **ranking oficial das músicas não muda**: só conta com a referência validada.
+- Uma referência que você **validou nunca é substituída** pelo preparo automático.
+- O clipe oficial só pode ser trocado enquanto a música espera, precisa do clipe ou ficou sem referência; uma música pronta mantém a referência dela.
+- Vídeos com mais de 20 minutos, transmissões ao vivo e estreias são recusados com uma explicação. Transmissões ao vivo também não aparecem na busca.
+- Nomes de quem canta com caracteres invisíveis são recusados, e **Érica** e **ÉRICA** contam como a mesma pessoa no placar. Música pulada não conta no placar da noite.
+- O preparo de músicas em segundo plano foi ajustado para atrapalhar o mínimo possível o microfone de quem está cantando (a captura do microfone ganhou prioridade no Windows).
+
+### Alterado
+- **Esta versão atualiza o banco de dados do app.** Antes, ele guarda uma cópia de segurança (`masterofnotes.db.bak-v3`). Depois de atualizar, versões anteriores não abrem mais o banco.
+- O app passa a usar a internet também quando você busca ou baixa músicas do YouTube e quando instala ou atualiza as ferramentas. Sem internet, tudo que já está no computador continua funcionando.
+
+### Segurança
+- O acesso pelo celular vem **desligado**, só funciona dentro da rede local e exige o código do QR, que muda a cada vez e pode ser trocado em **Gerar novo código**. O servidor do celular aguenta pedidos malformados e limita abusos (pedidos e buscas por minuto).
+- As ferramentas do YouTube são baixadas só dos sites oficiais, e cada arquivo é conferido antes de ser usado.
+- Na primeira vez que você ligar o acesso pelo celular, o Windows **pode pedir** aprovação de administrador no firewall: libere só em redes privadas.
+
+### Aviso
+- **Os Termos de Serviço do YouTube proíbem baixar vídeos sem permissão,** e baixar pode violar direitos autorais. O app avisa e pede o seu aceite antes de instalar as ferramentas; a responsabilidade por cada uso é sua.
+
+### Problemas conhecidos
+- Em computadores com 4 núcleos de processador ou menos, preparar uma música do YouTube pode levar mais tempo que a própria música. Ponha os pedidos com antecedência.
+- Músicas baixadas do YouTube ficam sem duração na Biblioteca até a primeira vez que tocam.
+- O encaixe entre um karaokê e o clipe oficial ainda não foi testado com um par real. Se ele falhar, a música fica sem referência, com uma mensagem: escolha outro clipe ou use Gravar cantando.
+
 ## [0.1.7] - 2026-11-23
 
 ### Melhorado

@@ -53,7 +53,7 @@ Critérios:
 |---|---|---|---|
 | T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | done |
 | T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | done |
-| T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | todo |
+| T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
@@ -80,3 +80,12 @@ Criada em 2026-12-05 (coordenador).
   - As rotas de job usam `strip_prefix`/`strip_suffix`, e as rotas sem id deixaram de derrubar o app.
   - Os assets só saem se o nome existir exatamente no bundle.
   - Reteste no app real em `e2e-v0.2.0.md`.
+- T-017-03 `review` (Agente 5, 2026-12-05), só o texto. Parte do celular em [16-fila-e-celular.md](../docs/user/16-fila-e-celular.md#pedir-músicas-pelo-celular):
+  - ligar (tela Fila ou Ajustes → Celular), QR + endereço em texto, mesmo Wi-Fi, desligado por padrão;
+  - aviso do Firewall do Windows (só Redes privadas) e perfil de rede "Rede privada";
+  - o que o celular pode e não pode; sem ferramentas não há busca no YouTube; limites por minuto;
+  - Gerar novo código, desligar e a mensagem do celular; resumo de segurança; porta 41420–41429.
+  - Também: capítulo 12 (Rede local) e FAQ do 13 (celular não abre, Firewall em rede pública, limite).
+  - ⏳ Capturas e rótulos reais (botão de ligar/desligar; textos da janela do Firewall) depois da UI em main.
+- T-017-03 `review` (Agente 5, 2026-12-05), com a UI em main (e39d4cf; conferido de novo sobre 2efa051): capítulo 16, parte do celular: cartão Celular (Ligar acesso pelo celular, endereço, Gerar novo código, Desligar), página Fila do karaokê, mensagens reais (código vencido, acesso desligado, limite), Firewall descrito sem texto literal da janela. Capturas: celular-qr (QR real de endereço de exemplo, crate qrcode) e celular-pagina (360 px, /api simulado). Verificador de links: 17 páginas, 0 problemas. Mídia total: 12,2 MB.
+- Agente 5, rodada final sobre main 3db6f2e (UI congelada): todas as capturas do guia regeneradas uma vez (21 grupos ✅, 63 arquivos, 12,3 MB); comportamentos da QA no guia (limite de 20 min, ao vivo/estreias, regras de troca do clipe, referência validada preservada, regras do nome, pulada fora do placar) e a aprovação de administrador do Firewall; CHANGELOG [Unreleased] escrito. Verificador de links: 17 páginas, 0 problemas.

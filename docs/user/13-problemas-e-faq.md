@@ -176,6 +176,93 @@ Todas as mensagens aparecem depois de *"Referência inválida:"*. Exemplo: *"Ref
 
 Linhas de trecho livre (freestyle) ou falado (rap), o que vem depois do fim (`E`) e linhas de cabeçalho que o app não usa (como `#MP3` e `#VIDEO`) **não são erro**: o app simplesmente as ignora. Se o arquivo só tiver trechos livres ou falados, aparece *a referência não tem notas*.
 
+## YouTube, fila e celular
+
+### A busca ou o download do YouTube parou de funcionar
+
+O YouTube muda com frequência, e versões antigas do yt-dlp deixam de funcionar. A mensagem diz *"O YouTube mudou e o yt-dlp precisa ser atualizado. Use "Atualizar yt-dlp" em Ajustes → YouTube e tente de novo."* Abra **Ajustes → YouTube**, clique em **Atualizar yt-dlp** e depois em **Tentar de novo** na música que falhou. Se a mensagem for *"Sem conexão com o YouTube. Verifique a internet e tente de novo."*, o problema é a internet.
+
+### "Não foi possível atualizar o yt-dlp"
+
+Confira a internet. Se ela está funcionando, o GitHub (de onde vem a atualização do yt-dlp) pode estar limitando pedidos naquele momento: espere alguns minutos e clique em **Atualizar yt-dlp** de novo. Veja [Quando parar de funcionar](15-musicas-do-youtube.md#quando-parar-de-funcionar-atualizar-yt-dlp).
+
+### A instalação das ferramentas do YouTube foi recusada
+
+O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o arquivo não for exatamente o esperado, aparece *"O download das ferramentas veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo."* Sem internet, a mensagem é *"Não foi possível baixar as ferramentas. Verifique a conexão com a internet e tente de novo."* Clique em **Instalar** de novo. Se continuar, a rede pode estar alterando o download (antivírus, proxy ou internet instável).
+
+### Não encontro "Adicionar do YouTube", ou ele não deixa buscar
+
+O botão **Adicionar do YouTube** só aparece na Biblioteca depois que a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta) foi escolhida: é lá que o vídeo fica. Se a janela abre com *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."*, falta [instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas): clique em **Abrir Ajustes → YouTube**.
+
+### "Vídeo longo demais" ou "Transmissões ao vivo e estreias não são aceitas"
+
+O app não baixa vídeos com mais de 20 minutos (*"Vídeo longo demais (máximo de 20 minutos)."*) nem transmissões ao vivo ou estreias (*"Transmissões ao vivo e estreias não são aceitas."*). Procure outro vídeo da mesma música, de estúdio ou um clipe.
+
+### "Esta música já está pronta; o clipe não pode ser trocado."
+
+O clipe oficial só pode ser escolhido enquanto a música espera, precisa do clipe ou ficou sem referência. Uma música pronta já tem a referência (que você pode até ter validado), e o app não a troca. Se a música **Falhou**, use **Tentar de novo** antes de escolher outro clipe.
+
+### "Este vídeo não está disponível"
+
+O vídeo é privado, foi removido ou tem restrição de idade ou de região. O app não entra na sua conta do YouTube, então não consegue baixar esses vídeos. Escolha outro vídeo da mesma música.
+
+### A música do YouTube ficou "Sem referência"
+
+A mensagem do pedido diz o motivo:
+
+- *"Instale o modelo de separação em Ajustes para preparar a referência"*: o app precisa do [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação) para tirar a voz do vídeo. Instale e use **Tentar de novo**.
+- *"O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."*: veja a pergunta abaixo.
+- Não havia voz clara, ou quase nenhuma nota foi encontrada: o mesmo caso de [Gerar automaticamente](#não-encontramos-uma-voz-clara-neste-vídeo).
+
+A música toca mesmo assim, como treino, sem nota. Você também pode [importar um MIDI ou UltraStar](05-referencia-melodica.md#importar) ou [gravar cantando](05-referencia-melodica.md#gravar-cantando).
+
+### Baixei um karaokê do YouTube e ele está "Precisa do clipe oficial"
+
+Um karaokê não tem a voz do cantor, e é da voz que o app tira as notas. Clique em **Escolher clipe oficial** (na Fila, na seção **Do YouTube** da Biblioteca ou no celular) e escolha o videoclipe da mesma música, com a voz. O app baixa só o áudio do clipe, cria a referência e apaga esse áudio. Enquanto isso, o karaokê já toca, como treino. Veja [Vídeo de karaokê](15-musicas-do-youtube.md#vídeo-de-karaokê-sem-a-voz).
+
+### O karaokê está em outro tom (ou mais rápido) que o clipe oficial
+
+Muitos karaokês são gravados num tom diferente do original para facilitar para quem canta, ou num andamento um pouco diferente. Aí as notas do clipe não encaixam no karaokê, e o app prefere não salvar uma referência errada. Escolha **outro clipe** (outra versão, ao vivo ou de estúdio, que tenha o mesmo tom do karaokê), procure **outro vídeo de karaokê** no tom original ou crie a referência com [Gravar cantando](05-referencia-melodica.md#gravar-cantando).
+
+### O disco ficou cheio
+
+Os vídeos do YouTube ficam na pasta da biblioteca, na subpasta `YouTube`, em até 1080p, e cada um ocupa dezenas de MB. Apague os vídeos que você não usa mais (o histórico deles continua guardado) e use **Tentar de novo** no pedido que falhou. Se faltar espaço no meio do download, nada fica pela metade. Veja [Espaço em disco](15-musicas-do-youtube.md#espaço-em-disco).
+
+### Minha nota apareceu no placar da noite, mas não no ranking
+
+O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) conta toda apresentação com nota, inclusive as de treino. O ranking oficial da música só conta as que valem ranking: com a [referência validada](05-referencia-melodica.md#validar) e o [teste de vazamento](04-microfone.md#teste-de-vazamento) aprovado. As músicas recém-baixadas do YouTube têm referência **experimental** até alguém revisar e validar.
+
+### O celular não abre a página da fila
+
+Confira, nesta ordem:
+
+1. **O celular está no mesmo Wi-Fi do computador?** Dados móveis (4G/5G) não funcionam. Uma **rede de convidados** do roteador costuma isolar os aparelhos: use a rede principal.
+2. **O acesso pelo celular está ligado** no computador? Ele desliga quando o app fecha.
+3. **O Firewall do Windows liberou o app em redes privadas?** A liberação pede aprovação de administrador; se você cancelou a janela ou não é administrador, o celular não conecta. Veja [o aviso do Firewall](16-fila-e-celular.md#a-primeira-vez-o-aviso-do-firewall-do-windows).
+4. **O Windows considera o seu Wi-Fi uma rede privada?** Em **Configurações → Rede e Internet → Wi-Fi → (a sua rede)**, o **Tipo de perfil de rede** precisa ser **Rede privada**.
+5. **O código é o atual?** Se alguém clicou em **Gerar novo código**, leia o QR de novo.
+6. Uma **VPN** ligada no computador ou no celular pode impedir a conexão: desligue-a durante a festa.
+
+### O Windows pediu senha de administrador ao ligar o acesso pelo celular
+
+É a janela do Firewall do Windows, na primeira vez que o acesso pelo celular é ligado: liberar um programa no firewall exige aprovação de administrador. Se você é administrador, aprove e deixe marcadas só as redes privadas. Se não é, peça a quem administra o computador para aprovar ou para liberar o Master Of Notes no firewall só em redes privadas. Sem essa liberação, o celular não conecta; a fila no computador continua funcionando.
+
+### Liberei o Firewall em rede pública por engano
+
+Abra a **Segurança do Windows**, entre em **Firewall e proteção de rede** e escolha a opção de **permitir um aplicativo pelo firewall**. Libere a edição das configurações, encontre o Master Of Notes na lista e deixe marcada só a coluna de redes **privadas**, desmarcando a de redes **públicas**. Os nomes exatos variam um pouco conforme a versão do Windows.
+
+### O celular mostra "Este código não vale mais"
+
+A mensagem completa é *"Este código não vale mais. Escaneie de novo o QR code da tela Fila do computador."* Alguém clicou em **Gerar novo código**, ou o acesso foi desligado e ligado de novo (o código muda a cada vez). Escaneie o QR code que está na tela agora.
+
+### O celular mostra "O acesso pelo celular foi desligado no computador."
+
+O celular não conseguiu falar com o computador. Normalmente alguém clicou em **Desligar** ou fechou o app: ligue de novo e escaneie o QR code novo. Se o acesso está ligado, o celular pode ter saído do Wi-Fi da casa (veja [O celular não abre a página da fila](#o-celular-não-abre-a-página-da-fila)).
+
+### O celular diz que passei do limite
+
+A mensagem é *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Cada celular pode fazer até 20 pedidos e 10 buscas no YouTube por minuto.
+
 ## Geral
 
 ### "Não foi possível verificar ou baixar a atualização"
@@ -188,7 +275,7 @@ Não há versão normal mais nova que a sua. Versões de testes, quando houver, 
 
 ### Funciona sem internet?
 
-Sim, tudo. A internet só é usada para procurar atualizações, se você permitir.
+Sim: tudo que está no computador funciona sem internet, inclusive as músicas que você já baixou do YouTube. A internet só é usada quando você pede: para procurar atualizações (se você permitir), para instalar ou atualizar as ferramentas do YouTube e para buscar e baixar músicas de lá. O acesso pelo celular usa só o Wi-Fi da casa, sem internet. Veja [Privacidade](12-privacidade.md#internet).
 
 ### Funciona no Mac ou no Linux?
 

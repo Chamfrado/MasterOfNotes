@@ -55,7 +55,7 @@ Critérios:
 | T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | done |
 | T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | done |
 | T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | done |
-| T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | todo |
+| T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador), com as decisões do proprietário no ADR-0005.
@@ -74,3 +74,13 @@ Criada em 2026-12-05 (coordenador), com as decisões do proprietário no ADR-000
   - **Download real:** feito só com vídeo Creative Commons (Big Buck Bunny, Blender Foundation, CC BY), numa pasta temporária apagada no fim. Nenhuma mídia foi commitada (Lei 19).
   - **Revisão de segurança (T-015-05):** M1, M2 e B1–B5 corrigidos, com detalhes no commit `fix(tools)`. Sobre o B3: o próprio ffmpeg 9.1 já recusa HLS escondido num `.mp4` ("Not detecting m3u8/hls with non standard extension"). Mesmo assim, o app fixa o demuxer pela extensão, só aceita mp4/m4a/mov/webm/mkv, usa `-protocol_whitelist file` e prefixo `file:`.
   - **Escolha registrada:** com `recursiveScan` desligado, a varredura ainda inclui `<biblioteca>/YouTube/` (só esse nível). Sem isso, as músicas do YouTube ficariam indisponíveis.
+- T-015-04 `review` (Agente 5, 2026-12-05), só o texto. Capítulo novo [15-musicas-do-youtube.md](../docs/user/15-musicas-do-youtube.md), escrito a partir da SPEC-015/016 e do ADR-0005:
+  - aviso de responsabilidade no topo (termos do YouTube proíbem baixar; direitos autorais; responsabilidade de quem usa);
+  - instalar as ferramentas (aceite com o texto exato do R1, conferência do SHA-256, `tools\`, Remover);
+  - Adicionar do YouTube (busca até 8 resultados ou link; formatos aceitos; playlist ignorada; vídeo já salvo não é baixado de novo);
+  - preparo: com voz (a voz vira referência e o vídeo fica sem voz) e karaokê (clipe oficial, outro tom/andamento);
+  - onde ficam os arquivos, espaço em disco, Atualizar yt-dlp.
+  - Também: capítulo 12 (Internet e Rede local), FAQ do 13 e frases de "só internet para atualizações" no 01, 02, 10 e no índice. Verificador de links e âncoras ✅ (0 problemas em 17 páginas; teste negativo pega os erros).
+  - ⏳ Capturas (`<!-- TODO screenshot -->`) e conferência dos rótulos reais depois que a UI do Agente 3 entrar em main.
+- T-015-04 `review` (Agente 5, 2026-12-05), com a UI em main (e39d4cf; conferido de novo sobre 2efa051): capítulo 15: rótulos conferidos contra Settings.tsx, Library.tsx, SongDetails.tsx, components/youtube.tsx e tools.rs/youtube.rs (mensagens); tamanhos reais das ferramentas (cerca de 140 MB: yt-dlp 23 MB, ffmpeg 114 MB zip); "Se der errado" com as mensagens reais; Tentar de novo depois de instalar o modelo gera só a referência (o vídeo fica com voz, nota do Agente 1); subpasta YouTube entra mesmo sem subpastas. Capturas novas: youtube-ferramentas, youtube-adicionar, youtube-clipe. Verificador de links: 17 páginas, 0 problemas. Mídia total: 12,2 MB.
+- Agente 5, rodada final sobre main 3db6f2e (UI congelada): todas as capturas do guia regeneradas uma vez (21 grupos ✅, 63 arquivos, 12,3 MB); comportamentos da QA no guia (limite de 20 min, ao vivo/estreias, regras de troca do clipe, referência validada preservada, regras do nome, pulada fora do placar) e a aprovação de administrador do Firewall; CHANGELOG [Unreleased] escrito. Verificador de links: 17 páginas, 0 problemas.

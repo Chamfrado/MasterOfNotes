@@ -8,12 +8,13 @@ Abra o **Master Of Notes** pelo menu Iniciar ou pelo atalho da Área de Trabalho
 
 ## O menu do topo
 
-![Barra de menu com Início, Jogar, Biblioteca, Microfone, Ranking e Ajustes.](media/menu-principal.png)
+![Barra de menu com Início, Jogar, Fila, Biblioteca, Microfone, Ranking e Ajustes.](media/menu-principal.png)
 
 | Item | Para que serve |
 |---|---|
 | **Início** | Volta para esta tela e mostra o que falta preparar. |
 | **Jogar** | Partidas com várias pessoas e desafios. Veja [Modos de jogo](08-modos-de-jogo.md). |
+| **Fila** | Noite de karaokê: cada um pede a sua música, inclusive pelo celular. Veja [Fila e celular](16-fila-e-celular.md). |
 | **Biblioteca** | Suas músicas. Veja [Biblioteca](03-biblioteca.md). |
 | **Microfone** | Escolher, testar e calibrar o microfone. Veja [Microfone](04-microfone.md). |
 | **Ranking** | As melhores notas de cada música. Veja [Ranking e histórico](09-ranking-e-historico.md). |
@@ -26,7 +27,7 @@ Para voltar à tela anterior, aperte **Esc**.
 Na primeira vez, o Início pergunta: *"Quer que o Master Of Notes verifique se há versão nova ao abrir?"*
 
 - **Sim, verificar**: toda vez que você abrir o app, ele consulta a internet para ver se há versão nova. Se houver, só avisa. Nada é instalado sem você confirmar.
-- **Agora não**: o app nunca acessa a internet sozinho. Você ainda pode procurar atualizações quando quiser, em **Ajustes → Verificar agora**.
+- **Agora não**: o app não procura atualizações sozinho. Você ainda pode procurar quando quiser, em **Ajustes → Verificar agora**. (Fora isso, o app só usa a internet quando você pede, por exemplo para [baixar músicas do YouTube](15-musicas-do-youtube.md).)
 
 A pergunta aparece uma vez só. Para mudar de ideia depois, use a opção **Verificar atualizações ao abrir** em [Ajustes](10-ajustes-e-modo-tv.md).
 
