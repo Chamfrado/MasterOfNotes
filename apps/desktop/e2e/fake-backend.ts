@@ -521,9 +521,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       },
 
       // ---------- SPEC-016: preparation jobs ----------
-      // ❓ addYoutubeSong carries no title in the contract; the fake shows the search result's (Rust may show the URL until the download).
-      add_youtube_song: ({ url, originalUrl }) =>
-        tx((db) => upsertJob(db, String(url), (originalUrl as string | null) ?? null, [...opts.youtube.results, ...opts.youtube.clips].find((r) => r.url === url)?.title)),
+      add_youtube_song: ({ url, originalUrl, title }) =>
+        tx((db) => upsertJob(db, String(url), (originalUrl as string | null) ?? null, (title as string | null) ?? undefined)),
       list_song_jobs: () => load().jobs,
       suggest_original_clips: () => {
         needTools();

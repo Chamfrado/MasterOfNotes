@@ -310,11 +310,11 @@ function AddYoutubeDialog({ open, installed, onClose }: { open: boolean; install
     setError(null);
     onClose();
   };
-  const add = async (url: string, originalUrl: string | null) => {
+  const add = async (url: string, originalUrl: string | null, title: string | null) => {
     setBusy(true);
     setError(null);
     try {
-      const job = await addYoutubeSong(url, originalUrl);
+      const job = await addYoutubeSong(url, originalUrl, title);
       toast(job.status === "ready" ? `“${job.title}” já está na biblioteca.` : `Preparando “${job.title}”. Acompanhe na Biblioteca.`, "success");
       close();
     } catch (e) {
@@ -333,15 +333,16 @@ function AddYoutubeDialog({ open, installed, onClose }: { open: boolean; install
             <ClipChooser
               karaokeTitle={karaoke.title}
               search={searchYoutube}
-              onChoose={(url) => add(karaoke.url, url)}
-              onSkip={() => add(karaoke.url, null)}
+              onChoose={(url) => add(karaoke.url, url, karaoke.title)}
+              onSkip={() => add(karaoke.url, null, karaoke.title)}
               skipLabel="Salvar sem o clipe (escolher depois)"
             />
           ) : (
             <YoutubeFinder
               search={searchYoutube}
               pickLabel="Salvar"
-              onPick={(r) => ("videoId" in r && r.looksKaraoke ? setKaraoke(r) : add(r.url, null))}
+              // The result's title shows until the download gives the real one; a pasted link has none.
+              onPick={(r) => ("videoId" in r ? (r.looksKaraoke ? setKaraoke(r) : add(r.url, null, r.title)) : add(r.url, null, null))}
             />
           )}
           <div aria-live="assertive">
