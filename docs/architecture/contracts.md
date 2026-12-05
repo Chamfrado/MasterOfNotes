@@ -267,7 +267,7 @@ pub fn final_score(mode: LyricsMode, pitch: &ScoreResult, lyrics: &LyricsScore, 
 - `ScoreResult` ganha `notes: Vec<NoteScore { start_ms, dur_ms, points /* 0..1 */ }>` (`#[serde(default)]`, sem mudar a nota de afinação nem `ALGORITHM_VERSION`) e `lyrics: Option<LyricsResult>` (forma do `ipc.ts`). Com `lyrics`, `score` é a nota final do modo, e `lyrics.pitchScore` a de afinação.
 - `game::CompatKey` ganha `lyrics_mode: String` (`"off"` por padrão) e `lyrics: Option<(i64 /*lyrics_id*/, i64 /*revision*/, u32 /*LYRICS_ALGORITHM_VERSION*/)>`. Execução com letra só é competitiva com referência **e** letra `validated`.
 - `lyrics.rs` (Agente 1): `active(conn, song_id) -> AppResult<Option<SongLyrics>>`; `store(conn, song_id, source, language, lines, status, offset_confidence, source_ref) -> AppResult<SongLyrics>` (ativa pela prioridade manual > ultrastar > lrclib > captions > auto; nunca rebaixa uma manual); `parse_lrc`, `parse_vtt`, `fit_offset(lines, notes) -> (i32, f32)` puras e testadas.
-- Fluxo do fim (`live.rs`/`performance.rs`): com o modo em vigor, a thread de análise reamostra o mic para 16 kHz (`speech::resample`) e acumula em memória (≤ 20 min). `finish_performance` calcula a afinação, roda `speech::Recognizer::transcribe` com `onLyricsProgress`, descarta o buffer e grava (`lyrics_mode`, `lyrics_id`, `lyrics_revision`, `lyrics_algorithm_version`; transcrição e `speechModelId` em `metrics_json`). Falha/cancelamento → grava `lyrics_mode = 'off'` + `lyricsReason`. **Nunca** grava áudio.
+- Fluxo do fim (`live.rs`/`performance.rs`): com o modo em vigor, a captura usa `audio_engine::Capture::start_tapped(device, cfg, on_block(sr, &[f32]), on_frame)` (bloco cru na thread `mic-analysis`, nunca no callback) e reamostra para 16 kHz (`speech::Resampler16k`) e acumula em memória (≤ 20 min). `finish_performance` calcula a afinação, roda `speech::Recognizer::transcribe` com `onLyricsProgress`, descarta o buffer e grava (`lyrics_mode`, `lyrics_id`, `lyrics_revision`, `lyrics_algorithm_version`; transcrição e `speechModelId` em `metrics_json`). Falha/cancelamento → grava `lyrics_mode = 'off'` + `lyricsReason`. **Nunca** grava áudio.
 - Rede: LRCLIB só com `settings.lyricsOnline = true` (senão `lyrics_online_off`); só título, artista e duração; HTTPS pelo `http_client`, timeout 15 s, resposta ≤ 512 KB.
 - Erros (AppError.code): `lyrics_online_off`, `lyrics_not_found` (só quando a UI pediu e não há nada; `findLyrics`/`fetchCaptions` devolvem `null` no caso normal), `speech_model_not_installed`, `not_found`, `invalid_input`, `download_failed`, `cancelled`, `busy`, `analysis_failed`.
 
@@ -276,8 +276,10 @@ pub fn final_score(mode: LyricsMode, pitch: &ScoreResult, lyrics: &LyricsScore, 
 ```rust
 pub struct KnownSpeechModel { pub id: &'static str /* sha256 hex do pacote */, pub name: &'static str, pub files: &'static [(&'static str /*nome*/, &'static str /*url*/, u64 /*bytes*/, &'static str /*sha256*/)], pub page_url: &'static str, pub license: &'static str, pub languages: &'static [&'static str] }
 pub fn known_speech_models() -> &'static [KnownSpeechModel];
-/// 44,1/48 kHz → 16 kHz, mono; FIR passa-baixa. Pura.
-pub fn resample_to_16k(samples: &[f32], sample_rate: u32) -> Vec<f32>;
+/// 44,1/48 kHz → 16 kHz, mono; FIR passa-baixa em fluxo (histórico entre blocos, sem emenda). O live.rs usa no on_block do Capture::start_tapped.
+pub struct Resampler16k;
+impl Resampler16k { pub fn new(sample_rate: u32) -> Self; pub fn push(&mut self, block: &[f32], out: &mut Vec<f32>); }
+pub fn resample_to_16k(samples: &[f32], sample_rate: u32) -> Vec<f32>;   // atalho: new + push
 pub struct Segment { pub start_ms: u32, pub end_ms: u32, pub text: String }   // ms a partir do início do buffer; o live.rs converte para scoring_engine::lyrics::Segment (tempo da música)
 pub struct Transcript { pub language: String, pub segments: Vec<Segment> }
 pub struct Recognizer;
