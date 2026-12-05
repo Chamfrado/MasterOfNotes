@@ -29,6 +29,12 @@ scoring-engine = { path = "../../../crates/scoring-engine" }
 game = { path = "../../../crates/game" }
 song-analysis = { path = "../../../crates/song-analysis" }
 url = "2"
+# SPEC-015 tool downloads: same versions/features the updater already pulls in.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+# Only picks flate2's pure-Rust backend (miniz_oxide, already in the graph) for zip.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -123,6 +123,10 @@ pub fn run() {
             analysis::generate_reference,
             analysis::cancel_generate_reference,
             analysis::auto_align_reference,
+            tools::get_tools_status,
+            tools::install_tools,
+            tools::update_yt_dlp,
+            tools::remove_tools,
         ])
         .run(context)
         .expect("error while running tauri application");
