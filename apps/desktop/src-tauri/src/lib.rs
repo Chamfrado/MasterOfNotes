@@ -6,6 +6,7 @@ mod jobs;
 mod lan;
 mod library;
 mod live;
+mod lyrics;
 mod mic;
 mod performance;
 mod prepare;

@@ -1,0 +1,1245 @@
+//! Lyrics per song (SPEC-018, ADR-0007): storage with source priority, LRC/VTT parsing,
+//! timing fit to the video, pasted text alignment, LRCLIB lookup and YouTube captions.
+//!
+//! Lyrics are the user's local data: never in the repo or in tests (Law 19, synthetic only).
+
+use rusqlite::{Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use crate::db::now_ms;
+use crate::error::{AppError, AppResult};
+use crate::reference;
+
+// ponytail: local until scoring-engine::lyrics::LyricLine lands (same JSON); then pub use.
+/// One lyric line in SONG time (offset already applied). Mirrors `LyricLine` in ipc.ts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricLine {
+    pub start_ms: u32,
+    pub end_ms: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LyricsSource {
+    Lrclib,
+    Auto,
+    Ultrastar,
+    Captions,
+    Manual,
+}
+
+impl LyricsSource {
+    pub fn as_db(self) -> &'static str {
+        match self {
+            Self::Lrclib => "lrclib",
+            Self::Auto => "auto",
+            Self::Ultrastar => "ultrastar",
+            Self::Captions => "captions",
+            Self::Manual => "manual",
+        }
+    }
+
+    fn from_db(s: &str) -> Option<Self> {
+        [
+            Self::Lrclib,
+            Self::Auto,
+            Self::Ultrastar,
+            Self::Captions,
+            Self::Manual,
+        ]
+        .into_iter()
+        .find(|x| x.as_db() == s)
+    }
+
+    /// Which one becomes active (ADR-0007 §1): manual > ultrastar > lrclib > captions > auto.
+    fn priority(self) -> u8 {
+        match self {
+            Self::Manual => 5,
+            Self::Ultrastar => 4,
+            Self::Lrclib => 3,
+            Self::Captions => 2,
+            Self::Auto => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LyricsStatus {
+    Experimental,
+    Validated,
+}
+
+impl LyricsStatus {
+    fn as_db(self) -> &'static str {
+        match self {
+            Self::Experimental => "experimental",
+            Self::Validated => "validated",
+        }
+    }
+}
+
+/// Mirrors `SongLyrics` in ipc.ts.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongLyrics {
+    pub id: i64,
+    pub song_id: String,
+    pub source: LyricsSource,
+    pub language: Option<String>,
+    pub lines: Vec<LyricLine>,
+    pub status: LyricsStatus,
+    pub revision: i64,
+    pub active: bool,
+    pub offset_confidence: Option<f64>,
+    pub source_ref: Option<String>,
+    pub created_ms: i64,
+}
+
+const SELECT: &str = "SELECT id, song_id, source, language, lines_json, status, revision, active,
+    offset_confidence, source_ref, created_ms FROM song_lyrics";
+
+fn row(r: &rusqlite::Row) -> rusqlite::Result<SongLyrics> {
+    let bad = |i: usize, what: String| {
+        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, what.into())
+    };
+    let source: String = r.get(2)?;
+    let lines: String = r.get(4)?;
+    let status: String = r.get(5)?;
+    Ok(SongLyrics {
+        id: r.get(0)?,
+        song_id: r.get(1)?,
+        source: LyricsSource::from_db(&source).ok_or_else(|| bad(2, source.clone()))?,
+        language: r.get(3)?,
+        lines: serde_json::from_str(&lines).map_err(|e| bad(4, e.to_string()))?,
+        status: match status.as_str() {
+            "validated" => LyricsStatus::Validated,
+            _ => LyricsStatus::Experimental,
+        },
+        revision: r.get(6)?,
+        active: r.get(7)?,
+        offset_confidence: r.get(8)?,
+        source_ref: r.get(9)?,
+        created_ms: r.get(10)?,
+    })
+}
+
+/// Every version of a song's lyrics: active first, then newest.
+pub fn list(conn: &Connection, song_id: &str) -> AppResult<Vec<SongLyrics>> {
+    let mut stmt = conn.prepare(&format!(
+        "{SELECT} WHERE song_id = ?1 ORDER BY active DESC, created_ms DESC, id DESC"
+    ))?;
+    let all = stmt.query_map([song_id], row)?.collect::<Result<_, _>>()?;
+    Ok(all)
+}
+
+pub fn active(conn: &Connection, song_id: &str) -> AppResult<Option<SongLyrics>> {
+    Ok(conn
+        .query_row(
+            &format!("{SELECT} WHERE song_id = ?1 AND active = 1"),
+            [song_id],
+            row,
+        )
+        .optional()?)
+}
+
+pub fn get(conn: &Connection, id: i64) -> AppResult<SongLyrics> {
+    conn.query_row(&format!("{SELECT} WHERE id = ?1"), [id], row)
+        .optional()?
+        .ok_or_else(|| AppError::new("not_found", "Letra não encontrada."))
+}
+
+const MAX_LINES: usize = 2000;
+const MAX_LINE_CHARS: usize = 300;
+/// A lyric line lasts at most this long (instrumental gaps are not part of a line).
+const MAX_LINE_MS: u32 = 10_000;
+const MAX_TIME_MS: u32 = 24 * 3600 * 1000;
+
+/// Ordered, non-overlapping lines with text; ends trimmed to the next start.
+fn clean_lines(mut lines: Vec<LyricLine>) -> AppResult<Vec<LyricLine>> {
+    for l in &mut lines {
+        l.text = l.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        l.text = l.text.chars().take(MAX_LINE_CHARS).collect();
+    }
+    lines.retain(|l| !l.text.is_empty() && l.start_ms < MAX_TIME_MS);
+    lines.sort_by_key(|l| l.start_ms);
+    lines.dedup_by(|b, a| a.start_ms == b.start_ms && a.text == b.text);
+    if lines.len() > MAX_LINES {
+        return Err(AppError::invalid_input(format!(
+            "A letra pode ter no máximo {MAX_LINES} linhas."
+        )));
+    }
+    let starts: Vec<u32> = lines.iter().map(|l| l.start_ms).collect();
+    for (i, l) in lines.iter_mut().enumerate() {
+        let mut end = l.end_ms.min(l.start_ms.saturating_add(MAX_LINE_MS));
+        if let Some(&next) = starts[i + 1..].iter().find(|&&s| s > l.start_ms) {
+            end = end.min(next);
+        }
+        l.end_ms = end.max(l.start_ms + 1);
+    }
+    Ok(lines)
+}
+
+/// Stores a new version and activates it by priority (ADR-0007 §1): it becomes active when
+/// there is no active lyrics, or it ranks at least as high as the active one; an active
+/// VALIDATED version is only replaced by a manual one (never demoted by a lookup).
+#[allow(clippy::too_many_arguments)]
+pub fn store(
+    conn: &mut Connection,
+    song_id: &str,
+    source: LyricsSource,
+    language: Option<&str>,
+    lines: Vec<LyricLine>,
+    status: LyricsStatus,
+    offset_confidence: Option<f64>,
+    source_ref: Option<&str>,
+) -> AppResult<SongLyrics> {
+    let lines = clean_lines(lines)?;
+    if lines.is_empty() {
+        return Err(AppError::invalid_input("A letra está vazia."));
+    }
+    let language = language
+        .map(|l| l.trim().to_ascii_lowercase())
+        .filter(|l| !l.is_empty() && l.len() <= 16);
+    let tx = conn.transaction()?;
+    let exists: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM songs WHERE id = ?1)",
+        [song_id],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        return Err(AppError::new("not_found", "Música não encontrada."));
+    }
+    let current = active(&tx, song_id)?;
+    let activate = match &current {
+        None => true,
+        Some(c) if c.status == LyricsStatus::Validated => source == LyricsSource::Manual,
+        Some(c) => source.priority() >= c.source.priority(),
+    };
+    if activate {
+        tx.execute(
+            "UPDATE song_lyrics SET active = 0 WHERE song_id = ?1 AND active = 1",
+            [song_id],
+        )?;
+    }
+    tx.execute(
+        "INSERT INTO song_lyrics (song_id, source, language, lines_json, status, active,
+         offset_confidence, source_ref, created_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        (
+            song_id,
+            source.as_db(),
+            &language,
+            serde_json::to_string(&lines)?,
+            status.as_db(),
+            activate,
+            offset_confidence,
+            source_ref,
+            now_ms(),
+        ),
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.commit()?;
+    get(conn, id)
+}
+
+/// New text/timing for an existing version: revision + 1.
+fn update_lines(
+    conn: &Connection,
+    id: i64,
+    lines: Vec<LyricLine>,
+    language: Option<Option<&str>>,
+    status: LyricsStatus,
+) -> AppResult<SongLyrics> {
+    let lines = clean_lines(lines)?;
+    if lines.is_empty() {
+        return Err(AppError::invalid_input("A letra está vazia."));
+    }
+    let current = get(conn, id)?;
+    let language = match language {
+        Some(l) => l
+            .map(|l| l.trim().to_ascii_lowercase())
+            .filter(|l| !l.is_empty()),
+        None => current.language,
+    };
+    conn.execute(
+        "UPDATE song_lyrics SET lines_json = ?2, language = ?3, status = ?4, revision = revision + 1
+         WHERE id = ?1",
+        (id, serde_json::to_string(&lines)?, language, status.as_db()),
+    )?;
+    get(conn, id)
+}
+
+pub fn validate(conn: &Connection, id: i64) -> AppResult<SongLyrics> {
+    get(conn, id)?;
+    conn.execute(
+        "UPDATE song_lyrics SET status = 'validated' WHERE id = ?1",
+        [id],
+    )?;
+    get(conn, id)
+}
+
+pub fn set_active(conn: &mut Connection, id: i64) -> AppResult<SongLyrics> {
+    let l = get(conn, id)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "UPDATE song_lyrics SET active = 0 WHERE song_id = ?1 AND active = 1",
+        [&l.song_id],
+    )?;
+    tx.execute("UPDATE song_lyrics SET active = 1 WHERE id = ?1", [id])?;
+    tx.commit()?;
+    get(conn, id)
+}
+
+const MAX_SHIFT_MS: i64 = 60_000;
+
+/// Moves every line by `delta_ms` (revision + 1, back to experimental like a reference
+/// offset). Lines pushed before 0 are dropped.
+pub fn shift(conn: &Connection, id: i64, delta_ms: i64) -> AppResult<SongLyrics> {
+    if delta_ms == 0 || delta_ms.abs() > MAX_SHIFT_MS {
+        return Err(AppError::invalid_input(
+            "O ajuste deve estar entre -60 e +60 segundos (e não pode ser zero).",
+        ));
+    }
+    let l = get(conn, id)?;
+    let lines: Vec<LyricLine> = l
+        .lines
+        .into_iter()
+        .filter_map(|x| {
+            let start = i64::from(x.start_ms) + delta_ms;
+            let end = i64::from(x.end_ms) + delta_ms;
+            (end > 0).then(|| LyricLine {
+                start_ms: start.max(0) as u32,
+                end_ms: end as u32,
+                text: x.text,
+            })
+        })
+        .collect();
+    if lines.is_empty() {
+        return Err(AppError::invalid_input(
+            "Com esse ajuste nenhuma linha ficaria na música.",
+        ));
+    }
+    update_lines(conn, id, lines, None, LyricsStatus::Experimental)
+}
+
+/// UltraStar import (SPEC-018, T-018-11): stores the lyrics that came with the `.txt`.
+/// Nothing is stored for a file without lyrics.
+#[allow(dead_code)] // ponytail: wired in reference.rs once scoring_engine::import_ultrastar_lyrics lands.
+pub fn store_ultrastar(
+    conn: &mut Connection,
+    song_id: &str,
+    lines: Vec<LyricLine>,
+) -> AppResult<Option<SongLyrics>> {
+    if lines.iter().all(|l| l.text.trim().is_empty()) {
+        return Ok(None);
+    }
+    store(
+        conn,
+        song_id,
+        LyricsSource::Ultrastar,
+        None,
+        lines,
+        LyricsStatus::Experimental,
+        None,
+        Some("UltraStar"),
+    )
+    .map(Some)
+}
+
+// ---------- LRC ----------
+
+/// "mm:ss", "mm:ss.xx", "mm:ss.xxx", "mm:ss:xx" (hundredths after ':') or "h:mm:ss.xxx" → ms.
+fn parse_clock(tag: &str) -> Option<i64> {
+    let num = |x: &str| -> Option<i64> {
+        (!x.is_empty() && x.len() <= 6 && x.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| x.parse().ok())?
+    };
+    fn split_frac(s: &str) -> (&str, &str) {
+        s.split_once('.').unwrap_or((s, ""))
+    }
+    let parts: Vec<&str> = tag.trim().split(':').collect();
+    let (h, m, s, frac) = match parts.as_slice() {
+        [m, s] => {
+            let (s, f) = split_frac(s);
+            ("0", *m, s, f)
+        }
+        [h, m, s] if s.contains('.') => {
+            let (s, f) = split_frac(s);
+            (*h, *m, s, f)
+        }
+        [m, s, f] => ("0", *m, *s, *f),
+        _ => return None,
+    };
+    let frac_ms = if frac.is_empty() {
+        0
+    } else {
+        let f = &frac[..frac.len().min(3)];
+        num(f)? * 10i64.pow(3 - f.len() as u32)
+    };
+    let (h, m, s) = (num(h)?, num(m)?, num(s)?);
+    if s >= 60 || (h > 0 && m >= 60) {
+        return None;
+    }
+    Some((h * 3600 + m * 60 + s) * 1000 + frac_ms)
+}
+
+/// Drops "<mm:ss.xx>" word timestamps (enhanced LRC).
+fn strip_word_stamps(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find('<') {
+        out.push_str(&rest[..i]);
+        match rest[i..].find('>') {
+            Some(j) if parse_clock(&rest[i + 1..i + j]).is_some() => rest = &rest[i + j + 1..],
+            _ => {
+                out.push('<');
+                rest = &rest[i + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// LRC → lines: several time tags per line, `[offset:±ms]` (positive = lyrics earlier),
+/// metadata tags and empty lines ignored. A line ends at the next time tag (an empty timed
+/// line ends the previous one), at most 10 s later; the last one lasts 5 s.
+pub fn parse_lrc(text: &str) -> Vec<LyricLine> {
+    let mut offset = 0i64;
+    let mut stamps: Vec<(i64, String)> = Vec::new();
+    for raw in text.lines() {
+        let mut rest = raw.trim();
+        let mut times = Vec::new();
+        while let Some(r) = rest.strip_prefix('[') {
+            let Some(end) = r.find(']') else { break };
+            let tag = &r[..end];
+            if let Some(t) = parse_clock(tag) {
+                times.push(t);
+            } else if let Some(v) = tag.strip_prefix("offset:") {
+                offset = v.trim().trim_start_matches('+').parse().unwrap_or(0);
+            }
+            rest = &r[end + 1..];
+        }
+        let text = strip_word_stamps(rest).trim().to_owned();
+        for t in times {
+            stamps.push((t, text.clone()));
+        }
+    }
+    stamps.sort_by_key(|s| s.0);
+    let mut lines = Vec::new();
+    for (i, (t, text)) in stamps.iter().enumerate() {
+        if text.is_empty() {
+            continue;
+        }
+        let start = (t - offset).max(0);
+        let end = stamps[i + 1..]
+            .iter()
+            .find(|s| s.0 > *t)
+            .map_or(start + 5000, |s| s.0 - offset)
+            .min(start + i64::from(MAX_LINE_MS));
+        if end > start && start < i64::from(MAX_TIME_MS) {
+            lines.push(LyricLine {
+                start_ms: start as u32,
+                end_ms: end as u32,
+                text: text.clone(),
+            });
+        }
+    }
+    lines
+}
+
+// ---------- WebVTT (YouTube captions) ----------
+
+/// Removes `<...>` tags (word timings, `<c>`) and decodes the common entities.
+fn strip_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_tag = false;
+    for c in text.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// WebVTT → lines in video time. Automatic captions repeat the previous line at the top of
+/// each cue and add tiny "hold" cues: a text equal to the last emitted one is skipped.
+pub fn parse_vtt(text: &str) -> Vec<LyricLine> {
+    let mut lines: Vec<LyricLine> = Vec::new();
+    let mut last_text = String::new();
+    let mut cue: Option<(i64, i64)> = None;
+    for raw in text.lines() {
+        // Only a truly empty line ends a cue: YouTube puts a " " line inside cues.
+        if raw.trim_end_matches('\r').is_empty() {
+            cue = None;
+            continue;
+        }
+        let line = raw.trim();
+        if let Some((a, b)) = line.split_once("-->") {
+            let end = b.split_whitespace().next().unwrap_or("");
+            cue = parse_clock(a).zip(parse_clock(end));
+            continue;
+        }
+        let Some((start, end)) = cue else { continue };
+        let clean = strip_tags(line);
+        if clean.is_empty() || clean == last_text {
+            continue;
+        }
+        if end > start && start >= 0 {
+            lines.push(LyricLine {
+                start_ms: start as u32,
+                end_ms: end as u32,
+                text: clean.clone(),
+            });
+        }
+        last_text = clean;
+    }
+    lines.sort_by_key(|l| l.start_ms);
+    lines
+}
+
+// ---------- timing ----------
+
+/// Song-time spans of the active reference's notes (offset applied).
+pub fn note_spans(r: &reference::Reference) -> Vec<(i64, i64)> {
+    r.notes
+        .iter()
+        .map(|n| {
+            let start = i64::from(n.start_ms) + i64::from(r.offset_ms);
+            (start, start + i64::from(n.dur_ms))
+        })
+        .collect()
+}
+
+/// Merged, sorted spans + prefix sums: covered ms in any window in O(log n).
+struct Coverage {
+    spans: Vec<(i64, i64)>,
+    before: Vec<i64>,
+}
+
+impl Coverage {
+    fn new(spans: &[(i64, i64)]) -> Self {
+        let mut sorted: Vec<(i64, i64)> = spans.iter().copied().filter(|(a, b)| b > a).collect();
+        sorted.sort_unstable();
+        let mut merged: Vec<(i64, i64)> = Vec::new();
+        for (a, b) in sorted {
+            match merged.last_mut() {
+                Some(last) if a <= last.1 => last.1 = last.1.max(b),
+                _ => merged.push((a, b)),
+            }
+        }
+        let mut before = Vec::with_capacity(merged.len());
+        let mut sum = 0;
+        for (a, b) in &merged {
+            before.push(sum);
+            sum += b - a;
+        }
+        Self {
+            spans: merged,
+            before,
+        }
+    }
+
+    /// Covered ms before `t`.
+    fn upto(&self, t: i64) -> i64 {
+        let i = self.spans.partition_point(|s| s.0 <= t);
+        if i == 0 {
+            return 0;
+        }
+        let (a, b) = self.spans[i - 1];
+        self.before[i - 1] + (t.min(b) - a)
+    }
+
+    fn within(&self, a: i64, b: i64) -> i64 {
+        self.upto(b) - self.upto(a)
+    }
+}
+
+const FIT_RANGE_MS: i64 = 30_000;
+const FIT_STEP_MS: i64 = 50;
+
+/// SPEC-018 R2: global offset (ms to ADD to the lyrics times) within ±30 s, step 50 ms, with
+/// the largest overlap between the lines and the reference's notes; confidence = share of
+/// lines that fall on notes (≥ 30% of the line covered) at that offset. (0, 0.0) without data.
+pub fn fit_offset(lines: &[LyricLine], spans: &[(i64, i64)]) -> (i32, f32) {
+    if lines.is_empty() || spans.is_empty() {
+        return (0, 0.0);
+    }
+    let cov = Coverage::new(spans);
+    let overlap = |o: i64| -> i64 {
+        lines
+            .iter()
+            .map(|l| cov.within(i64::from(l.start_ms) + o, i64::from(l.end_ms) + o))
+            .sum()
+    };
+    let mut best = (0i64, overlap(0));
+    let mut o = -FIT_RANGE_MS;
+    while o <= FIT_RANGE_MS {
+        let s = overlap(o);
+        if s > best.1 || (s == best.1 && o.abs() < best.0.abs()) {
+            best = (o, s);
+        }
+        o += FIT_STEP_MS;
+    }
+    let on_notes = lines
+        .iter()
+        .filter(|l| {
+            let len = i64::from(l.end_ms - l.start_ms);
+            let covered = cov.within(i64::from(l.start_ms) + best.0, i64::from(l.end_ms) + best.0);
+            covered * 10 >= len * 3
+        })
+        .count();
+    (best.0 as i32, on_notes as f32 / lines.len() as f32)
+}
+
+/// Applies an offset to every line (times clamped at 0; lines that end before 0 dropped).
+pub fn offset_lines(lines: Vec<LyricLine>, offset_ms: i32) -> Vec<LyricLine> {
+    lines
+        .into_iter()
+        .filter_map(|l| {
+            let end = i64::from(l.end_ms) + i64::from(offset_ms);
+            (end > 0).then(|| LyricLine {
+                start_ms: (i64::from(l.start_ms) + i64::from(offset_ms)).max(0) as u32,
+                end_ms: end as u32,
+                text: l.text,
+            })
+        })
+        .collect()
+}
+
+// ---------- pasted text (SPEC-018 R5) ----------
+
+// ponytail: local until scoring-engine::lyrics::normalize lands; then use it.
+/// Lowercase, accents removed (pt/en/es by hand), letters and digits only, split in words.
+fn words(text: &str) -> Vec<String> {
+    let folded: String = text
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            c if c.is_alphanumeric() => c,
+            '\'' | '’' => '\0',
+            _ => ' ',
+        })
+        .filter(|&c| c != '\0')
+        .collect();
+    folded.split_whitespace().map(str::to_owned).collect()
+}
+
+/// 1 − Levenshtein / longer length.
+fn similarity(a: &str, b: &str) -> f32 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let longest = a.len().max(b.len());
+    if longest == 0 {
+        return 1.0;
+    }
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut cur = vec![i + 1; b.len() + 1];
+        for (j, cb) in b.iter().enumerate() {
+            cur[j + 1] = (prev[j] + usize::from(ca != cb))
+                .min(prev[j + 1] + 1)
+                .min(cur[j] + 1);
+        }
+        prev = cur;
+    }
+    1.0 - prev[b.len()] as f32 / longest as f32
+}
+
+const WORD_MATCH: f32 = 0.75;
+const MAX_ALIGN_WORDS: usize = 3000;
+
+/// Global word alignment (maximum total similarity, a pair counts only at ≥ 0.75): for each
+/// word of `new`, the index of its partner in `old`.
+fn align_words(new: &[String], old: &[String]) -> Vec<Option<usize>> {
+    let (n, m) = (new.len(), old.len());
+    let mut score = vec![0f32; (n + 1) * (m + 1)];
+    let at = |i: usize, j: usize| i * (m + 1) + j;
+    for i in 1..=n {
+        for j in 1..=m {
+            let sim = similarity(&new[i - 1], &old[j - 1]);
+            let diag = if sim >= WORD_MATCH {
+                score[at(i - 1, j - 1)] + sim
+            } else {
+                f32::MIN
+            };
+            score[at(i, j)] = diag.max(score[at(i - 1, j)]).max(score[at(i, j - 1)]);
+        }
+    }
+    let mut pairs = vec![None; n];
+    let (mut i, mut j) = (n, m);
+    while i > 0 && j > 0 {
+        let here = score[at(i, j)];
+        if here == score[at(i - 1, j)] {
+            i -= 1;
+        } else if here == score[at(i, j - 1)] {
+            j -= 1;
+        } else {
+            pairs[i - 1] = Some(j - 1);
+            i -= 1;
+            j -= 1;
+        }
+    }
+    pairs
+}
+
+/// Each word of `lines` with its line index, plus the word's time inside its timed line
+/// (spread evenly over the line).
+fn timed_words(lines: &[LyricLine]) -> (Vec<String>, Vec<i64>) {
+    let (mut ws, mut ts) = (Vec::new(), Vec::new());
+    for l in lines {
+        let w = words(&l.text);
+        let n = w.len().max(1) as i64;
+        let span = i64::from(l.end_ms.saturating_sub(l.start_ms));
+        for (k, word) in w.into_iter().enumerate() {
+            ws.push(word);
+            ts.push(i64::from(l.start_ms) + span * k as i64 / n);
+        }
+    }
+    (ws, ts)
+}
+
+fn text_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !words(l).is_empty())
+        .collect()
+}
+
+/// Line timings from word times (first word of each line); ends at the next line, ≤ 10 s.
+fn lines_from_starts(texts: Vec<String>, starts: Vec<i64>, last_end: i64) -> Vec<LyricLine> {
+    let mut out: Vec<LyricLine> = Vec::with_capacity(texts.len());
+    let mut prev = -1i64;
+    for (k, (text, start)) in texts.into_iter().zip(&starts).enumerate() {
+        let start = (*start).max(prev + 1).max(0);
+        prev = start;
+        let next = starts
+            .get(k + 1)
+            .copied()
+            .unwrap_or(last_end.max(start + 1000));
+        let end = next.min(start + i64::from(MAX_LINE_MS)).max(start + 1);
+        out.push(LyricLine {
+            start_ms: start as u32,
+            end_ms: end as u32,
+            text,
+        });
+    }
+    out
+}
+
+/// SPEC-018 R5 with timed lyrics: the pasted words take the times of their aligned words;
+/// the others are interpolated between aligned neighbours (or extrapolated at the ends).
+pub fn transfer_timing(text: &str, timed: &[LyricLine]) -> AppResult<Vec<LyricLine>> {
+    let texts = text_lines(text);
+    let (old, old_t) = timed_words(timed);
+    let mut new: Vec<String> = Vec::new();
+    let mut first_word = Vec::with_capacity(texts.len());
+    for t in &texts {
+        first_word.push(new.len());
+        new.extend(words(t));
+    }
+    if new.is_empty() || old.is_empty() {
+        return Err(AppError::invalid_input("A letra está vazia."));
+    }
+    if new.len() > MAX_ALIGN_WORDS || old.len() > MAX_ALIGN_WORDS {
+        return Err(AppError::invalid_input(
+            "A letra é longa demais para alinhar.",
+        ));
+    }
+    let pairs = align_words(&new, &old);
+    let span_start = old_t.first().copied().unwrap_or(0);
+    let last_end = timed.last().map_or(span_start, |l| i64::from(l.end_ms));
+    let avg = ((last_end - span_start) / old.len() as i64).max(1);
+    let anchors: Vec<(usize, i64)> = pairs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| p.map(|j| (i, old_t[j])))
+        .collect();
+    let time_of = |i: usize| -> i64 {
+        if anchors.is_empty() {
+            return span_start + (last_end - span_start) * i as i64 / new.len() as i64;
+        }
+        let k = anchors.partition_point(|a| a.0 <= i);
+        match (k.checked_sub(1).map(|p| anchors[p]), anchors.get(k)) {
+            (Some((i1, t1)), _) if i1 == i => t1,
+            (Some((i1, t1)), Some(&(i2, t2))) => {
+                t1 + (t2 - t1) * (i - i1) as i64 / (i2 - i1) as i64
+            }
+            (Some((i1, t1)), None) => t1 + avg * (i - i1) as i64,
+            (None, Some(&(i2, t2))) => t2 - avg * (i2 - i) as i64,
+            (None, None) => span_start,
+        }
+    };
+    let starts = first_word.iter().map(|&w| time_of(w)).collect();
+    Ok(lines_from_starts(texts, starts, last_end))
+}
+
+/// Gap between notes that ends a phrase (SPEC-018 R5).
+const PHRASE_GAP_MS: i64 = 1500;
+
+fn vowels(text: &str) -> usize {
+    words(text)
+        .iter()
+        .flat_map(|w| w.chars())
+        .filter(|c| "aeiouy".contains(*c))
+        .count()
+        .max(1)
+}
+
+/// SPEC-018 R5 without timed lyrics: the lines are spread over the reference's phrases
+/// (notes separated by gaps ≥ 1.5 s), in proportion to their vowels (≈ syllables).
+pub fn spread_over_phrases(text: &str, spans: &[(i64, i64)]) -> AppResult<Vec<LyricLine>> {
+    let texts = text_lines(text);
+    if texts.is_empty() {
+        return Err(AppError::invalid_input("A letra está vazia."));
+    }
+    let cov = Coverage::new(spans);
+    // Phrases = merged note spans joined over gaps < 1.5 s.
+    let mut phrases: Vec<(i64, i64)> = Vec::new();
+    for &(a, b) in &cov.spans {
+        match phrases.last_mut() {
+            Some(p) if a - p.1 < PHRASE_GAP_MS => p.1 = b,
+            _ => phrases.push((a, b)),
+        }
+    }
+    let total: i64 = phrases.iter().map(|(a, b)| b - a).sum();
+    if total <= 0 {
+        return Err(AppError::invalid_input(
+            "Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou importe uma referência antes.",
+        ));
+    }
+    // Position `x` (0..=total ms of singing) → song time.
+    let at = |x: i64| -> i64 {
+        let mut left = x;
+        for &(a, b) in &phrases {
+            if left <= b - a {
+                return a + left;
+            }
+            left -= b - a;
+        }
+        phrases.last().map_or(0, |p| p.1)
+    };
+    let weights: Vec<usize> = texts.iter().map(|t| vowels(t)).collect();
+    let sum: usize = weights.iter().sum();
+    let mut acc = 0usize;
+    let mut starts = Vec::with_capacity(texts.len());
+    for w in &weights {
+        starts.push(at(total * acc as i64 / sum as i64));
+        acc += w;
+    }
+    // The last line ends with the last phrase.
+    let last_end = phrases.last().map_or(0, |p| p.1);
+    let mut lines = lines_from_starts(texts, starts, last_end);
+    // A line never runs over the gap after its phrase.
+    for l in &mut lines {
+        if let Some(p) = phrases.iter().find(|p| i64::from(l.start_ms) < p.1) {
+            l.end_ms = l.end_ms.min(p.1.max(i64::from(l.start_ms) + 1) as u32);
+        }
+    }
+    Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(s: u32, e: u32, t: &str) -> LyricLine {
+        LyricLine {
+            start_ms: s,
+            end_ms: e,
+            text: t.into(),
+        }
+    }
+
+    fn db() -> (tempfile::TempDir, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = crate::db::open(&dir.path().join("t.db")).unwrap();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        (dir, conn)
+    }
+
+    fn put(conn: &mut Connection, source: LyricsSource, status: LyricsStatus) -> SongLyrics {
+        store(
+            conn,
+            "s1",
+            source,
+            Some("PT"),
+            vec![line(1000, 2000, "linha um"), line(3000, 4000, "linha dois")],
+            status,
+            None,
+            None,
+        )
+        .unwrap()
+    }
+
+    fn active_id(conn: &Connection) -> i64 {
+        active(conn, "s1").unwrap().unwrap().id
+    }
+
+    #[test]
+    fn priority_decides_the_active_version() {
+        use LyricsSource::*;
+        use LyricsStatus::*;
+        let (_d, mut conn) = db();
+        let auto = put(&mut conn, Auto, Experimental);
+        assert!(auto.active && auto.language.as_deref() == Some("pt"));
+        let captions = put(&mut conn, Captions, Experimental);
+        assert_eq!(active_id(&conn), captions.id, "captions > auto");
+        let lower = put(&mut conn, Auto, Experimental);
+        assert!(!lower.active, "lower priority never takes over");
+        let lrclib = put(&mut conn, Lrclib, Experimental);
+        assert_eq!(active_id(&conn), lrclib.id);
+        let again = put(&mut conn, Lrclib, Experimental);
+        assert_eq!(active_id(&conn), again.id, "same priority: the newest");
+        let manual = put(&mut conn, Manual, Validated);
+        assert_eq!(active_id(&conn), manual.id);
+        let us = put(&mut conn, Ultrastar, Experimental);
+        assert!(!us.active, "a manual one is never demoted");
+
+        // A validated active version is only replaced by a manual one.
+        set_active(&mut conn, again.id).unwrap();
+        validate(&conn, again.id).unwrap();
+        let us2 = put(&mut conn, Ultrastar, Experimental);
+        assert!(
+            !us2.active,
+            "higher priority but the active one is validated"
+        );
+        let m2 = put(&mut conn, Manual, Validated);
+        assert_eq!(active_id(&conn), m2.id);
+
+        let all = list(&conn, "s1").unwrap();
+        assert_eq!(all[0].id, m2.id, "active first");
+        assert_eq!(all.iter().filter(|l| l.active).count(), 1);
+        assert!(all[1].created_ms >= all[2].created_ms, "then newest");
+        let json = serde_json::to_value(&all[0]).unwrap();
+        assert_eq!(json["source"], "manual");
+        assert_eq!(json["lines"][0]["startMs"], 1000);
+        for key in ["songId", "offsetConfidence", "sourceRef", "createdMs"] {
+            assert!(json.get(key).is_some(), "{key}");
+        }
+    }
+
+    #[test]
+    fn store_cleans_and_validates() {
+        let (_d, mut conn) = db();
+        let l = store(
+            &mut conn,
+            "s1",
+            LyricsSource::Lrclib,
+            None,
+            vec![
+                line(5000, 9000, "  depois  "),
+                line(1000, 30_000, "primeira   linha"),
+                line(2000, 2500, "   "),
+            ],
+            LyricsStatus::Experimental,
+            Some(0.8),
+            Some("LRCLIB #1"),
+        )
+        .unwrap();
+        assert_eq!(
+            l.lines,
+            vec![
+                line(1000, 5000, "primeira linha"),
+                line(5000, 9000, "depois")
+            ],
+            "sorted, empty dropped, end trimmed to the next start"
+        );
+        assert_eq!(
+            (l.offset_confidence, l.source_ref.as_deref()),
+            (Some(0.8), Some("LRCLIB #1"))
+        );
+        let empty = store(
+            &mut conn,
+            "s1",
+            LyricsSource::Manual,
+            None,
+            vec![line(0, 1, " ")],
+            LyricsStatus::Validated,
+            None,
+            None,
+        );
+        assert_eq!(empty.unwrap_err().code, "invalid_input");
+        let missing = store(
+            &mut conn,
+            "nope",
+            LyricsSource::Manual,
+            None,
+            vec![line(0, 1, "x")],
+            LyricsStatus::Validated,
+            None,
+            None,
+        );
+        assert_eq!(missing.unwrap_err().code, "not_found");
+        assert_eq!(get(&conn, 999).unwrap_err().code, "not_found");
+    }
+
+    #[test]
+    fn shift_bumps_revision_and_unvalidates() {
+        let (_d, mut conn) = db();
+        let l = put(&mut conn, LyricsSource::Lrclib, LyricsStatus::Experimental);
+        validate(&conn, l.id).unwrap();
+        assert_eq!(get(&conn, l.id).unwrap().status, LyricsStatus::Validated);
+        let s = shift(&conn, l.id, -1500).unwrap();
+        assert_eq!(
+            s.lines,
+            vec![line(0, 500, "linha um"), line(1500, 2500, "linha dois")]
+        );
+        assert_eq!((s.revision, s.status), (2, LyricsStatus::Experimental));
+        let s = shift(&conn, l.id, 250).unwrap();
+        assert_eq!((s.lines[0].start_ms, s.revision), (250, 3));
+        for bad in [0, 60_001, -60_001] {
+            assert_eq!(shift(&conn, l.id, bad).unwrap_err().code, "invalid_input");
+        }
+        assert_eq!(
+            shift(&conn, l.id, -59_000).unwrap_err().code,
+            "invalid_input",
+            "nothing left"
+        );
+        assert_eq!(
+            get(&conn, l.id).unwrap().revision,
+            3,
+            "a refused shift changes nothing"
+        );
+    }
+
+    #[test]
+    fn ultrastar_lyrics_only_when_present() {
+        let (_d, mut conn) = db();
+        assert!(
+            store_ultrastar(&mut conn, "s1", vec![line(0, 100, " ")])
+                .unwrap()
+                .is_none()
+        );
+        assert!(store_ultrastar(&mut conn, "s1", vec![]).unwrap().is_none());
+        let l = store_ultrastar(&mut conn, "s1", vec![line(0, 900, "sílaba")])
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (l.source, l.status, l.active),
+            (LyricsSource::Ultrastar, LyricsStatus::Experimental, true)
+        );
+    }
+
+    /// Synthetic LRC (invented text).
+    const LRC: &str = "[ti:Canção de teste]\n[ar:Ninguém]\n[offset:+500]\n\
+        [00:01.00][00:21.50]refrão repetido\n\
+        [00:05.250]segunda <00:05.80>com <00:06.10>palavras\n\
+        \n\
+        [00:09.00]\n\
+        [00:12:50]formato com dois pontos\n\
+        [00:30.00]última";
+
+    #[test]
+    fn parses_lrc() {
+        let l = parse_lrc(LRC);
+        assert_eq!(
+            l,
+            vec![
+                line(500, 4750, "refrão repetido"),
+                line(4750, 8500, "segunda com palavras"),
+                line(12_000, 21_000, "formato com dois pontos"),
+                line(21_000, 29_500, "refrão repetido"),
+                line(29_500, 34_500, "última"),
+            ]
+        );
+        assert!(parse_lrc("sem tempo nenhum\n[ar:x]").is_empty());
+        assert_eq!(
+            parse_lrc("[00:00.00]a\n[05:00.00]b")[0].end_ms,
+            10_000,
+            "capped at 10 s"
+        );
+        assert_eq!(parse_clock("1:02:03.5"), Some(3_723_500));
+        assert_eq!(parse_clock("00:61.00"), None);
+        assert_eq!(parse_clock("ab:cd"), None);
+    }
+
+    /// Synthetic automatic-caption VTT (invented text), in the shape YouTube produces.
+    const VTT: &str = "WEBVTT\nKind: captions\nLanguage: pt\n\n\
+        00:00:01.000 --> 00:00:03.000 align:start position:0%\n \n\
+        primeira<00:00:01.500><c> frase</c>\n\
+        \n\
+        00:00:03.000 --> 00:00:03.010 align:start position:0%\n\
+        primeira frase\n\
+        \n\
+        00:00:03.010 --> 00:00:05.000 align:start position:0%\n\
+        primeira frase\n\
+        segunda<00:00:03.600><c> &amp;</c><00:00:04.000><c> mais</c>\n\
+        \n\
+        00:05.000 --> 00:07.000\n\
+        <i>terceira</i>\n";
+
+    #[test]
+    fn parses_vtt_without_repeats() {
+        assert_eq!(
+            parse_vtt(VTT),
+            vec![
+                line(1000, 3000, "primeira frase"),
+                line(3010, 5000, "segunda & mais"),
+                line(5000, 7000, "terceira"),
+            ]
+        );
+        assert!(parse_vtt("WEBVTT\n\nNOTE só um comentário\n").is_empty());
+    }
+
+    /// Reference notes: phrases of irregular length and gaps (synthetic).
+    fn phrases() -> Vec<(i64, i64)> {
+        let mut spans = Vec::new();
+        let mut t = 8_000i64;
+        for (k, len) in [2600i64, 4100, 1800, 3300, 5200, 2200, 3900, 2900]
+            .iter()
+            .enumerate()
+        {
+            let mut n = t;
+            while n < t + len {
+                spans.push((n, (n + 380).min(t + len)));
+                n += 420;
+            }
+            t += len + 1700 + 300 * k as i64;
+        }
+        spans
+    }
+
+    /// Lyrics lines = the phrases, as an LRC with a different intro would time them.
+    fn lines_for(spans: &[(i64, i64)], shift: i64) -> Vec<LyricLine> {
+        let cov = Coverage::new(spans);
+        let mut out = Vec::new();
+        let mut cur: Option<(i64, i64)> = None;
+        for &(a, b) in &cov.spans {
+            match cur {
+                Some((s, e)) if a - e < PHRASE_GAP_MS => cur = Some((s, b)),
+                Some((s, e)) => {
+                    out.push(line((s - shift) as u32, (e - shift) as u32, "linha"));
+                    cur = Some((a, b));
+                }
+                None => cur = Some((a, b)),
+            }
+        }
+        if let Some((s, e)) = cur {
+            out.push(line((s - shift) as u32, (e - shift) as u32, "linha"));
+        }
+        out
+    }
+
+    #[test]
+    fn fits_an_lrc_shifted_by_4_2_s() {
+        let spans = phrases();
+        let lrc = lines_for(&spans, 4200);
+        assert_eq!(lrc.len(), 8);
+        let (offset, confidence) = fit_offset(&lrc, &spans);
+        assert!((offset - 4200).abs() <= 100, "offset {offset}");
+        assert!(confidence >= 0.99, "confidence {confidence}");
+        let fitted = offset_lines(lrc, offset);
+        assert!((i64::from(fitted[0].start_ms) - 8000).abs() <= 100);
+
+        // Lines longer than the singing: only part of them can fall on notes.
+        let long: Vec<LyricLine> = (0..12)
+            .map(|k| line(k * 5_000, k * 5_000 + 4_999, "x"))
+            .collect();
+        let (_, c) = fit_offset(&long, &spans);
+        assert!(c < 1.0, "confidence {c}");
+        assert_eq!(fit_offset(&[], &spans), (0, 0.0));
+        assert_eq!(
+            fit_offset(&lines_for(&spans, 0), &[]),
+            (0, 0.0),
+            "no reference"
+        );
+    }
+
+    #[test]
+    fn pasted_text_takes_the_existing_timing() {
+        let timed = vec![
+            line(10_000, 14_000, "o sol nasceu de manhã cedo"),
+            line(15_000, 18_000, "e a gente foi andar"),
+            line(20_000, 24_000, "na beira do rio azul"),
+        ];
+        // Corrected words, a line split in two, a brand new line, accents/case changed.
+        let pasted = "O Sol nasceu\nde manha cedinho\n\nE A GENTE FOI ANDAR\nlinha totalmente nova aqui\nna beira do rio azul";
+        let got = transfer_timing(pasted, &timed).unwrap();
+        let starts: Vec<u32> = got.iter().map(|l| l.start_ms).collect();
+        assert_eq!(got.len(), 5);
+        assert_eq!(got[0].text, "O Sol nasceu");
+        assert_eq!(starts[0], 10_000, "first word kept its time");
+        assert!(
+            (11_500..=12_500).contains(&starts[1]),
+            "'de' ≈ word 4 of 6 in line 1: {starts:?}"
+        );
+        assert_eq!(starts[2], 15_000);
+        assert!(
+            starts[3] > 15_000 && starts[3] < 20_000,
+            "new line interpolated: {starts:?}"
+        );
+        assert_eq!(starts[4], 20_000);
+        assert!(
+            got.windows(2)
+                .all(|w| w[0].end_ms <= w[1].start_ms && w[0].start_ms < w[1].start_ms)
+        );
+        assert_eq!(
+            transfer_timing("   \n", &timed).unwrap_err().code,
+            "invalid_input"
+        );
+    }
+
+    #[test]
+    fn pasted_text_spreads_over_phrases() {
+        let spans = phrases();
+        let text = (0..8)
+            .map(|k| format!("frase número {k} cantada"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let got = spread_over_phrases(&text, &spans).unwrap();
+        assert_eq!(got.len(), 8);
+        assert_eq!(got[0].start_ms, 8000, "starts with the first note");
+        assert!(got.windows(2).all(|w| w[0].end_ms <= w[1].start_ms));
+        // Equal lines over 8 phrases: every line starts inside the singing.
+        let cov = Coverage::new(&spans);
+        for l in &got {
+            let t = i64::from(l.start_ms);
+            assert!(
+                cov.within(t - 500, t + 500) > 0,
+                "line at {t} is near notes"
+            );
+        }
+        assert_eq!(
+            spread_over_phrases("texto", &[]).unwrap_err().code,
+            "invalid_input"
+        );
+    }
+
+    #[test]
+    fn words_and_similarity() {
+        assert_eq!(
+            words("Coração, NÃO! d'água — 2x"),
+            vec!["coracao", "nao", "dagua", "2x"]
+        );
+        assert!(similarity("cedo", "cedinho") < WORD_MATCH);
+        assert!(similarity("manha", "manha") == 1.0);
+        assert!(similarity("andar", "andara") >= WORD_MATCH);
+        assert_eq!(vowels("ritmo"), 2);
+        assert_eq!(vowels("--"), 1);
+    }
+}
