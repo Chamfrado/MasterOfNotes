@@ -37,6 +37,10 @@ const DIVERGENT_CONFIDENCE: f64 = 0.3;
 const MIN_HALF_FRAMES: usize = 300;
 /// Each half is searched within ±3 s of the whole-song lag.
 const HALF_SEARCH_MS: f64 = 3_000.0;
+/// Audio ↔ audio: mean chroma cosine at the best lag below this means the two
+/// do not sound alike (other key/arrangement). ❓ Synthetic evidence only
+/// (same song ≈ 0.9+, a tone apart well below); revisit with real clips.
+const MIN_SIMILARITY: f64 = 0.5;
 /// Half-width of the moving average removed from the lag scores.
 const DETREND_MS: f64 = 500.0;
 
@@ -87,7 +91,9 @@ pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignRe
         return NONE;
     }
     let max_lag = (MAX_LAG_MS / HOP_MS) as isize;
-    let Some((lag, mut confidence)) = search(&marks, &chroma, -max_lag, max_lag) else {
+    let Some((lag, mut confidence)) =
+        search(-max_lag, max_lag, |l| marks_score(&marks, &chroma, l))
+    else {
         return NONE;
     };
     // A reference whose tempo differs from the video's has no single offset:
@@ -98,8 +104,8 @@ pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignRe
         let near = (HALF_SEARCH_MS / HOP_MS) as isize;
         let (lo, hi) = (lag.round() as isize - near, lag.round() as isize + near);
         if let (Some((a, _)), Some((b, _))) = (
-            search(first, &chroma, lo, hi),
-            search(second, &chroma, lo, hi),
+            search(lo, hi, |l| marks_score(first, &chroma, l)),
+            search(lo, hi, |l| marks_score(second, &chroma, l)),
         ) && (a - b).abs() * HOP_MS > HALVES_AGREE_MS
         {
             confidence = confidence.min(DIVERGENT_CONFIDENCE);
@@ -111,31 +117,99 @@ pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignRe
     }
 }
 
-/// Best lag (frames, sub-frame) of `marks` against `chroma` within `lo..=hi`,
-/// and its confidence; `None` when nothing matches.
-fn search(
-    marks: &[(isize, usize)],
-    chroma: &[[f32; 12]],
-    lo: isize,
-    hi: isize,
-) -> Option<(f64, f64)> {
-    let scores: Vec<f64> = (lo..=hi)
-        .map(|lag| {
-            let (mut sum, mut valid) = (0.0, 0usize);
-            for &(u, pc) in marks {
-                if let Some(c) = usize::try_from(u + lag).ok().and_then(|i| chroma.get(i)) {
-                    sum += c[pc] as f64;
-                    valid += 1;
-                }
-            }
-            // A lag that leaves most of the notes outside the video is no match.
-            if valid * 2 < marks.len() {
-                f64::NEG_INFINITY
-            } else {
-                sum / valid as f64
-            }
-        })
-        .collect();
+/// Offset (ms) that moves `reference` audio onto `target` audio (SPEC-016 R4:
+/// an official clip's instrumental onto a karaoke of the same song). Same
+/// search, confidence and halves check as [`align_offset_ms`], on chroma ×
+/// chroma, so it works without any melody in the target. When the two do not
+/// sound alike at the best lag (another key or arrangement), the confidence is
+/// capped below the 0.5 display threshold.
+pub fn align_audio_ms(reference: &[f32], target: &[f32], sample_rate: u32) -> AlignResult {
+    const NONE: AlignResult = AlignResult {
+        offset_ms: 0,
+        confidence: 0.0,
+    };
+    let sr = sample_rate as f64;
+    let hop = (sr * HOP_MS / 1000.0).round() as usize;
+    let n_fft = (sr * WINDOW_S).round() as usize;
+    if hop == 0 || reference.len() < n_fft || target.len() < n_fft {
+        return NONE;
+    }
+    let a = mix_chroma(reference, sr, n_fft, hop);
+    let b = mix_chroma(target, sr, n_fft, hop);
+    let max_lag = (MAX_LAG_MS / HOP_MS) as isize;
+    let all = 0..a.len();
+    let Some((lag, mut confidence)) =
+        search(-max_lag, max_lag, |l| chroma_score(&a, all.clone(), &b, l))
+    else {
+        return NONE;
+    };
+    if chroma_score(&a, all, &b, lag.round() as isize) < MIN_SIMILARITY {
+        confidence = confidence.min(DIVERGENT_CONFIDENCE);
+    }
+    let mid = a.len() / 2;
+    if mid >= MIN_HALF_FRAMES && a.len() - mid >= MIN_HALF_FRAMES {
+        let near = (HALF_SEARCH_MS / HOP_MS) as isize;
+        let (lo, hi) = (lag.round() as isize - near, lag.round() as isize + near);
+        if let (Some((x, _)), Some((y, _))) = (
+            search(lo, hi, |l| chroma_score(&a, 0..mid, &b, l)),
+            search(lo, hi, |l| chroma_score(&a, mid..a.len(), &b, l)),
+        ) && (x - y).abs() * HOP_MS > HALVES_AGREE_MS
+        {
+            confidence = confidence.min(DIVERGENT_CONFIDENCE);
+        }
+    }
+    AlignResult {
+        offset_ms: (lag * HOP_MS).round() as i32,
+        confidence: confidence as f32,
+    }
+}
+
+/// Mean agreement of `marks` with `chroma` shifted by `lag` frames.
+fn marks_score(marks: &[(isize, usize)], chroma: &[[f32; 12]], lag: isize) -> f64 {
+    let (mut sum, mut valid) = (0.0, 0usize);
+    for &(u, pc) in marks {
+        if let Some(c) = usize::try_from(u + lag).ok().and_then(|i| chroma.get(i)) {
+            sum += c[pc] as f64;
+            valid += 1;
+        }
+    }
+    // A lag that leaves most of the notes outside the video is no match.
+    if valid * 2 < marks.len() {
+        f64::NEG_INFINITY
+    } else {
+        sum / valid as f64
+    }
+}
+
+/// Mean cosine of `a[range]` with `b` shifted by `lag` frames (chroma frames are unit or 0).
+fn chroma_score(
+    a: &[[f32; 12]],
+    range: std::ops::Range<usize>,
+    b: &[[f32; 12]],
+    lag: isize,
+) -> f64 {
+    let (mut sum, mut valid) = (0.0, 0usize);
+    for u in range.clone() {
+        if let Some(y) = usize::try_from(u as isize + lag)
+            .ok()
+            .and_then(|i| b.get(i))
+        {
+            sum += a[u].iter().zip(y).map(|(p, q)| (p * q) as f64).sum::<f64>();
+            valid += 1;
+        }
+    }
+    // A lag that leaves most of the reference outside the target is no match.
+    if valid * 2 < range.len() {
+        f64::NEG_INFINITY
+    } else {
+        sum / valid as f64
+    }
+}
+
+/// Best lag (frames, sub-frame) within `lo..=hi` of the per-lag `score`, and
+/// its confidence; `None` when nothing matches.
+fn search(lo: isize, hi: isize, score: impl Fn(isize) -> f64) -> Option<(f64, f64)> {
+    let scores: Vec<f64> = (lo..=hi).map(score).collect();
     // Sustained harmony (chords lasting seconds) adds a broad bump whose slope
     // drags the peak; minus its ±500 ms moving average, only the note-level
     // match remains (a linear trend minus its symmetric mean is 0).
@@ -429,5 +503,92 @@ mod tests {
             }
         );
         assert_eq!(align_offset_ms(&[], &noise, SR).confidence, 0.0);
+    }
+
+    /// Accompaniment of `secs`: a chord every `bar_s` seconds in a fixed,
+    /// non-looping order (C/Am/F/G), each tone with `partials` harmonics and a
+    /// per-bar decay, transposed by `semitones`.
+    fn backing(secs: f64, bar_s: f64, semitones: f64, partials: usize) -> Vec<f32> {
+        let chords: [[f64; 3]; 4] = [
+            [48.0, 52.0, 55.0],
+            [45.0, 48.0, 52.0],
+            [41.0, 45.0, 48.0],
+            [43.0, 47.0, 50.0],
+        ];
+        let mut rng = Rng(0xC40D);
+        let order: Vec<usize> = (0..64).map(|_| (rng.next() * 4.0) as usize).collect();
+        let hz = |m: f64| 440.0 * 2f64.powf((m + semitones - 69.0) / 12.0);
+        (0..(secs * SR as f64) as usize)
+            .map(|i| {
+                let t = i as f64 / SR as f64;
+                let bar = (t / bar_s) as usize;
+                let decay = 0.4 + 0.6 * (-(t - bar as f64 * bar_s) / 0.8).exp();
+                let v: f64 = chords[order[bar % 64]]
+                    .iter()
+                    .flat_map(|&m| {
+                        (1..=partials).map(move |h| (TAU * hz(m) * h as f64 * t).sin() / h as f64)
+                    })
+                    .sum();
+                (0.08 * decay * v) as f32
+            })
+            .collect()
+    }
+
+    fn delayed(x: &[f32], ms: i64) -> Vec<f32> {
+        let n = (ms.unsigned_abs() as usize) * SR as usize / 1000;
+        if ms >= 0 {
+            let mut y = vec![0.0; n];
+            y.extend_from_slice(x);
+            y
+        } else {
+            x[n..].to_vec()
+        }
+    }
+
+    #[test]
+    fn audio_alignment_finds_a_known_offset_within_50_ms() {
+        let clip = backing(40.0, 2.0, 0.0, 4);
+        for delay in [1200i64, 3500, -2300] {
+            let r = align_audio_ms(&clip, &delayed(&clip, delay), SR);
+            eprintln!(
+                "| mesmo áudio, {delay:+} ms | proposta {:+} ms | confiança {:.2} |",
+                r.offset_ms, r.confidence
+            );
+            assert!((r.offset_ms as i64 - delay).abs() <= 50, "{delay}: {r:?}");
+            assert!(r.confidence >= LOW_CONFIDENCE, "{delay}: {r:?}");
+        }
+    }
+
+    #[test]
+    fn audio_alignment_survives_a_re_recorded_karaoke() {
+        // Same key and tempo, another synthesis (2 partials instead of 4).
+        let clip = backing(40.0, 2.0, 0.0, 4);
+        let karaoke = delayed(&backing(40.0, 2.0, 0.0, 2), 1200);
+        let r = align_audio_ms(&clip, &karaoke, SR);
+        eprintln!(
+            "| re-gravado, +1200 ms | proposta {:+} ms | confiança {:.2} |",
+            r.offset_ms, r.confidence
+        );
+        assert!((r.offset_ms - 1200).abs() <= 50, "{r:?}");
+        assert!(r.confidence >= LOW_CONFIDENCE, "{r:?}");
+    }
+
+    #[test]
+    fn audio_in_another_key_or_tempo_is_not_confident() {
+        let clip = backing(40.0, 2.0, 0.0, 4);
+        for (label, karaoke) in [
+            ("um tom acima", backing(40.0, 2.0, 2.0, 4)),
+            ("meio tom abaixo", backing(40.0, 2.0, -1.0, 4)),
+            ("3% mais lento", backing(41.2, 2.06, 0.0, 4)),
+        ] {
+            let r = align_audio_ms(&clip, &delayed(&karaoke, 1200), SR);
+            eprintln!(
+                "| {label} | proposta {:+} ms | confiança {:.2} |",
+                r.offset_ms, r.confidence
+            );
+            assert!(r.confidence < LOW_CONFIDENCE, "{label}: {r:?}");
+        }
+        let silent = align_audio_ms(&clip, &[0.0; 100], SR);
+        assert_eq!(silent.confidence, 0.0);
     }
 }
