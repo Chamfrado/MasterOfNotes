@@ -137,15 +137,15 @@ Só texto; reusam recortes das páginas 03, 04 e 06 (ex.: `detalhes-incompativel
 | celular-pagina | P | `mobile.html` a 360 px: Cantando agora, Adicionar música, a fila | `/api` simulado por `page.route` |
 | menu-principal, inicio-primeira-vez, inicio-pronto | P | Regeneradas porque o menu ganhou **Fila** | página 02 |
 
-As demais capturas ainda mostram o menu sem **Fila** no topo; o conteúdo delas não mudou. Regenerar tudo (`playwright test -c …` sem `-g`) atualiza o menu em todas, ao custo de reescrever cerca de 10 MB no histórico.
+Na rodada final da v0.2.0 (main congelada para UI, 3db6f2e), **todas** as capturas foram regeneradas uma vez, com o menu novo; o spec base passou a responder `get_tools_status`, `get_lan_status` e `list_song_jobs` (Ajustes → YouTube/Celular, Biblioteca → Do YouTube).
 
-## Totais (2026-12-05, v0.2.0: +6 capturas novas e 3 regeneradas)
+## Totais (2026-12-05, v0.2.0: regeneração completa, 21 grupos)
 | Tipo | Qtd | Tamanho |
 |---|---|---|
 | PNG | 51 (inclui a captura real `instalador-concluido`) | 5,6 MB |
 | GIF | 11 | 3,5 MB (maior: 0,65 MB) |
 | Vídeo | 1 | 3,1 MB |
-| **Total** | 63 | **12,2 MB** (limite 40 MB) |
+| **Total** | 63 | **12,3 MB** (limite 40 MB) |
 
 ## GIF sem ffmpeg (aprovado pelo coordenador)
 1. O script tira screenshots em sequência (≈ 8 fps) com `page.screenshot()` durante o fluxo.

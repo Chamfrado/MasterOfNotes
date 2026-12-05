@@ -6,7 +6,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { AppSettings, MelodyReference, PerformanceOutcome, PerformanceRow, QueueItem, QueueState, Song, SongJob, YoutubeResult } from "../../src/lib/ipc";
-import { installFakeBackend, installedTools } from "../fake-backend";
+import { installFakeBackend, installedTools, knownTools } from "../fake-backend";
 import { fullSpec, settings, song } from "../fixtures";
 import { mockTauri, setReply, type MockSpec } from "../tauri-mock";
 import { FILES, MELODY_JSON, generateTestSong } from "../tools/test-song.ts";
@@ -92,6 +92,10 @@ const BASE: MockSpec = {
     ],
   },
   list_sessions: { ok: [] },
+  // v0.2.0 screens (Ajustes → YouTube / Celular, Biblioteca → Do YouTube): tools not installed, phone access off, no jobs.
+  get_tools_status: { ok: { known: knownTools, installed: null } },
+  get_lan_status: { ok: null },
+  list_song_jobs: { ok: [] },
   "plugin:app|version": { ok: "0.1.0" },
   "plugin:resources|close": { ok: null },
   "plugin:updater|check": { ok: null },
