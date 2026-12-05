@@ -64,7 +64,7 @@ O modelo reconhece **português e inglês**.
 
 Abra a música na [Biblioteca](03-biblioteca.md#tela-da-música-detalhes): a seção **Letra** fica abaixo da referência melódica.
 
-![Seção Letra de uma música baixada do YouTube: o selo Experimental, a linha Fonte LRCLIB (internet), idioma pt, versão 1 e o link Música errada?, o aviso Confira o tempo da letra, as linhas da letra com o tempo de cada uma, o botão Validar letra, o campo Ajustar tempo (ms) com Adiantar a letra e Atrasar a letra, os botões Buscar letra, Legendas do YouTube, Gerar da voz e Editar, e Outras versões (1) aberto, com a versão das Legendas do YouTube e o botão Usar esta. Letra inventada.](media/letra-musica.png)
+![Seção Letra de uma música da biblioteca: o selo Experimental, a linha Fonte LRCLIB (internet), idioma pt, versão 1 e o link Música errada?, o aviso Confira o tempo da letra, as linhas da letra com o tempo de cada uma, o botão Validar letra, o campo Ajustar tempo (ms) com Adiantar a letra e Atrasar a letra, os botões Buscar letra, Gerar da voz e Editar, e Outras versões (1) aberto, com uma versão Reconhecida da voz da música e o botão Usar esta. Letra inventada.](media/letra-musica.png)
 
 *A letra da imagem é inventada.*
 
@@ -84,7 +84,7 @@ A letra pode vir de vários lugares:
 | **Arquivo UltraStar** | Vem junto quando você [importa um UltraStar](05-referencia-melodica.md#arquivos-ultrastar-txt), sem nenhum passo a mais. |
 | **LRCLIB (internet)** | **Buscar letra**. |
 | **Legendas do YouTube** | **Legendas do YouTube**, só em músicas baixadas do YouTube. |
-| **Reconhecida da voz da música** | **Gerar da voz**, ou a fila, quando o LRCLIB não acha. |
+| **Reconhecida da voz da música** | **Gerar da voz**, nas músicas da biblioteca. Nas músicas do YouTube, a fila faz isso no preparo, quando o LRCLIB não acha. |
 
 ### Buscar letra (LRCLIB)
 
@@ -105,7 +105,7 @@ No fim do preparo de cada [música do YouTube](15-musicas-do-youtube.md) que ain
 1. Com **Buscar letras na internet** ligado, busca no LRCLIB.
 2. Se o LRCLIB não achar (ou se a busca estiver desligada) e o [modelo de fala](#instalar-o-modelo-de-fala) estiver instalado, reconhece a letra na voz que acabou de separar, como em [Gerar da voz](#gerar-da-voz). Essa letra entra como **Reconhecida da voz da música**, **Experimental**, com o idioma detectado: confira e valide antes de cantar valendo.
 
-Se alguém terminar de cantar enquanto isso, quem cantou tem prioridade: a fila desiste da letra automática dessa música, e você pode usar **Gerar da voz** depois.
+Se alguém terminar de cantar enquanto isso, quem cantou tem prioridade: a fila desiste da letra automática dessa música. Depois, use **Buscar letra**, **Legendas do YouTube** ou **Colar letra**.
 
 **Música errada?** Se a letra encontrada é de outra música, clique em **Música errada?**, ao lado da fonte. Corrija o título e o artista e busque de novo. Títulos de vídeo com "(Karaokê)", "(Clipe Oficial)" e coisas do tipo já são limpos pelo app, mas às vezes o artista vem errado.
 
@@ -121,7 +121,11 @@ Se achar, aparece *"Legendas do YouTube carregadas como letra."*. Se não, apare
 
 ### Gerar da voz
 
-O app separa a voz da música e reconhece as palavras. Funciona com qualquer música da biblioteca, mas precisa de dois modelos:
+O app separa a voz da música e reconhece as palavras.
+
+O botão só aparece nas **músicas da biblioteca**. Depois do preparo, o arquivo de uma música do YouTube guarda só o instrumental, sem a voz. Nelas, a letra pela voz vem da fila, no preparo (veja [Buscar letra](#buscar-letra-lrclib)).
+
+O botão precisa de dois modelos:
 
 - o **modelo de fala** (veja acima);
 - o **modelo de separação** (veja [Instalar o modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação)).

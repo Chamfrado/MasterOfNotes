@@ -13,7 +13,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - **Letra da música:** a página de cada música ganhou a seção **Letra**, com várias formas de conseguir uma letra:
   - **Buscar letra**, no LRCLIB, um banco de letras gratuito na internet (só com o seu aceite);
   - **Legendas do YouTube**, nas músicas baixadas de lá (só no idioma original do vídeo, português ou inglês, nunca uma tradução);
-  - **Gerar da voz**, que reconhece a letra na voz da própria música;
+  - **Gerar da voz**, nas músicas da biblioteca, que reconhece a letra na voz da própria música (nas músicas do YouTube, a fila faz isso no preparo);
   - **Colar letra** / **Editar**;
   - importar um arquivo **UltraStar**, que agora traz também a letra.
 
