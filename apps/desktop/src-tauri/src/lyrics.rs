@@ -3,12 +3,19 @@
 //!
 //! Lyrics are the user's local data: never in the repo or in tests (Law 19, synthetic only).
 
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
 
+use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
-use crate::reference;
+use crate::library::{self, lock};
+use crate::{reference, settings, tools, youtube};
 
 // ponytail: local until scoring-engine::lyrics::LyricLine lands (same JSON); then pub use.
 /// One lyric line in SONG time (offset already applied). Mirrors `LyricLine` in ipc.ts.
@@ -475,6 +482,22 @@ fn strip_tags(text: &str) -> String {
         .join(" ")
 }
 
+/// Drops caption annotations: "[Music]", "[Música]", "♪".
+fn strip_annotations(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut depth = 0u32;
+    for c in text.chars() {
+        match c {
+            '[' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            '♪' | '♫' | '♬' => {}
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// WebVTT → lines in video time. Automatic captions repeat the previous line at the top of
 /// each cue and add tiny "hold" cues: a text equal to the last emitted one is skipped.
 pub fn parse_vtt(text: &str) -> Vec<LyricLine> {
@@ -494,7 +517,7 @@ pub fn parse_vtt(text: &str) -> Vec<LyricLine> {
             continue;
         }
         let Some((start, end)) = cue else { continue };
-        let clean = strip_tags(line);
+        let clean = strip_annotations(&strip_tags(line));
         if clean.is_empty() || clean == last_text {
             continue;
         }
@@ -572,17 +595,24 @@ const FIT_RANGE_MS: i64 = 30_000;
 const FIT_STEP_MS: i64 = 50;
 
 /// SPEC-018 R2: global offset (ms to ADD to the lyrics times) within ±30 s, step 50 ms, with
-/// the largest overlap between the lines and the reference's notes; confidence = share of
+/// the largest overlap between the lines and the reference's notes (the first half of each
+/// line weighted twice; ties → the smallest shift); confidence = share of
 /// lines that fall on notes (≥ 30% of the line covered) at that offset. (0, 0.0) without data.
 pub fn fit_offset(lines: &[LyricLine], spans: &[(i64, i64)]) -> (i32, f32) {
     if lines.is_empty() || spans.is_empty() {
         return (0, 0.0);
     }
     let cov = Coverage::new(spans);
+    // A timed line runs until the next one starts, so it is longer than what is sung: the
+    // plain overlap is flat over a range of offsets. Singing starts with the line, so its
+    // first half counts twice, which puts the peak where line starts meet phrase starts.
     let overlap = |o: i64| -> i64 {
         lines
             .iter()
-            .map(|l| cov.within(i64::from(l.start_ms) + o, i64::from(l.end_ms) + o))
+            .map(|l| {
+                let (s, e) = (i64::from(l.start_ms) + o, i64::from(l.end_ms) + o);
+                cov.within(s, e) + cov.within(s, s + (e - s) / 2)
+            })
             .sum()
     };
     let mut best = (0i64, overlap(0));
@@ -594,15 +624,23 @@ pub fn fit_offset(lines: &[LyricLine], spans: &[(i64, i64)]) -> (i32, f32) {
         }
         o += FIT_STEP_MS;
     }
+    (best.0 as i32, confidence(lines, &cov, best.0))
+}
+
+/// Share of lines with ≥ 30% of their time on notes, at `offset`.
+fn confidence(lines: &[LyricLine], cov: &Coverage, offset: i64) -> f32 {
+    if lines.is_empty() {
+        return 0.0;
+    }
     let on_notes = lines
         .iter()
         .filter(|l| {
-            let len = i64::from(l.end_ms - l.start_ms);
-            let covered = cov.within(i64::from(l.start_ms) + best.0, i64::from(l.end_ms) + best.0);
+            let len = i64::from(l.end_ms.saturating_sub(l.start_ms));
+            let covered = cov.within(i64::from(l.start_ms) + offset, i64::from(l.end_ms) + offset);
             covered * 10 >= len * 3
         })
         .count();
-    (best.0 as i32, on_notes as f32 / lines.len() as f32)
+    on_notes as f32 / lines.len() as f32
 }
 
 /// Applies an offset to every line (times clamped at 0; lines that end before 0 dropped).
@@ -856,6 +894,500 @@ pub fn spread_over_phrases(text: &str, spans: &[(i64, i64)]) -> AppResult<Vec<Ly
         }
     }
     Ok(lines)
+}
+
+/// SPEC-018 R5: pasted/edited text, one lyric line per text line, becomes the active manual
+/// version (validated: the user wrote it). Editing the active manual version bumps its revision.
+pub fn save_text(
+    conn: &mut Connection,
+    song_id: &str,
+    text: &str,
+    language: Option<&str>,
+) -> AppResult<SongLyrics> {
+    if text.chars().count() > 20_000 {
+        return Err(AppError::invalid_input(
+            "A letra pode ter no máximo 20.000 caracteres.",
+        ));
+    }
+    library::get_song(conn, song_id)?;
+    let current = active(conn, song_id)?;
+    let lines = match &current {
+        Some(c) => transfer_timing(text, &c.lines)?,
+        None => spread_over_phrases(text, &reference_spans(conn, song_id)?)?,
+    };
+    match current {
+        Some(c) if c.source == LyricsSource::Manual => {
+            update_lines(conn, c.id, lines, Some(language), LyricsStatus::Validated)
+        }
+        _ => store(
+            conn,
+            song_id,
+            LyricsSource::Manual,
+            language,
+            lines,
+            LyricsStatus::Validated,
+            None,
+            None,
+        ),
+    }
+}
+
+fn reference_spans(conn: &Connection, song_id: &str) -> AppResult<Vec<(i64, i64)>> {
+    Ok(reference::active(conn, song_id)?
+        .map(|r| note_spans(&r))
+        .unwrap_or_default())
+}
+
+// ---------- LRCLIB (SPEC-018 R2) ----------
+
+pub const LRCLIB: &str = "https://lrclib.net";
+const LRCLIB_TIMEOUT: Duration = Duration::from_secs(15);
+const LRCLIB_MAX_BYTES: usize = 512 * 1024;
+
+/// One LRCLIB lyrics record (only the fields used).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LrcRecord {
+    pub id: i64,
+    #[serde(default)]
+    pub duration: Option<f64>,
+    #[serde(default)]
+    pub instrumental: bool,
+    #[serde(default)]
+    pub plain_lyrics: Option<String>,
+    #[serde(default)]
+    pub synced_lyrics: Option<String>,
+}
+
+impl LrcRecord {
+    fn synced(&self) -> Option<&str> {
+        self.synced_lyrics
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+    }
+    fn plain(&self) -> Option<&str> {
+        self.plain_lyrics
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+    }
+}
+
+fn lrclib_failed(message: &str) -> AppError {
+    AppError::new("download_failed", message)
+}
+
+/// GET → JSON. 404 → None. Body ≤ 512 KB, 15 s.
+async fn get_json<T: serde::de::DeserializeOwned>(
+    client: &reqwest::Client,
+    url: url::Url,
+) -> AppResult<Option<T>> {
+    let net = |e: reqwest::Error| {
+        log::warn!("LRCLIB request failed: {e}");
+        lrclib_failed("Não foi possível falar com o LRCLIB. Verifique a internet e tente de novo.")
+    };
+    let mut resp = client
+        .get(url)
+        .timeout(LRCLIB_TIMEOUT)
+        .send()
+        .await
+        .map_err(net)?;
+    match resp.status().as_u16() {
+        404 => return Ok(None),
+        // LRCLIB asks clients to honor Retry-After: no automatic retry here.
+        429 | 503 => {
+            return Err(lrclib_failed(
+                "O LRCLIB pediu para esperar um pouco. Tente de novo em instantes.",
+            ));
+        }
+        s if !(200..300).contains(&s) => {
+            log::warn!("LRCLIB answered {s}");
+            return Err(lrclib_failed(
+                "O LRCLIB não respondeu como esperado. Tente de novo mais tarde.",
+            ));
+        }
+        _ => {}
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(net)? {
+        body.extend_from_slice(&chunk);
+        if body.len() > LRCLIB_MAX_BYTES {
+            return Err(lrclib_failed("A resposta do LRCLIB é grande demais."));
+        }
+    }
+    serde_json::from_slice(&body).map(Some).map_err(|e| {
+        log::warn!("unexpected LRCLIB answer: {e}");
+        lrclib_failed("Resposta inesperada do LRCLIB.")
+    })
+}
+
+fn lrclib_url(base: &str, path: &str, params: &[(&str, String)]) -> AppResult<url::Url> {
+    url::Url::parse_with_params(&format!("{base}{path}"), params).map_err(|e| {
+        log::error!("LRCLIB url: {e}");
+        AppError::new("internal", "Endereço do LRCLIB inválido.")
+    })
+}
+
+/// `/api/get` (exact, needs the artist) and, when nothing comes, `/api/search`. Only title,
+/// artist and duration leave the PC (ADR-0007).
+pub async fn lrclib_lookup(
+    client: &reqwest::Client,
+    base: &str,
+    title: &str,
+    artist: Option<&str>,
+    duration_s: Option<f64>,
+) -> AppResult<Option<LrcRecord>> {
+    let duration = duration_s
+        .filter(|d| (1.0..=3600.0).contains(d))
+        .map(|d| d.round() as i64);
+    let mut params = vec![("track_name", title.to_owned())];
+    if let Some(a) = artist {
+        params.push(("artist_name", a.to_owned()));
+        let mut exact = params.clone();
+        if let Some(d) = duration {
+            exact.push(("duration", d.to_string()));
+        }
+        let url = lrclib_url(base, "/api/get", &exact)?;
+        if let Some(r) = get_json::<LrcRecord>(client, url).await? {
+            return Ok(Some(r));
+        }
+    }
+    let url = lrclib_url(base, "/api/search", &params)?;
+    let found: Vec<LrcRecord> = get_json(client, url).await?.unwrap_or_default();
+    Ok(pick(found, duration_s))
+}
+
+/// Search results: synced first, then plain, then instrumental; with a known duration only
+/// records within ±3 s (another version of the song is worse than nothing).
+fn pick(records: Vec<LrcRecord>, duration_s: Option<f64>) -> Option<LrcRecord> {
+    let near = |r: &LrcRecord| match (duration_s, r.duration) {
+        (Some(d), Some(rd)) => (d - rd).abs() <= 3.0,
+        (Some(_), None) => false,
+        (None, _) => true,
+    };
+    let candidates: Vec<LrcRecord> = records.into_iter().filter(near).collect();
+    let rank = |r: &LrcRecord| {
+        if r.synced().is_some() {
+            0
+        } else if r.plain().is_some() {
+            1
+        } else if r.instrumental {
+            2
+        } else {
+            3
+        }
+    };
+    candidates
+        .into_iter()
+        .filter(|r| rank(r) < 3)
+        .min_by_key(rank)
+}
+
+/// Record → lines in song time + fit confidence (SPEC-018 R2): synced lyrics fitted to the
+/// reference; plain lyrics timed like pasted text.
+fn record_lines(
+    rec: &LrcRecord,
+    spans: &[(i64, i64)],
+    timed: Option<&[LyricLine]>,
+) -> AppResult<(Vec<LyricLine>, Option<f64>)> {
+    if rec.instrumental {
+        return Err(AppError::new(
+            "lyrics_not_found",
+            "Esta música não tem letra.",
+        ));
+    }
+    if let Some(lrc) = rec.synced() {
+        let lines = parse_lrc(lrc);
+        if !lines.is_empty() {
+            if spans.is_empty() {
+                // No reference to fit against: kept as is, flagged for checking.
+                return Ok((lines, Some(0.0)));
+            }
+            let (offset, conf) = fit_offset(&lines, spans);
+            return Ok((offset_lines(lines, offset), Some(f64::from(conf))));
+        }
+    }
+    let Some(plain) = rec.plain() else {
+        return Err(AppError::new(
+            "lyrics_not_found",
+            "O LRCLIB não tem a letra desta música.",
+        ));
+    };
+    let lines = match timed {
+        Some(t) if !t.is_empty() => transfer_timing(plain, t),
+        _ => spread_over_phrases(plain, spans),
+    }
+    .map_err(|_| {
+        AppError::new(
+            "lyrics_not_found",
+            "O LRCLIB só tem a letra sem tempo, e esta música ainda não tem referência para distribuí-la. Gere ou importe a referência e busque de novo.",
+        )
+    })?;
+    Ok((lines, None))
+}
+
+/// Words that are not part of a song title (SPEC-018 R2), lowercase.
+const TITLE_NOISE: &[&str] = &[
+    "karaoke",
+    "karaokê",
+    "playback",
+    "instrumental",
+    "sem voz",
+    "lyrics",
+    "lyric video",
+    "letra",
+    "com letra",
+    "clipe oficial",
+    "videoclipe oficial",
+    "official video",
+    "official music video",
+    "official audio",
+    "vídeo oficial",
+    "video oficial",
+    "áudio oficial",
+    "audio oficial",
+    "hd",
+];
+
+/// Title without bracketed parts ("(Ao Vivo)", "[Official Video]") and noise words.
+pub fn clean_title(title: &str) -> String {
+    let mut plain = String::with_capacity(title.len());
+    let mut depth = 0u32;
+    for c in title.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' if depth > 0 => depth -= 1,
+            '|' => plain.push(' '),
+            c if depth == 0 => plain.push(c),
+            _ => {}
+        }
+    }
+    let mut ws: Vec<&str> = plain.split_whitespace().collect();
+    let phrases: Vec<Vec<&str>> = TITLE_NOISE.iter().map(|p| p.split(' ').collect()).collect();
+    let mut i = 0;
+    while i < ws.len() {
+        let hit = phrases.iter().find(|p| {
+            p.len() <= ws.len() - i
+                && p.iter().zip(&ws[i..]).all(|(a, b)| {
+                    b.trim_matches(|c: char| !c.is_alphanumeric())
+                        .to_lowercase()
+                        == *a
+                })
+        });
+        match hit {
+            Some(p) => {
+                ws.drain(i..i + p.len());
+            }
+            None => i += 1,
+        }
+    }
+    let joined = ws.join(" ");
+    joined
+        .trim_matches(|c: char| c == '-' || c == '–' || c.is_whitespace())
+        .to_owned()
+}
+
+/// "BandaVEVO", "Banda - Topic" → "Banda".
+pub fn clean_artist(artist: &str) -> String {
+    let a = artist.trim();
+    let a = a.strip_suffix(" - Topic").unwrap_or(a);
+    let a = a.strip_suffix("VEVO").unwrap_or(a);
+    let a = a.strip_suffix(" Oficial").unwrap_or(a);
+    let a = a.strip_suffix(" Official").unwrap_or(a);
+    a.trim().to_owned()
+}
+
+/// "Artista - Música" titles (common on YouTube): the artist part becomes the artist when it
+/// matches the given one, or when there is none.
+fn split_artist(title: &str, artist: Option<&str>) -> (String, Option<String>) {
+    let title = clean_title(title);
+    let artist = artist.map(clean_artist).filter(|a| !a.is_empty());
+    if let Some((left, right)) = title.split_once(" - ") {
+        let left = left.trim();
+        let same = artist.as_deref().is_some_and(|a| words(a) == words(left));
+        if (artist.is_none() || same) && !left.is_empty() && !right.trim().is_empty() {
+            return (right.trim().to_owned(), Some(left.to_owned()));
+        }
+    }
+    (title, artist)
+}
+
+/// LRCLIB lookup for a song + storage (fitted to the active reference). Ok(None) = not found.
+pub async fn find_and_store(
+    client: &reqwest::Client,
+    base: &str,
+    db: &Mutex<Connection>,
+    song_id: &str,
+    title: &str,
+    artist: Option<&str>,
+) -> AppResult<Option<SongLyrics>> {
+    let (duration_s, spans, timed) = {
+        let conn = lock(db);
+        let song = library::get_song(&conn, song_id)?;
+        (
+            song.duration_ms.map(|d| d as f64 / 1000.0),
+            reference_spans(&conn, song_id)?,
+            active(&conn, song_id)?.map(|l| l.lines),
+        )
+    };
+    let (title, artist) = split_artist(title, artist);
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(AppError::invalid_input(
+            "Informe o título da música (até 200 caracteres).",
+        ));
+    }
+    let Some(rec) = lrclib_lookup(client, base, &title, artist.as_deref(), duration_s).await?
+    else {
+        return Ok(None);
+    };
+    let (lines, conf) = record_lines(&rec, &spans, timed.as_deref())?;
+    let source_ref = format!("LRCLIB #{}", rec.id);
+    store(
+        &mut lock(db),
+        song_id,
+        LyricsSource::Lrclib,
+        None,
+        lines,
+        LyricsStatus::Experimental,
+        conf,
+        Some(&source_ref),
+    )
+    .map(Some)
+}
+
+/// `lyrics://changed` with the song id (SPEC-018).
+pub fn emit_changed(app: &AppHandle, song_id: &str) {
+    if let Err(e) = app.emit("lyrics://changed", song_id) {
+        log::warn!("emit lyrics://changed: {e}");
+    }
+}
+
+/// IPC commands (names = ipc.ts). Every change emits `lyrics://changed`.
+pub mod cmd {
+    use super::*;
+
+    fn changed(app: &AppHandle, l: SongLyrics) -> SongLyrics {
+        emit_changed(app, &l.song_id);
+        l
+    }
+
+    #[tauri::command]
+    pub async fn get_lyrics(app: AppHandle, song_id: String) -> AppResult<Vec<SongLyrics>> {
+        list(&lock(app.state::<AppState>().db()?), &song_id)
+    }
+
+    #[tauri::command]
+    pub async fn find_lyrics(
+        app: AppHandle,
+        song_id: String,
+        title: String,
+        artist: Option<String>,
+    ) -> AppResult<Option<SongLyrics>> {
+        let state = app.state::<AppState>();
+        let db = state.db()?;
+        if !settings::load(&lock(db))?.lyrics_online {
+            return Err(AppError::new(
+                "lyrics_online_off",
+                "Ative \"Buscar letras na internet\" em Ajustes para buscar a letra.",
+            ));
+        }
+        let client = tools::http_client()?;
+        let found =
+            find_and_store(&client, LRCLIB, db, &song_id, &title, artist.as_deref()).await?;
+        Ok(found.map(|l| changed(&app, l)))
+    }
+
+    #[tauri::command]
+    pub async fn fetch_captions(app: AppHandle, song_id: String) -> AppResult<Option<SongLyrics>> {
+        let (url, spans) = {
+            let state = app.state::<AppState>();
+            let conn = lock(state.db()?);
+            let song = library::get_song(&conn, &song_id)?;
+            let url = song.source_url.ok_or_else(|| {
+                AppError::invalid_input("Só músicas adicionadas do YouTube têm legendas.")
+            })?;
+            (url, reference_spans(&conn, &song_id)?)
+        };
+        let tools = tools::installed(&app)?;
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))?
+            .join("downloads")
+            .join(format!("captions-{}", now_ms()));
+        let app2 = app.clone();
+        let found = blocking(move || {
+            let fetched = youtube::fetch_captions(&tools, &url, &dir, &AtomicBool::new(false));
+            let _ = std::fs::remove_dir_all(&dir);
+            let Some(c) = fetched? else { return Ok(None) };
+            let lines = parse_vtt(&c.vtt);
+            if lines.is_empty() {
+                return Ok(None);
+            }
+            let conf = (!spans.is_empty())
+                .then(|| f64::from(confidence(&lines, &Coverage::new(&spans), 0)));
+            let source_ref = format!(
+                "{} ({})",
+                if c.auto {
+                    "Legendas automáticas"
+                } else {
+                    "Legendas"
+                },
+                c.language
+            );
+            let state = app2.state::<AppState>();
+            store(
+                &mut lock(state.db()?),
+                &song_id,
+                LyricsSource::Captions,
+                Some(&c.language),
+                lines,
+                LyricsStatus::Experimental,
+                conf,
+                Some(&source_ref),
+            )
+            .map(Some)
+        })
+        .await?;
+        Ok(found.map(|l| changed(&app, l)))
+    }
+
+    #[tauri::command]
+    pub async fn save_lyrics(
+        app: AppHandle,
+        song_id: String,
+        text: String,
+        language: Option<String>,
+    ) -> AppResult<SongLyrics> {
+        let l = save_text(
+            &mut lock(app.state::<AppState>().db()?),
+            &song_id,
+            &text,
+            language.as_deref(),
+        )?;
+        Ok(changed(&app, l))
+    }
+
+    #[tauri::command]
+    pub async fn shift_lyrics(
+        app: AppHandle,
+        lyrics_id: i64,
+        delta_ms: i64,
+    ) -> AppResult<SongLyrics> {
+        let l = shift(&lock(app.state::<AppState>().db()?), lyrics_id, delta_ms)?;
+        Ok(changed(&app, l))
+    }
+
+    #[tauri::command]
+    pub async fn set_active_lyrics(app: AppHandle, lyrics_id: i64) -> AppResult<SongLyrics> {
+        let l = set_active(&mut lock(app.state::<AppState>().db()?), lyrics_id)?;
+        Ok(changed(&app, l))
+    }
+
+    #[tauri::command]
+    pub async fn validate_lyrics(app: AppHandle, lyrics_id: i64) -> AppResult<SongLyrics> {
+        let l = validate(&lock(app.state::<AppState>().db()?), lyrics_id)?;
+        Ok(changed(&app, l))
+    }
 }
 
 #[cfg(test)]
@@ -1153,8 +1685,26 @@ mod tests {
         let (offset, confidence) = fit_offset(&lrc, &spans);
         assert!((offset - 4200).abs() <= 100, "offset {offset}");
         assert!(confidence >= 0.99, "confidence {confidence}");
-        let fitted = offset_lines(lrc, offset);
+        let fitted = offset_lines(lrc.clone(), offset);
         assert!((i64::from(fitted[0].start_ms) - 8000).abs() <= 100);
+
+        // The realistic case: an LRC text whose lines run until the next line starts.
+        let text: String = lrc
+            .iter()
+            .enumerate()
+            .map(|(k, l)| {
+                let (m, s) = (l.start_ms / 60_000, l.start_ms % 60_000);
+                format!("[{m:02}:{:02}.{:02}]linha {k}\n", s / 1000, (s % 1000) / 10)
+            })
+            .collect();
+        let parsed = parse_lrc(&text);
+        assert!(
+            parsed.windows(2).all(|w| w[0].end_ms == w[1].start_ms),
+            "contiguous lines"
+        );
+        let (offset, confidence) = fit_offset(&parsed, &spans);
+        assert!((offset - 4200).abs() <= 100, "parsed LRC offset {offset}");
+        assert!(confidence >= 0.99, "confidence {confidence}");
 
         // Lines longer than the singing: only part of them can fall on notes.
         let long: Vec<LyricLine> = (0..12)
@@ -1226,6 +1776,292 @@ mod tests {
         }
         assert_eq!(
             spread_over_phrases("texto", &[]).unwrap_err().code,
+            "invalid_input"
+        );
+    }
+
+    use crate::tools::test_http::{client, serve_status};
+
+    /// Synthetic LRC (invented text).
+    const SYNCED: &str = "[00:10.00]linha um\n[00:14.00]linha dois\n[00:20.00]linha três";
+
+    fn record(
+        id: i64,
+        duration: f64,
+        synced: Option<&str>,
+        plain: Option<&str>,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "id": id, "name": "Teste", "trackName": "Teste", "artistName": "Ninguem",
+            "albumName": "Nada", "duration": duration, "instrumental": false,
+            "plainLyrics": plain, "syncedLyrics": synced, "lyricsfile": "x"
+        })
+    }
+
+    fn body(v: serde_json::Value) -> Vec<u8> {
+        serde_json::to_vec(&v).unwrap()
+    }
+
+    const GET: &str = "/api/get?track_name=Teste&artist_name=Ninguem&duration=200";
+    const SEARCH: &str = "/api/search?track_name=Teste&artist_name=Ninguem";
+
+    fn lookup(base: &str, duration: Option<f64>) -> AppResult<Option<LrcRecord>> {
+        tauri::async_runtime::block_on(lrclib_lookup(
+            &client(),
+            base,
+            "Teste",
+            Some("Ninguem"),
+            duration,
+        ))
+    }
+
+    #[test]
+    fn lrclib_exact_then_search() {
+        // Exact hit.
+        let base = serve_status(
+            vec![(GET.into(), 200, body(record(7, 200.0, Some(SYNCED), None)))],
+            1,
+        );
+        let r = lookup(&base, Some(200.4)).unwrap().unwrap();
+        assert_eq!((r.id, r.synced().is_some()), (7, true));
+
+        // 404 on /api/get → /api/search, best match by duration and kind.
+        let results = serde_json::json!([
+            record(1, 260.0, Some(SYNCED), None), // other version (too long)
+            record(2, 201.0, None, Some("só texto")), // plain, near
+            record(3, 198.5, Some(SYNCED), None), // synced, near → wins
+        ]);
+        let base = serve_status(vec![(SEARCH.into(), 200, body(results.clone()))], 2);
+        assert_eq!(lookup(&base, Some(200.0)).unwrap().unwrap().id, 3);
+        let base = serve_status(
+            vec![(
+                SEARCH.into(),
+                200,
+                body(serde_json::json!([record(1, 260.0, Some(SYNCED), None)])),
+            )],
+            2,
+        );
+        assert!(
+            lookup(&base, Some(200.0)).unwrap().is_none(),
+            "other version only → nothing"
+        );
+        let base = serve_status(vec![(SEARCH.into(), 200, body(serde_json::json!([])))], 2);
+        assert!(lookup(&base, Some(200.0)).unwrap().is_none());
+
+        // Rate limit / server error / garbage: clear errors, no retries.
+        let base = serve_status(vec![(GET.into(), 429, b"{}".to_vec())], 1);
+        let e = lookup(&base, Some(200.0)).unwrap_err();
+        assert!(e.code == "download_failed" && e.message.contains("esperar"));
+        let base = serve_status(vec![(GET.into(), 500, Vec::new())], 1);
+        assert_eq!(
+            lookup(&base, Some(200.0)).unwrap_err().code,
+            "download_failed"
+        );
+        let base = serve_status(vec![(GET.into(), 200, b"<html>".to_vec())], 1);
+        assert_eq!(
+            lookup(&base, Some(200.0)).unwrap_err().code,
+            "download_failed"
+        );
+        let big = vec![b' '; LRCLIB_MAX_BYTES + 10];
+        let base = serve_status(vec![(GET.into(), 200, big)], 1);
+        assert!(
+            lookup(&base, Some(200.0))
+                .unwrap_err()
+                .message
+                .contains("grande")
+        );
+    }
+
+    #[test]
+    fn record_to_lines() {
+        let spans: Vec<(i64, i64)> = [(13_000, 16_600), (17_200, 20_600), (23_000, 27_000)]
+            .iter()
+            .flat_map(|&(a, b)| (a..b).step_by(350).map(move |t| (t, (t + 300).min(b))))
+            .collect();
+        let synced = LrcRecord {
+            id: 1,
+            duration: None,
+            instrumental: false,
+            plain_lyrics: None,
+            synced_lyrics: Some(SYNCED.into()),
+        };
+        let (lines, conf) = record_lines(&synced, &spans, None).unwrap();
+        assert!(
+            (i64::from(lines[0].start_ms) - 13_000).abs() <= 200,
+            "{lines:?}"
+        );
+        assert!(conf.unwrap() >= 0.99);
+        let (raw, conf) = record_lines(&synced, &[], None).unwrap();
+        assert_eq!(
+            (raw[0].start_ms, conf),
+            (10_000, Some(0.0)),
+            "no reference: as is, flagged"
+        );
+
+        let instrumental = LrcRecord {
+            instrumental: true,
+            ..synced.clone()
+        };
+        let e = record_lines(&instrumental, &spans, None).unwrap_err();
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            ("lyrics_not_found", "Esta música não tem letra.")
+        );
+
+        let plain = LrcRecord {
+            synced_lyrics: None,
+            plain_lyrics: Some("um dois\ntrês quatro\ncinco seis".into()),
+            ..synced.clone()
+        };
+        let (lines, conf) = record_lines(&plain, &spans, None).unwrap();
+        assert_eq!(
+            (lines.len(), conf, lines[0].start_ms),
+            (3, None, 13_000),
+            "spread over the phrases"
+        );
+        let timed = vec![line(5000, 6000, "um dois"), line(7000, 8000, "três quatro")];
+        let (lines, _) = record_lines(&plain, &[], Some(&timed)).unwrap();
+        assert_eq!(lines[0].start_ms, 5000, "or timed like pasted text");
+        assert_eq!(
+            record_lines(&plain, &[], None).unwrap_err().code,
+            "lyrics_not_found"
+        );
+    }
+
+    #[test]
+    fn find_and_store_end_to_end() {
+        let (_d, conn) = db();
+        conn.execute("UPDATE songs SET duration_ms = 200000 WHERE id = 's1'", [])
+            .unwrap();
+        let db = Mutex::new(conn);
+        let base = serve_status(
+            vec![(GET.into(), 200, body(record(9, 200.0, Some(SYNCED), None)))],
+            1,
+        );
+        let got = tauri::async_runtime::block_on(find_and_store(
+            &client(),
+            &base,
+            &db,
+            "s1",
+            "Ninguem - Teste (Official Video) [HD]",
+            Some("NinguemVEVO"),
+        ))
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            (got.source, got.status, got.active),
+            (LyricsSource::Lrclib, LyricsStatus::Experimental, true)
+        );
+        assert_eq!(
+            (got.source_ref.as_deref(), got.offset_confidence),
+            (Some("LRCLIB #9"), Some(0.0))
+        );
+        assert_eq!(got.lines.len(), 3);
+
+        // Not found anywhere → None, nothing stored.
+        let base = serve_status(vec![(SEARCH.into(), 200, body(serde_json::json!([])))], 2);
+        let none = tauri::async_runtime::block_on(find_and_store(
+            &client(),
+            &base,
+            &db,
+            "s1",
+            "Teste",
+            Some("Ninguem"),
+        ))
+        .unwrap();
+        assert!(none.is_none());
+        assert_eq!(list(&lock(&db), "s1").unwrap().len(), 1);
+        let bad = tauri::async_runtime::block_on(find_and_store(
+            &client(),
+            &base,
+            &db,
+            "s1",
+            "  (ao vivo) ",
+            None,
+        ));
+        assert_eq!(bad.unwrap_err().code, "invalid_input");
+    }
+
+    #[test]
+    fn titles_and_artists_are_cleaned() {
+        assert_eq!(
+            clean_title("Canção Teste (Ao Vivo) [Official Video] | Karaokê"),
+            "Canção Teste"
+        );
+        assert_eq!(clean_title("Canção - Lyric Video"), "Canção");
+        assert_eq!(clean_title("Música com Letra HD"), "Música");
+        assert_eq!(clean_artist("BandaVEVO"), "Banda");
+        assert_eq!(clean_artist("Banda - Topic"), "Banda");
+        assert_eq!(
+            split_artist("Banda X - Música Y (Clipe Oficial)", Some("Banda X")),
+            ("Música Y".into(), Some("Banda X".into()))
+        );
+        assert_eq!(
+            split_artist("Banda X - Música Y", None),
+            ("Música Y".into(), Some("Banda X".into()))
+        );
+        assert_eq!(
+            split_artist("Parte A - Parte B", Some("Outro Canal")),
+            ("Parte A - Parte B".into(), Some("Outro Canal".into())),
+            "an unrelated channel name: title kept whole"
+        );
+    }
+
+    #[test]
+    fn caption_annotations_dropped() {
+        assert_eq!(strip_annotations("[Música] ♪ olá mundo ♪"), "olá mundo");
+        assert_eq!(strip_annotations("[Applause]"), "");
+        let vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\n[Music]\n\n00:02.000 --> 00:04.000\n♪ canto aqui ♪\n";
+        assert_eq!(parse_vtt(vtt), vec![line(2000, 4000, "canto aqui")]);
+    }
+
+    #[test]
+    fn saved_text_becomes_the_manual_version() {
+        let (_d, mut conn) = db();
+        // No lyrics, no reference: nothing to time the text with.
+        assert_eq!(
+            save_text(&mut conn, "s1", "uma linha", None)
+                .unwrap_err()
+                .code,
+            "invalid_input"
+        );
+        // With a reference: spread over its phrases; manual = validated and active.
+        let notes: Vec<scoring_engine::Note> = (0..20)
+            .map(|k| scoring_engine::Note {
+                start_ms: 5000 + k * 450,
+                dur_ms: 400,
+                midi: 60.0,
+                lyric: None,
+            })
+            .collect();
+        reference::store_notes(&mut conn, "s1", "json", notes, None).unwrap();
+        let m = save_text(&mut conn, "s1", "primeira linha\nsegunda linha", Some("pt")).unwrap();
+        assert_eq!(
+            (m.source, m.status, m.active, m.revision),
+            (LyricsSource::Manual, LyricsStatus::Validated, true, 1)
+        );
+        assert_eq!(m.lines[0].start_ms, 5000);
+        // Editing it again: same version, revision + 1, timing taken from itself.
+        let e = save_text(
+            &mut conn,
+            "s1",
+            "primeira linha corrigida\nsegunda linha",
+            None,
+        )
+        .unwrap();
+        assert_eq!((e.id, e.revision, e.lines[0].start_ms), (m.id, 2, 5000));
+        assert_eq!(e.language.as_deref(), None, "language replaced by the edit");
+        // A non-manual active version → a new manual version on top of it.
+        let l = put(&mut conn, LyricsSource::Lrclib, LyricsStatus::Experimental);
+        assert!(!l.active, "manual stays active");
+        assert_eq!(
+            save_text(&mut conn, "nope", "x", None).unwrap_err().code,
+            "not_found"
+        );
+        assert_eq!(
+            save_text(&mut conn, "s1", &"a".repeat(20_001), None)
+                .unwrap_err()
+                .code,
             "invalid_input"
         );
     }

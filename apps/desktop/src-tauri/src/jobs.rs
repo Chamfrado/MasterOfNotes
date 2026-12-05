@@ -21,7 +21,7 @@ use crate::library::{self, LibraryChange, Song, lock};
 use crate::prepare::{self, JobStage, Prepared};
 use crate::tools::{self, Tools, installed};
 use crate::youtube::{self, VideoMeta, YoutubeResult, normalize_url};
-use crate::{reference, settings};
+use crate::{lyrics, reference, settings};
 
 /// Mirrors `JobStatus` in ipc.ts. The database stores the snake_case form (`as_db`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -640,17 +640,15 @@ impl Ctx<'_> {
         Ok(song)
     }
 
-    /// Saves the generated reference (offset + clip URL for a karaoke) and finishes the job.
+    /// Saves the generated reference (offset + clip URL for a karaoke): the job's outcome.
     fn store_reference(
         &self,
         song: &Song,
         notes: Vec<Note>,
         voice_level_db: f32,
         clip: Option<(i32, &str)>,
-    ) -> AppResult<()> {
-        let (status, message) =
-            save_reference(&mut lock(self.db), &song.id, notes, voice_level_db, clip)?;
-        self.status(status, None, message.as_deref())
+    ) -> AppResult<Outcome> {
+        save_reference(&mut lock(self.db), &song.id, notes, voice_level_db, clip)
     }
 
     /// Runs `f` holding the analysis slot shared with manual generation (R2): waits while a
@@ -703,6 +701,10 @@ fn run_job(app: &AppHandle, db: &Mutex<Connection>, downloads: &Path, job: &Song
     {
         log::warn!("job {} temporaries: {e}", job.id);
     }
+    let result = result.and_then(|(status, message)| {
+        lyrics_step(&ctx, job.id);
+        ctx.status(status, None, message.as_deref())
+    });
     match result {
         Ok(()) => log::info!("job {} done in {:?}", job.id, started.elapsed()),
         Err(e) => {
@@ -755,8 +757,51 @@ fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
     left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
 }
 
-/// SPEC-016 R3/R4 for one job. Every outcome but an error sets the final status itself.
-fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
+/// Final status + message of a job.
+type Outcome = (JobStatus, Option<String>);
+
+fn done(status: JobStatus, message: Option<&str>) -> Outcome {
+    (status, message.map(str::to_owned))
+}
+
+/// SPEC-018 R2: with the consent on, a song without lyrics gets them from LRCLIB after the
+/// preparation. Never fails the job (logged only).
+fn lyrics_step(ctx: &Ctx, job_id: i64) {
+    let lookup = || -> AppResult<()> {
+        let conn = lock(ctx.db);
+        if !settings::load(&conn)?.lyrics_online {
+            return Ok(());
+        }
+        let Some(song_id) = get_job(&conn, job_id)?.song_id else {
+            return Ok(());
+        };
+        if lyrics::active(&conn, &song_id)?.is_some() {
+            return Ok(());
+        }
+        let song = library::get_song(&conn, &song_id)?;
+        drop(conn);
+        ctx.status(JobStatus::Preparing, Some(JobStage::Lyrics), None)?;
+        let client = tools::http_client()?;
+        let found = tauri::async_runtime::block_on(lyrics::find_and_store(
+            &client,
+            lyrics::LRCLIB,
+            ctx.db,
+            &song_id,
+            &song.title,
+            song.artist.as_deref(),
+        ))?;
+        if found.is_some() {
+            lyrics::emit_changed(ctx.app, &song_id);
+        }
+        Ok(())
+    };
+    if let Err(e) = lookup() {
+        log::info!("job {job_id}: no lyrics from LRCLIB ({e})");
+    }
+}
+
+/// SPEC-016 R3/R4 for one job: the final status, set by the caller.
+fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
     let tools = tools::installed(ctx.app)?;
     let root = settings::load(&lock(ctx.db))?
         .library_folder
@@ -784,7 +829,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
                 job.id,
                 song.id
             );
-            return ctx.status(JobStatus::Ready, None, None);
+            return Ok(done(JobStatus::Ready, None));
         }
     }
 
@@ -802,7 +847,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
                 )?;
                 ctx.add_song(&root, &video, &meta, &job.source_url)?;
             }
-            return ctx.status(JobStatus::NoReference, None, Some(MSG_NO_MODEL));
+            return Ok(done(JobStatus::NoReference, Some(MSG_NO_MODEL)));
         }
         // A song already in the library (karaoke waiting for its clip, or a retry).
         (Some(song), Some((model_path, model))) => {
@@ -827,7 +872,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
                         ..
                     } => ctx.store_reference(&song, notes, voice_level_db, None),
                     Prepared::NoVoice { .. } => {
-                        ctx.status(JobStatus::NeedsOriginal, None, Some(MSG_NEEDS_ORIGINAL))
+                        Ok(done(JobStatus::NeedsOriginal, Some(MSG_NEEDS_ORIGINAL)))
                     }
                 };
             }
@@ -873,11 +918,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
                 Prepared::NoVoice { .. } => {
                     let song = ctx.add_song(&root, &video, &meta, &job.source_url)?;
                     if job.original_url.is_none() {
-                        return ctx.status(
-                            JobStatus::NeedsOriginal,
-                            None,
-                            Some(MSG_NEEDS_ORIGINAL),
-                        );
+                        return Ok(done(JobStatus::NeedsOriginal, Some(MSG_NEEDS_ORIGINAL)));
                     }
                     (song, mono(&l, &r))
                 }
@@ -888,7 +929,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
     // Karaoke + official clip (R4): reference from the clip's voice, aligned to the karaoke.
     let (Some(clip_url), Some((model_path, model))) = (job.original_url.as_deref(), model.as_ref())
     else {
-        return ctx.status(JobStatus::NeedsOriginal, None, Some(MSG_NEEDS_ORIGINAL));
+        return Ok(done(JobStatus::NeedsOriginal, Some(MSG_NEEDS_ORIGINAL)));
     };
     ctx.status(JobStatus::Downloading, Some(JobStage::Download), None)?;
     let audio = youtube::download_audio(
@@ -913,7 +954,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
         )
     })?;
     match found {
-        None => ctx.status(JobStatus::NoReference, None, Some(MSG_CLIP_NO_VOICE)),
+        None => Ok(done(JobStatus::NoReference, Some(MSG_CLIP_NO_VOICE))),
         Some(c) if c.confidence < MIN_CONFIDENCE || c.offset_ms.abs() > MAX_CLIP_OFFSET_MS => {
             log::info!(
                 "job {}: clip confidence {:.2}, offset {} ms",
@@ -921,7 +962,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
                 c.confidence,
                 c.offset_ms
             );
-            ctx.status(JobStatus::NoReference, None, Some(MSG_MISMATCH))
+            Ok(done(JobStatus::NoReference, Some(MSG_MISMATCH)))
         }
         Some(c) => ctx.store_reference(
             &song,
