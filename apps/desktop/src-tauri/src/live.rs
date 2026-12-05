@@ -313,9 +313,11 @@ pub fn prepare(
 }
 
 /// Completes the run's round: a competitive run completes any round (SPEC-008); in a queue
-/// session the round ends with the song, competitive or not, stored or not (SPEC-016 R5).
-const COMPLETE_ROUND: &str = "UPDATE rounds SET status = 'completed' WHERE id = ?1 AND status != 'completed'
-     AND session_id IN (SELECT id FROM game_sessions WHERE status = 'active' AND (?2 OR mode = 'queue'))";
+/// session the round ends with the song, competitive or not, stored or not (SPEC-016 R5), unless
+/// the host skipped it meanwhile (QA I3).
+const COMPLETE_ROUND: &str = "UPDATE rounds SET status = 'completed' WHERE id = ?1 AND session_id IN (
+     SELECT id FROM game_sessions WHERE status = 'active' AND (
+       (mode = 'queue' AND rounds.status = 'pending') OR (mode != 'queue' AND ?2 AND rounds.status != 'completed')))";
 
 /// Stores a finished run. Without a reference nothing is stored (SPEC-007 R1).
 pub fn persist(
@@ -1178,6 +1180,32 @@ mod tests {
         assert_eq!(out.performance_id, None);
         assert_eq!(status(&conn, q), "completed");
         assert!(perfs(&conn, q).is_empty());
+
+        // Queue, the host skipped the item while it played (QA I3): the run is stored, but the
+        // round stays skipped and is not on the night scoreboard.
+        let (_d, mut conn) = env(Some("experimental"), Some(10_000));
+        let ana = sessions::create_participant(&conn, "Ana").unwrap().id;
+        let q = round_in(&conn, "queue", ana);
+        let args = StartPerformance {
+            song_id: "s1".into(),
+            round_id: Some(q),
+            participant_id: Some(ana),
+            leak_check: false,
+            latency_probe: None,
+            reference_capture: false,
+        };
+        let (_, ctx, _) = prepare(&mut conn, &args).unwrap();
+        conn.execute("UPDATE rounds SET status = 'skipped' WHERE id = ?1", [q])
+            .unwrap(); // queue::skip
+        let out = persist(&mut conn, &ctx, summary(false, 9_000, Some(70.0))).unwrap();
+        assert!(out.performance_id.is_some());
+        assert_eq!(status(&conn, q), "skipped");
+        let sid: i64 = conn
+            .query_row("SELECT session_id FROM rounds WHERE id = ?1", [q], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(sessions::night_scoreboard(&conn, sid).unwrap().is_empty());
 
         // Party, training run (below 50%): round stays pending.
         let (_d, mut conn) = env(Some("validated"), Some(10_000));
