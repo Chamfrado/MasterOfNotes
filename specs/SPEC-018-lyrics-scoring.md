@@ -98,6 +98,7 @@ Critérios:
 | T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | review |
 | T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | review |
 | T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | review |
+| T-018-16 | R4: comando `generate_lyrics` + letra pela voz no job quando não há outra fonte (lacuna achada pelo Agente 5) | Agente 1 | doing |
 | T-018-15 | Integração + E2E real + anti-trapaça real | Coordenador | todo |
 
 ## STATUS
