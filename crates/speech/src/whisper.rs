@@ -295,7 +295,6 @@ impl Recognizer {
             seek += advance.max(1).min(window_frames.max(1));
             progress(seek.min(content) as f32 / content as f32);
         }
-        let segments = collapse_segment_loops(segments);
         let language = lang
             .and_then(|t| self.langs.iter().find(|(_, id)| *id == t))
             .map(|(c, _)| c.clone())
@@ -527,12 +526,16 @@ fn loop_key(text: &str) -> Vec<String> {
 /// QA A1: a block of 1–[`LOOP_MAX_WORDS`] consecutive segments repeated
 /// [`SEGMENT_LOOP_RUN`]+ times keeps its first copy. A block of one segment may be any
 /// length (the same line ×3); a longer block must be short words ("oh" / "yeah" …), so
-/// verses that alternate stay.
-fn collapse_segment_loops(segments: Vec<Segment>) -> Vec<Segment> {
-    let keys: Vec<Vec<String>> = segments.iter().map(|s| loop_key(&s.text)).collect();
-    let mut out = Vec::with_capacity(segments.len());
+/// verses that alternate stay. `text` reads a segment's text, so any segment type works.
+///
+/// For the lyrics generated from the voice only, never before scoring a singer: a chorus
+/// that sings the same line 3× in a row loses 2 copies, which would cost an honest singer
+/// those words (the scoring alignment is already immune to a hallucinated loop).
+pub fn collapse_segment_loops<S>(segments: Vec<S>, text: impl Fn(&S) -> &str) -> Vec<S> {
+    let keys: Vec<Vec<String>> = segments.iter().map(|s| loop_key(text(s))).collect();
+    let mut keep = vec![false; keys.len()];
     let mut i = 0;
-    while i < segments.len() {
+    while i < keys.len() {
         let best = (1..=LOOP_MAX_WORDS)
             .filter(|&p| i + p <= keys.len())
             .filter(|&p| {
@@ -549,16 +552,20 @@ fn collapse_segment_loops(segments: Vec<Segment>) -> Vec<Segment> {
             .max_by_key(|&(p, reps)| (p * reps, std::cmp::Reverse(p))); // most covered, then smallest block
         match best {
             Some((p, reps)) => {
-                out.extend_from_slice(&segments[i..i + p]);
+                keep[i..i + p].fill(true);
                 i += p * reps;
             }
             None => {
-                out.push(segments[i].clone());
+                keep[i] = true;
                 i += 1;
             }
         }
     }
-    out
+    segments
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(s, k)| k.then_some(s))
+        .collect()
 }
 
 fn push(segments: &mut Vec<Segment>, start_ms: u32, end_ms: u32, text: String) {
@@ -646,6 +653,10 @@ mod tests {
         s.iter().map(|s| s.text.as_str()).collect()
     }
 
+    fn collapse(s: Vec<Segment>) -> Vec<Segment> {
+        collapse_segment_loops(s, |s| &s.text)
+    }
+
     #[test]
     fn one_word_segment_loops_collapse_to_their_first_copy() {
         // QA A1: 16 identical one-word segments every ~2 s over music, here also crossing a
@@ -658,15 +669,15 @@ mod tests {
                 .take(16),
         );
         t.push("até amanhã");
-        let out = collapse_segment_loops(segs(&t));
+        let out = collapse(segs(&t));
         assert_eq!(texts(&out), ["E aí, tudo bem?", "Obrigado.", "até amanhã"]);
         assert_eq!(out[1].start_ms, 2000, "the first copy keeps its time");
         // A unit across segments ("oh" / "yeah" ×4), and a word said twice per segment.
-        let out = collapse_segment_loops(segs(&[
+        let out = collapse(segs(&[
             "Oh", "yeah", "oh", "yeah", "Oh", "yeah", "Oh", "yeah",
         ]));
         assert_eq!(texts(&out), ["Oh", "yeah"]);
-        let out = collapse_segment_loops(segs(&["Ah.", "ah ah", "Ah!", "fim"]));
+        let out = collapse(segs(&["Ah.", "ah ah", "Ah!", "fim"]));
         assert_eq!(texts(&out), ["Ah.", "fim"]);
     }
 
@@ -679,7 +690,7 @@ mod tests {
             vec![chorus, verse, chorus, verse, chorus, verse], // long lines that alternate
             vec!["oh", "oh", "meu amor"], // a short word twice
         ] {
-            assert_eq!(texts(&collapse_segment_loops(segs(&t))), t);
+            assert_eq!(texts(&collapse(segs(&t))), t);
         }
     }
 
