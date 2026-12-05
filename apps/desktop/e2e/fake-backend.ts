@@ -781,6 +781,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         needAudio(audioToken, String(songId));
         // One sequence: a Channel's message index never restarts.
         await progress(onProgress, (["separating", "recognizing", "saving"] as const).flatMap((stage) => [0, 0.5, 1].map((fraction) => ({ stage, fraction }))));
+        // A prepared YouTube file is instrumental only: the recognizer hears no voice (the UI hides the action for them).
+        if (songs().find((x) => x.id === songId)?.sourceUrl) return null;
         return tx((db) =>
           addLyrics(db, String(songId), "auto", [
             { startMs: 1000, endMs: 2400, text: "Canto a luz do amanhecer" },
