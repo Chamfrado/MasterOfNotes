@@ -26,6 +26,7 @@ Dono: Agente 2. Metas: [strategy.md](strategy.md#performance-metas-a-medir-núme
 | 10 performances seguidas | sem crescimento de memória nem de threads | threads estáveis em 7; memória em platô de 2,1 MB | ✅ |
 | `finish()`, cálculo | — | 0,03 ms (offline) / 0,05–0,15 ms (ao vivo) | ✅ |
 | `finish()`, total (inclui liberar o dispositivo) | — | **43–503 ms**, quase tudo dentro do cpal/WASAPI | ⚠️ proposta abaixo |
+| Com preparo de música em segundo plano (SPEC-016 R7) | áudio perdido < 5% (`MAX_MISSING_RATIO`), latência dentro das metas | máquina comum: até 0,49% e p99 até 9,1 ms; CPU 100% ocupada por outros: 2,96% (sem preparo: 3,46–5,11%) | ✅ com as correções da seção (e) |
 
 ## (a) CPU e memória
 
@@ -112,6 +113,78 @@ Linha de base antes da 1ª execução: 5 threads, 1,2 MB.
 - **Liberar o dispositivo** leva **43–503 ms**. Medição temporária dentro do `audio-engine` (revertida) mostrou que 43–116 ms disso são o `drop` do stream do cpal, ou seja, a liberação do cliente WASAPI. A nossa parte (sinal de parada + espera ociosa de até 5 ms + `join`) fica em 3–26 ms. Sob carga de 100%, o total chegou a 0,5 s.
 
 **Proposta (não implementada, aguardando o coordenador):** o `LivePerformance::finish` marca a sessão como encerrada (frames posteriores são ignorados), devolve o summary na hora e libera o dispositivo numa thread separada. O `finish` cai para < 1 ms. O custo: o próximo `start` pode concorrer com uma liberação ainda em andamento (o WASAPI permite; confirmar com o teste de estabilidade). Até lá, os commands devem chamar `finish`/`abort` fora da thread principal (command `async` ou `spawn_blocking`) para a UI não travar.
+
+## (e) Com preparo de música em segundo plano (T-016-03, SPEC-016 R7)
+
+Medido em 2026-12-05. Ambiente: o mesmo do início deste documento. Release, microfone real, 2 min por rodada.
+
+**Método.** O teste `perf_live_5_minutes_cpu_memory_and_tick_latency` ganhou duas variáveis de ambiente:
+- `PERF_PREPARE_MODEL=<.onnx instalado>` mantém a separação de voz rodando em loop numa thread de fundo, durante toda a medição. A separação é mais de 99% do custo do `prepare_song`.
+- `PERF_PREPARE_THREADS` define as threads ONNX. O padrão é `prepare::intra_threads()`.
+
+ONNX Runtime 1.31.1 (SHA-256 conferido) e `ORT_DYLIB_PATH` como em [auto-reference.md](auto-reference.md).
+
+```sh
+PERF_MINUTES=2 PERF_PREPARE_MODEL=…/534b…e111.onnx ORT_DYLIB_PATH=…/onnxruntime.dll   cargo test -p master-of-notes --release perf_live_5_minutes -- --ignored --nocapture --test-threads=1
+```
+
+"Carga" é a da CPU inteira (`Win32_Processor.LoadPercentage`), antes e depois da rodada. A métrica decisiva é o **áudio perdido**: amostras que o driver nunca entregou. Acima de 5%, a performance vira treino (SPEC-006 v3 N2). Em nenhuma rodada o ring descartou amostras: o problema estava antes dele, na thread do driver.
+
+**Causa encontrada.**
+- O cpal 0.15.3 tenta pôr a thread de captura do WASAPI em `THREAD_PRIORITY_TIME_CRITICAL`, mas passa o *id* da thread como handle e ignora o erro (`src/host/wasapi/stream.rs:324-333`).
+- Medido dentro do callback: prioridade **0 (normal)**.
+- Com isso, a captura disputa a CPU de igual para igual com as threads do ONNX e com qualquer outro programa. Os workers do ONNX também giravam ocupados enquanto esperavam (*spinning*).
+
+**Correções:**
+1. `audio-engine`: no primeiro callback, `SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL)`; uma falha vai para o log.
+2. `song-analysis`: `with_intra_op_spinning(false)`.
+3. `prepare::intra_threads()` = ¼ dos núcleos lógicos, no mínimo 1. Dá 3 nesta máquina.
+
+**Máquina comum** (outros agentes compilando; carga entre parênteses):
+
+| Configuração | Separação (× tempo real) | Áudio perdido | Latência p99 | Ticks/s |
+|---|---|---|---|---|
+| Sem preparo (12–79%) | — | 0,00–0,88% | 5,7–17,5 ms | 33,1–33,4 |
+| Sem preparo, carga de 100% de outros agentes | — | 2,88% | 12,3 ms | 32,5 |
+| 6 threads, antes das correções (80–88%) | 1,15–1,54× | 1,86–**5,28%** ❌ | 21,4–33,9 ms | 31,6–32,6 |
+| 6 threads, antes das correções (12%) | — | 0,15% | 6,1 ms | 33,4 |
+| 3 threads, antes das correções (13–46%) | 1,32× | 0,23–0,67% | 10,1–14,5 ms | 33,2–33,4 |
+| 2 threads, antes das correções (34–56%) | 0,88× | 2,26% | 22,4 ms | 32,7 |
+| 1 thread, antes das correções (32–100%) | 0,59–0,60× | 0,03–0,47% | 9,7–21,5 ms | 33,0–33,4 |
+| 3 threads, só a correção de prioridade (13–30%) | 1,47× | 0,13% | 5,8–6,0 ms | 33,4 |
+| **3 threads, prioridade + sem spinning** (7–74%) | **1,26–1,45×** | **0,03–0,49%** | **5,8–9,1 ms** | 33,4 |
+
+**CPU 100% ocupada por outros programas** (12 loops ocupados em prioridade normal, um por núcleo lógico). É o pior caso, reproduzível:
+
+| Configuração | Separação | Áudio perdido | Ticks/s |
+|---|---|---|---|
+| Sem preparo, antes / depois da correção de prioridade | — | 3,46% / 5,11% | 32,2 / 31,6 |
+| 3 threads, antes das correções | 0,49× | **33,08%** ❌ | 22,1 |
+| 3 threads, só a correção de prioridade | 0,63× | 15,71% ❌ | 28,1 |
+| **3 threads, prioridade + sem spinning** | 0,63× | **2,96%** ✅ | 32,3 |
+| 6 threads, antes das correções | 0,73× | **35,31%** ❌ | 21,0 |
+| 6 threads, só a correção de prioridade | 0,70× | 5,85% ❌ | 31,3 |
+
+Nesta carga, o laço de medição da latência também fica sem CPU: mais de 90% das amostras de latência são descartadas por incerteza. Por isso a tabela não mostra latência.
+
+**Conclusões:**
+- Antes das correções, o preparo **reprova** a R7 quando a máquina está carregada: 5,28% numa rodada real e mais de 33% na saturação.
+- Com as três correções:
+  - Na máquina comum, a captura fica como sem preparo: 0,03–0,49%, com p99 de callback → `on_tick` de 9,1 ms. Som → feedback ≈ 41 ms estruturais + 9 ms, dentro da meta de 80 ms.
+  - Com a CPU saturada por outros programas, o preparo não piora a captura além do que a própria saturação já causa: 2,96% contra 3,46–5,11% sem preparo.
+- **Tempo de preparo de uma música de 4 min:**
+  - máquina comum: 2,8–3,2 min, a 1,26–1,47× do tempo real;
+  - CPU saturada: ~6,3 min, a 0,63×.
+  - Ou seja, numa noite normal a próxima música da fila fica pronta enquanto a atual toca.
+- 6 threads só ganham velocidade com a máquina livre (1,54× contra 1,3–1,5×), pelo dobro da CPU, e perdem mais áudio sob carga. 1 ou 2 threads deixam o preparo mais lento que a música (0,6–0,9×).
+
+**Limites (❓):**
+- Uma rodada de 2 min por configuração; a carga dos outros agentes variou entre as rodadas.
+- A carga controlada são loops ocupados, não compilação real.
+- Às 08:15, numa rodada de 6 threads com prioridade + sem spinning, o WASAPI informou que o dispositivo não estava mais disponível ("The requested device is no longer available") 1,2 s depois do início.
+  - O stream não se recuperou: não chegou mais áudio. O teste falhou com mensagem clara (`err.is_none()`) e sem travar.
+  - A causa foi externa, e a rodada foi descartada. Por isso não há número para 6 threads sem spinning.
+- Só um computador. Máquinas com 4 núcleos ou menos ficam com 1 thread, e lá a separação deve ser mais lenta que o tempo real. Isso não foi medido.
 
 ## Melhorias opcionais (nenhuma meta exige)
 
