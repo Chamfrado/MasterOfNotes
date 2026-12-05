@@ -209,13 +209,13 @@ Se a análise falhar, acontece o mesmo, e o Resultado avisa: *"A análise da let
 
 ## O resultado
 
-![Tela Resultado no modo Nota combinada: a nota 79,5, a frase Nota combinada: 70% de 82,4 (afinação) + 30% de 73% (letra) = 79,5, as partes da nota e o cartão Letra: 24 de 33 palavras (73%) aberto em Ver linha por linha, com cada linha, o selo de acertos (6 de 6, 4 de 5…), o que foi ouvido, as palavras que faltaram e uma linha com "Você não estava cantando nesta linha.". Letra e notas inventadas.](media/letra-resultado.png)
+![Tela Resultado no modo Nota combinada: a nota 79,3, a frase Nota combinada: 70% de 82,4 (afinação) + 30% de 72% (letra) = 79,3, as partes da nota e o cartão Letra: 26 de 36 palavras (72%) aberto em Ver linha por linha, com cada linha, o selo de acertos (6 de 6, 4 de 5…), o que foi ouvido, as palavras que faltaram, uma linha com "Você não estava cantando nesta linha." e a linha Deixa a luz com 2 de 3 e "Palavras a mais: 3 (tiram pontos)". Letra e notas inventadas.](media/letra-resultado.png)
 
 *Letra, nomes e notas da imagem são inventados.*
 
 No modo letra, o Resultado mostra, além do de sempre:
 
-- **como a nota foi feita**. No modo combinado: *"Nota combinada: 70% de 82,4 (afinação) + 30% de 73% (letra) = 79,5."* No outro: *"Afinação só vale com a letra certa: … pontos. Só pela afinação, seriam …"*;
+- **como a nota foi feita**. No modo combinado: *"Nota combinada: 70% de 82,4 (afinação) + 30% de 72% (letra) = 79,3."* No outro: *"Afinação só vale com a letra certa: … pontos. Só pela afinação, seriam …"*;
 - o cartão **Letra: X de Y palavras (Z%)**. Abra **Ver linha por linha** para ver cada linha com o número de palavras certas, o que o app ouviu (*Ouvido: "…"*) e o que faltou (*Faltou: …*). Uma linha em que você não cantou mostra *"Você não estava cantando nesta linha."* Se o app ouviu palavras demais, aparece *"Palavras a mais: N (tiram pontos)"*.
 
 O que fica gravado é a nota, o texto reconhecido perto das linhas da letra e as palavras certas. **A sua voz não fica.**

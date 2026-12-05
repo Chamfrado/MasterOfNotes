@@ -980,6 +980,8 @@ const RESULT_LINES = [
   heard(15, "Um bom dia de pé no chão", "um bom dia de pé no chão", []),
   heard(20, "Canta comigo essa manhã", "canta comigo", ["essa", "manha"]),
   heard(24, "Que o dia é nosso", "", ["que", "o", "dia", "e", "nosso"], false),
+  // 3 extra words > half of 3 (rounded up): one cancels a hit, so the card shows "Palavras a mais" (SPEC-018 QA #3).
+  { ...heard(28, "Deixa a luz", "deixa oh a luz yeah oh", []), wordsHit: 2, extraWords: 3 },
 ];
 const LYRICS_RESULT: LyricsResult = (() => {
   const wordsTotal = RESULT_LINES.reduce((n, l) => n + l.wordsTotal, 0);
