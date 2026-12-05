@@ -27,7 +27,7 @@ Dono: Agente 2. Metas: [strategy.md](strategy.md#performance-metas-a-medir-núme
 | `finish()`, cálculo | — | 0,03 ms (offline) / 0,05–0,15 ms (ao vivo) | ✅ |
 | `finish()`, total (inclui liberar o dispositivo) | — | **43–503 ms**, quase tudo dentro do cpal/WASAPI | ⚠️ proposta abaixo |
 | Com preparo de música em segundo plano (SPEC-016 R7) | áudio perdido < 5% (`MAX_MISSING_RATIO`), latência dentro das metas | máquina comum: até 0,49% e p99 até 9,1 ms; CPU 100% ocupada por outros: 2,96% (sem preparo: 3,46–5,11%) | ✅ com as correções da seção (e) |
-| Fim da música no modo letra: 4 min de voz reconhecidos (SPEC-019 R4, seção (f)) | ≤ 30 s com 3 threads, com a fila preparando | reconhecimento: 20–22 s sozinho, **22,6–29,5 s com a separação em paralelo**; carregar o modelo soma 1,6–2,6 s | ⚠️ no limite; o carregamento precisa sair do fim da música (seção (f)) |
+| Fim da música no modo letra: 4 min de voz reconhecidos (SPEC-019 R4, seção (f)) | ≤ 30 s de reconhecimento com 3 threads, com a fila preparando (o carregamento único, na 1ª música com letra, fica fora por decisão do coordenador) | caminho real do app: 18,3–21,2 s sozinho, **23,9–28,6 s com a separação em paralelo** (30,1–31,5 s com a máquina saturada por terceiros); o carregamento soma 1,2–2,7 s; o fim da música espera 0,02–0,79 s pelo job de letra auto | ✅ (seção (f)) |
 | Captura no modo letra (buffer de 16 kHz ligado) | sem regressão | CPU 2,87% contra 2,98%; p99 8,3 contra 6,5 ms; áudio perdido 0,14% contra 0,00% (5 min). Com preparo: 0,03% contra 0,39% | ✅ |
 
 ## (a) CPU e memória
@@ -232,12 +232,43 @@ Outros números:
   2. Carregar o modelo no início da música, em segundo plano. São ~2 s de CPU durante a captura, e a Lei 08 pede nada pesado durante a captura; isso precisa de uma medição própria.
 - Letras cantadas reais têm menos tokens que JFK em laço. O tempo cai junto com o número de tokens: o decoder é ~55% do total. Isso deve ser confirmado com as acapellas ⏳.
 
+**Decisão do coordenador (2026-12-05):** a meta de 30 s vale só para o reconhecimento. O `Recognizer` fica em cache entre as músicas (`live.rs`, `with_recognizer`), então o carregamento (~1–3 s) só acontece na primeira música com letra da sessão, e esse custo único foi aceito. Pré-carregar durante a captura fica de fora (Lei 08).
+
+### Fim da música pelo caminho real do app
+
+O teste é `perf_lyrics_end_of_song` (`performance.rs`, `#[ignore]`, release). Ele roda `live::with_recognizer` → `live::analyze_lyrics` com o modelo instalado, como no fim da música no modo letra. A voz são os mesmos 4 min de fala densa (JFK em laço, já em 16 kHz), com o modo `Combined`.
+
+Cada rodada faz três passadas:
+- 1ª: carrega o modelo.
+- 2ª: usa o reconhecedor em cache.
+- "preempção" (`PERF_PREEMPT=1`): um job em outra thread segura o reconhecedor, reconhecendo a mesma voz (como a letra auto da T-018-16). Depois de 10 s chega o fim da música, que levanta `preempt_flag`. O tempo medido é a espera até o job largar o lock, somada ao reconhecimento.
+
+"Com separação" = `PERF_PREPARE_MODEL` ligado, com o `Separator` rodando em outra thread, 3 threads ONNX. Antes de cada rodada, o script esperou a carga total da máquina ficar abaixo de 25% em 3 leituras seguidas (no máximo 10 min). A carga vem de outros processos: builds de outros agentes e o app instalado do proprietário, que não foi tocado.
+
+| Rodada | Carga antes / depois | 1ª: carregar + reconhecer | 2ª (cache) | Preempção: espera pelo job + reconhecer | Pico | Separação |
+|---|---|---|---|---|---|---|
+| 1 sozinho | 24% / 62% | 1,41 + 20,41 s | 20,84 s | 0,79 + 21,22 s | 779 MB | — |
+| 2 sozinho | **77%** (não baixou) / 30% | 1,24 + 18,76 s | 20,64 s | 0,34 + 20,33 s | 779 MB | — |
+| 3 sozinho | 6% / 20% | 1,39 + 19,00 s | 18,76 s | 0,68 + 18,29 s | 779 MB | — |
+| 1 com separação | 23% / **96%** | 2,74 + 30,06 s | 29,70 s | 0,37 + 31,52 s | 1 934 MB | 0,81× tempo real |
+| 2 com separação | 21% / 40% | 2,48 + 25,70 s | 26,40 s | 0,02 + 28,64 s | 1 967 MB | 0,98× |
+| 3 com separação | 21% / 28% | 2,22 + 24,55 s | 24,32 s | 0,34 + 23,87 s | 1 989 MB | 1,03× |
+
+Em todas as passadas: 22 segmentos reconhecidos, e o job preemptado terminou como `Cancelled` (cedeu a vez).
+
+**Conclusão: ✅ dentro da meta, que vale só para o reconhecimento.**
+- Reconhecimento sozinho: 18,3–21,2 s.
+- Com separação, nas rodadas em que a máquina ficou quieta (2 e 3): 23,9–28,6 s.
+- A rodada 1 com separação passou da meta (30,1 e 31,5 s) com a máquina saturada por terceiros (96% de carga ao fim, separação a 0,81× do tempo real). Leio como contaminação, não como o caso típico ❓.
+- O carregamento único soma 1,2–1,4 s sozinho e 2,2–2,7 s com separação.
+- A preempção custa pouco: o fim da música esperou 0,02–0,79 s até o job largar o lock. Isso fica dentro do < 1 s visto no teste unitário da T-018-16b. **Esse é o resultado do item (2).** Os tempos absolutos são indicativos, porque a máquina estava compartilhada com outros processos.
+
 ### Limites (❓)
 
-- Uma máquina, 3 rodadas.
-- Nenhuma rodada mediu dois reconhecedores ao mesmo tempo. Esse caso vai existir com a T-018-16 (letra "auto" reconhecida no preparo, Agente 1): o fim da música e o preparo podem reconhecer juntos. Medir quando entrar.
+- Uma máquina, 3 rodadas. Duas delas (1 com separação, 2 sozinho) estavam contaminadas por carga de terceiros, mostrada na tabela.
+- O pior caso é a fala densa: a letra cantada real ainda não foi medida (acapellas ⏳).
+- Dois reconhecedores nunca rodam juntos: o job da letra auto cede o lock ao fim da música. Por isso o pico com separação continua ~2 GB, como no harness.
 - A memória privada da rodada "preparo + letra" começou em 570 MB, contra 119 MB sem letra. A separação já tinha alocado antes do início da medição; não é o buffer de voz, que tem 19,2 MB.
-- Falta medir pelo caminho real do app (`live.rs` → `Recognizer`). Refazer quando o Agente 4 integrar.
 
 ## Melhorias opcionais (nenhuma meta exige)
 
