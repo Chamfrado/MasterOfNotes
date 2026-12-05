@@ -2514,10 +2514,13 @@ version = "0.1.7"
 dependencies = [
  "audio-engine",
  "blake3",
+ "flate2",
  "game",
  "log",
  "notify-debouncer-full",
+ "reqwest",
  "rusqlite",
+ "rustls",
  "scoring-engine",
  "serde",
  "serde_json",
@@ -2530,6 +2533,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "url",
+ "zip",
 ]
 
 [[package]]
@@ -6360,6 +6364,7 @@ checksum = "63e50f7b2212e4635244be3c363b53273d159f2523eb7db3096c1d2861c1b603"
 dependencies = [
  "constant_time_eq 0.6.1",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",
