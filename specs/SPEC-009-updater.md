@@ -53,3 +53,10 @@
 - **v0.1.6 PUBLICADA como release normal (Agente 0, 2026-11-23)**, aprovada pelo proprietário. Tag em `4657b7a` (CI verde). `latest.json` 0.1.6 assinado (09C130B69909F3B7); DLL `cb2fa518…` e THIRD-PARTY-NOTICES (13342 linhas) conferidos dentro do instalador (8,7 MB). Endpoint `releases/latest/download/latest.json` → 0.1.6.
 - **v0.1.7 PUBLICADA como release normal (Agente 0, 2026-11-24)**, aprovada pelo proprietário. Tag em `4ec592d` (CI verde, incluindo o job `deny`). `latest.json` 0.1.7 assinado (09C130B69909F3B7); DLL `cb2fa518…` e THIRD-PARTY-NOTICES (13342 linhas) conferidos dentro do instalador (8,7 MB). Endpoint `releases/latest/download/latest.json` → 0.1.7.
 - **v0.2.0 PUBLICADA como release normal (Agente 0, 2026-12-05)**, autorizada pelo proprietário no início do ciclo. Tag em `613ea1d` (CI verde: `check` + `deny`). `latest.json` 0.2.0 assinado (09C130B69909F3B7); DLL `cb2fa518…` e THIRD-PARTY-NOTICES (11015 linhas, com httparse/reqwest/qrcode/zip) conferidos dentro do instalador (8,9 MB). Endpoint `releases/latest/download/latest.json` → 0.2.0.
+- **v0.3.0 PUBLICADA como release normal (Agente 0, 2026-12-05).** Autorizada pelo plano aprovado pelo proprietário.
+  - **Tag** em `1034576`, com CI verde (`check` + `deny`).
+  - **Portões locais:** `pnpm check` verde e Playwright completo com 168/168.
+  - **Assinatura:** `latest.json` 0.3.0 assinado com a chave 09C130B69909F3B7, conferida decodificando a assinatura do `latest.json` e a do `.sig`.
+  - **Instalador** (9,1 MB): a DLL `cb2fa518…` e o THIRD-PARTY-NOTICES (11015 linhas) foram conferidos lá dentro.
+  - **Modelo de fala:** não vai no instalador. O app baixa com o aceite do usuário e confere o SHA.
+  - **Endpoint** `releases/latest/download/latest.json` → 0.3.0.
