@@ -37,7 +37,7 @@ Critérios:
 
 ## PLAN
 - **Agente 4:**
-  - `src-tauri/src/lan.rs`: `tiny_http` numa thread, IP local, porta, token, limites, rotas;
+  - `src-tauri/src/lan.rs`: servidor HTTP mínimo (`std::net` + `httparse`; era `tiny_http` até a QA), IP local, porta, token, limites, rotas;
   - QR via `qrcode`, que gera o SVG;
   - comandos `get_lan_status`, `start_lan_server`, `stop_lan_server`, `regenerate_lan_code`;
   - as rotas chamam as funções de `queue.rs`, `jobs.rs` e `youtube.rs`.
@@ -72,3 +72,11 @@ Criada em 2026-12-05 (coordenador).
   - `AddToQueue.title` repassado ao `create_job`, e a URL é usada quando ele não vem.
   - Códigos de erro extras da API: `unauthorized` 401, `forbidden` 403, `too_large` 413, `rate_limited` 429, `busy` 409.
 - 2026-12-05, Agente 3: T-017-02 em `review`. Cartão "Celular" na Fila e em Ajustes (QR como `<img>` data:, URL em texto, novo código, desligar). `mobile.html` + `src/mobile/**` como segunda entrada do Vite (o bundle não tem `@tauri-apps/*`): token de `?t=` na sessão, fila a cada 2 s, biblioteca/YouTube/link, clipe oficial, erros como `role="alert"`, 320 px e alvos ≥ 44 px. Vitest + `e2e/mobile.e2e.ts` (API simulada por `page.route`, com axe).
+- 2026-12-05 — **QA independente** ([qa-v0.2.0.md](../docs/testing/evidence/qa-v0.2.0.md)) → T-018-02 (Agente 4):
+  - O `tiny_http` saiu, porque o cabeçalho não tinha limite e um cliente lento travava o servidor. Entrou um servidor próprio com `std::net` + `httparse`:
+    - cabeçalho de até 8 KB (431) e corpo só por `Content-Length` (411/413);
+    - prazo de 5 s e `Connection: close`;
+    - até 16 conexões, com accept não bloqueante.
+  - As rotas de job usam `strip_prefix`/`strip_suffix`, e as rotas sem id deixaram de derrubar o app.
+  - Os assets só saem se o nome existir exatamente no bundle.
+  - Reteste no app real em `e2e-v0.2.0.md`.
