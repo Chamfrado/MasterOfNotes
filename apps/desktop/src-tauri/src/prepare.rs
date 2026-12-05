@@ -80,10 +80,14 @@ pub fn reference_from_clip(
     clip_from_vocals(&vocals, clip_mono, karaoke_mono, progress, cancel)
 }
 
-/// SPEC-016 R7: at most half the cores for ONNX (live capture keeps the rest), at least one.
-fn intra_threads() -> usize {
+/// SPEC-016 R7: ONNX threads for background preparation = a quarter of the logical cores (about
+/// half the physical ones with SMT), at least one. Measured on 6 cores / 12 threads
+/// (docs/testing/performance.md, T-016-03): 3 threads separate at 1.3–1.5× real time with the
+/// live capture intact. 6 threads add little speed (1.5×) for twice the CPU, and lose more
+/// microphone audio under load.
+pub(crate) fn intra_threads() -> usize {
     std::thread::available_parallelism()
-        .map_or(1, |n| n.get() / 2)
+        .map_or(1, |n| n.get() / 4)
         .max(1)
 }
 
@@ -229,10 +233,10 @@ mod tests {
     }
 
     #[test]
-    fn threads_are_at_most_half_the_cores_and_at_least_one() {
+    fn threads_are_a_quarter_of_the_logical_cores_and_at_least_one() {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let t = intra_threads();
-        assert!(t >= 1 && t <= (cores / 2).max(1), "{t} of {cores}");
+        assert!(t >= 1 && t <= (cores / 4).max(1), "{t} of {cores}");
     }
 
     #[test]
