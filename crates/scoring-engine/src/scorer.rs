@@ -151,7 +151,7 @@ pub struct LiveFeedback {
 }
 
 /// `pitch`, `rhythm`, `sustain` and `coverage` are 0..1; `score` is 0..100 rounded to 0.1.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScoreResult {
     pub score: f32,
@@ -162,6 +162,14 @@ pub struct ScoreResult {
     pub notes_total: u32,
     pub notes_hit: u32,
     pub algorithm_version: u32,
+    /// SPEC-018 (Agent 4): points of every note in the averages (song time),
+    /// for the lyrics gate mode. Not part of the pitch score or its version.
+    #[serde(default)]
+    pub notes: Vec<crate::lyrics::NoteScore>,
+    /// SPEC-018: set when a lyrics mode was in effect; `score` is then the
+    /// final score of the mode and `lyrics.pitch_score` the pitch-only one.
+    #[serde(default)]
+    pub lyrics: Option<crate::lyrics::LyricsResult>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -304,12 +312,13 @@ impl Scorer {
         // Frames after the last one received were not sung (the run ended).
         let last = self.raw.last().map_or(f64::NEG_INFINITY, |f| f.t_ms);
         self.score_until(f64::INFINITY, Some(last));
-        let notes: Vec<(f64, NoteScore)> = self
+        let scored: Vec<(&NoteState, NoteScore)> = self
             .notes
             .iter()
             .filter(|n| !n.skipped)
-            .filter_map(|n| n.score.flatten().map(|s| (n.dur(), s)))
+            .filter_map(|n| n.score.flatten().map(|s| (n, s)))
             .collect();
+        let notes: Vec<(f64, NoteScore)> = scored.iter().map(|(n, s)| (n.dur(), *s)).collect();
         let total: f64 = notes.iter().map(|n| n.0).sum();
         let avg = |f: fn(&NoteScore) -> f64| {
             if total > 0.0 {
@@ -334,6 +343,15 @@ impl Scorer {
             notes_total,
             notes_hit: hit,
             algorithm_version: ALGORITHM_VERSION,
+            notes: scored
+                .iter()
+                .map(|(n, s)| crate::lyrics::NoteScore {
+                    start_ms: n.start.max(0.0) as u32,
+                    dur_ms: n.dur().max(0.0) as u32,
+                    points: s.weighted() as f32,
+                })
+                .collect(),
+            lyrics: None,
         }
     }
 

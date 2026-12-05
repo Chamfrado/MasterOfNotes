@@ -1251,6 +1251,7 @@ fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
         notes_total,
         notes_hit,
         algorithm_version: 5,
+        ..Default::default()
     };
     vec![
         ("perfect", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
@@ -1300,6 +1301,11 @@ fn golden_results_are_exact() {
             r.score, r.pitch, r.rhythm, r.sustain, r.coverage, r.notes_hit, r.notes_total
         );
     }
+    // Per-note points (SPEC-018, lyrics gate) are not part of the pitch golden.
+    let got: Vec<_> = got
+        .into_iter()
+        .map(|(name, r)| (name, ScoreResult { notes: vec![], ..r }))
+        .collect();
     assert_eq!(
         golden_expected(),
         got,

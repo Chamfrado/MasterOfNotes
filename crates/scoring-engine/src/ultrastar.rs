@@ -11,11 +11,16 @@
 //!   is read as Windows-1252 (older files).
 //!
 //! The result goes through the same validation/skyline as the other sources.
+//!
+//! Lyrics (SPEC-018, [`import_ultrastar_lyrics`]): the syllables of the kept
+//! singer, rap and freestyle included, joined into one [`LyricLine`] per `-`
+//! line. A space before or after a syllable ends a word; `~` continues it.
 
 use std::num::IntErrorKind;
 
 use serde::Serialize;
 
+use crate::lyrics::LyricLine;
 use crate::reference::{MelodyReference, Note, RefError, validate};
 
 /// What the file says about itself (informative; shown by the UI).
@@ -37,6 +42,44 @@ fn line_err(line: usize, reason: impl Into<String>) -> RefError {
 
 /// Imports the melody of an UltraStar `.txt` (only the first singer of a duet).
 pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo), RefError> {
+    let (notes, _, info) = parse(bytes)?;
+    Ok((validate(notes)?, info))
+}
+
+/// The lyrics of the same file and singer as [`import_ultrastar`], one line per
+/// `-` break, in song time (`#GAP` applied), ordered and non-overlapping.
+/// Lines without text are left out.
+pub fn import_ultrastar_lyrics(bytes: &[u8]) -> Result<Vec<LyricLine>, RefError> {
+    let (_, mut lines, _) = parse(bytes)?;
+    lines.sort_by_key(|l| l.start_ms);
+    // Duet `P3` lines interleave with `P1`; a line never runs into the next.
+    for i in 1..lines.len() {
+        let next = lines[i].start_ms;
+        let prev = &mut lines[i - 1];
+        prev.end_ms = prev.end_ms.min(next).max(prev.start_ms);
+    }
+    Ok(lines)
+}
+
+/// One lyric line being collected: (start ms, end ms, raw syllables).
+type OpenLine = Option<(u32, u32, String)>;
+
+fn close_line(open: &mut OpenLine, lines: &mut Vec<LyricLine>) {
+    if let Some((start_ms, end_ms, raw)) = open.take() {
+        let text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !text.is_empty() {
+            lines.push(LyricLine {
+                start_ms,
+                end_ms,
+                text,
+            });
+        }
+    }
+}
+
+type Parsed = (Vec<Note>, Vec<LyricLine>, UltraStarInfo);
+
+fn parse(bytes: &[u8]) -> Result<Parsed, RefError> {
     let text = decode(bytes);
     let mut info = UltraStarInfo::default();
     let (mut bpm, mut gap_ms, mut relative) = (None::<f64>, 0.0f64, false);
@@ -45,6 +88,7 @@ pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo)
     // `None` = no player marker yet (not a duet so far).
     let mut player: Option<u8> = None;
     let mut notes: Vec<Note> = Vec::new();
+    let (mut lines, mut open): (Vec<LyricLine>, OpenLine) = (Vec::new(), None);
 
     for (i, raw) in text.lines().enumerate() {
         let n = i + 1;
@@ -78,6 +122,7 @@ pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo)
         match kind {
             'E' => break,
             'P' => {
+                close_line(&mut open, &mut lines);
                 let p = rest.trim();
                 player = match p {
                     "1" => Some(1),
@@ -88,6 +133,7 @@ pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo)
                 info.duet |= player == Some(2);
             }
             '-' => {
+                close_line(&mut open, &mut lines);
                 if relative {
                     let mut it = rest.split_whitespace();
                     let first = it.next().map(|t| integer(t, n)).transpose()?;
@@ -101,13 +147,34 @@ pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo)
                 let (start, rest) = field(rest, n, "início")?;
                 let (length, rest) = field(rest, n, "duração")?;
                 let (pitch, rest) = field(rest, n, "altura")?;
-                let keep = matches!(kind, ':' | '*') && player.is_none_or(|p| p != 2);
-                if !keep {
+                let singer = player.is_none_or(|p| p != 2);
+                if !singer {
                     continue;
                 }
                 let Some(bpm) = bpm else {
+                    if !matches!(kind, ':' | '*') {
+                        continue; // unscored and untimed: as before the lyrics
+                    }
                     return Err(line_err(n, "nota antes do #BPM"));
                 };
+                let ms = |beat: i64| gap_ms + (base + beat) as f64 * 60_000.0 / (bpm * 4.0);
+                // Lyrics: one separator after the pitch; the rest keeps its word spaces.
+                let raw = rest
+                    .strip_prefix([' ', '\t'])
+                    .unwrap_or(rest)
+                    .replace('~', "");
+                let clamp = |v: f64| v.round().clamp(0.0, u32::MAX as f64) as u32;
+                let (a, b) = (clamp(ms(start)), clamp(ms(start + length.max(0))));
+                match &mut open {
+                    Some((_, end, text)) => {
+                        *end = (*end).max(b);
+                        text.push_str(&raw);
+                    }
+                    None => open = Some((a, b, raw)),
+                }
+                if !matches!(kind, ':' | '*') {
+                    continue;
+                }
                 if length <= 0 {
                     return Err(line_err(
                         n,
@@ -121,7 +188,6 @@ pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo)
                         format!("altura {pitch} (MIDI {midi}) fora da faixa 24–108"),
                     ));
                 }
-                let ms = |beat: i64| gap_ms + (base + beat) as f64 * 60_000.0 / (bpm * 4.0);
                 let (a, b) = (ms(start).round(), ms(start + length).round());
                 if a < 0.0 || b > u32::MAX as f64 {
                     return Err(line_err(n, "a nota cai fora da música (antes de 0 ms)"));
@@ -146,7 +212,8 @@ pub fn import_ultrastar(bytes: &[u8]) -> Result<(MelodyReference, UltraStarInfo)
     if bpm.is_none() {
         return Err(RefError::UltraStarHeader("falta o #BPM".into()));
     }
-    Ok((validate(notes)?, info))
+    close_line(&mut open, &mut lines);
+    Ok((notes, lines, info))
 }
 
 /// Number with a decimal point or comma (`300`, `271,5`).
