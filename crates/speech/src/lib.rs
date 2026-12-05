@@ -11,7 +11,7 @@ mod tokenizer;
 mod whisper;
 
 pub use resample::{Resampler16k, resample};
-pub use whisper::{Recognizer, WindowStats};
+pub use whisper::{Recognizer, WindowStats, collapse_segment_loops};
 
 /// A speech model the app accepts. `id` = SHA-256 of the lines `"name:sha256\n"`
 /// of its files, sorted by name: any file change gives a new id (and install folder).

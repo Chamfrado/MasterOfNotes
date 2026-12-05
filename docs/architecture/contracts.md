@@ -291,6 +291,7 @@ pub enum SpeechError { Model(String), Input(String), Cancelled }   // Display pt
 ```
 - Modelo em `app_data_dir/models/speech/<id>/`; `settings.speechModel: { id, name, acceptedMs } | null` (somente leitura via `update_settings`). Instalação (`speech_model.rs`, Agente 1) no padrão do `tools.rs`: aceite, HTTPS, tamanho + SHA-256 de cada arquivo, troca atômica.
 - Nunca usar a letra esperada como prompt do reconhecedor.
+- `pub fn collapse_segment_loops<S>(segments: Vec<S>, text: impl Fn(&S) -> &str) -> Vec<S>`: colapsa laços entre segmentos (E2E A1). Um bloco de 1–4 segmentos consecutivos repetido 3+ vezes fica só com a 1ª cópia; um bloco de mais de um segmento só conta se somar ≤ 4 palavras. Uso exclusivo da letra gerada da voz (`lyrics::recognize_and_store`). `Recognizer::transcribe` não colapsa: a nota do cantor recebe todos os segmentos, para um refrão repetido de verdade não perder linhas.
 - `JobStage` ganha `Lyrics` (serde `"lyrics"`), entre `Transcribe` e `Align`.
 
 ## 3. Esquema SQLite (migrações 001 a 005)
