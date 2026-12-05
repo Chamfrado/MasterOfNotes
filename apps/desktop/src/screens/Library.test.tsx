@@ -183,7 +183,7 @@ describe("Library → YouTube (SPEC-015 R5/R7, SPEC-016 R4)", () => {
     await userEvent.click(await within(dialog).findByRole("button", { name: "Salvar: Rua da Chuva Karaokê" }));
     dialog = screen.getByRole("dialog", { name: "Escolha o videoclipe oficial" });
     await userEvent.click(await within(dialog).findByRole("button", { name: "Usar este clipe: Rua da Chuva (Clipe)" }));
-    await vi.waitFor(() => expect(ipc.addYoutubeSong).toHaveBeenCalledWith("https://www.youtube.com/watch?v=karaokekara", "https://www.youtube.com/watch?v=clipclipcli"));
+    await vi.waitFor(() => expect(ipc.addYoutubeSong).toHaveBeenCalledWith("https://www.youtube.com/watch?v=karaokekara", "https://www.youtube.com/watch?v=clipclipcli", "Rua da Chuva Karaokê"));
     expect(await screen.findByText("Preparando “Rua da Chuva Karaokê”. Acompanhe na Biblioteca.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Adicionar do YouTube" }));
@@ -192,7 +192,7 @@ describe("Library → YouTube (SPEC-015 R5/R7, SPEC-016 R4)", () => {
     await userEvent.type(within(dialog).getByLabelText("Buscar no YouTube ou colar um link"), "https://youtu.be/abcdefghij");
     await userEvent.click(within(dialog).getByRole("button", { name: "Usar link" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Esse link não é de um vídeo do YouTube.");
-    expect(ipc.addYoutubeSong).toHaveBeenLastCalledWith("https://youtu.be/abcdefghij", null);
+    expect(ipc.addYoutubeSong).toHaveBeenLastCalledWith("https://youtu.be/abcdefghij", null, null);
   });
 
   it("without the tools, the dialog points to Ajustes", async () => {
