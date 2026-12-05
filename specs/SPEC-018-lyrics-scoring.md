@@ -244,6 +244,11 @@ Critérios:
   - O fake devolve `extraWords: 0`.
   - Testes: Vitest, uma linha dentro da tolerância e outra acima.
 - 2026-12-05 — `extraWords` (Agente 4, `agent-4/extra-words`): `LyricsLineResult.extra_words` (`#[serde(default)]`, `extraWords` no JSON) = as palavras reconhecidas sem par que foram contadas para a linha. São as mesmas que a penalidade do #3 usa. Linha gravada antes do campo lê 0. Testes: spam (≥ 10 extras por linha), extras honestos [2, 2, 0, 0] e serde (nome e valor padrão).
+- 2026-12-05, Agente 3 (`agent-3/qa-n3b-n7`), re-QA da v0.3.0 (T-018-15):
+  - **N3-B:** "Palavras a mais" só aparece em linha vozeada. Numa linha não vozeada, o "extra" é vazamento da voz-guia e não tira pontos.
+  - **N7:** "Pular análise da letra" só aparece depois da primeira mensagem de progresso do `finish_performance`. O `whisper.rs` manda `progress(0.0)` antes da primeira janela.
+    - Um abort que chegasse ao Rust antes de o finish pegar a apresentação a descartaria inteira (`no_performance`).
+  - **Testes:** Player.test e Result.test. Sem as correções, os dois falham (conferido).
 - 2026-12-05, Agente 1: re-QA N4 (T-018-15). A letra UltraStar não perde mais linhas com o offset.
   - **Antes:** o `set_offset` aplicava o `lyrics::shift` na letra gravada. As linhas empurradas para antes de 0 se perdiam, e uma falha do shift deixava a letra fora de sincronia.
   - **Agora:**
