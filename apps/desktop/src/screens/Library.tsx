@@ -2,19 +2,27 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Badge, Button, Card, Dialog, ErrorState, Input, LoadingState, Progress, errorMessage, useToast, type Tone } from "../components/ui";
+import { ClipChooser, JobStatusView, YoutubeFinder, wantsClip } from "../components/youtube";
 import {
+  addYoutubeSong,
   getSettings,
+  listSongJobs,
   listSongs,
   onLibraryChanged,
   rescanLibrary,
+  retrySongJob,
+  searchYoutube,
   setLibraryFolder,
   updateSong,
   type ReferenceStatus,
   type ScanSummary,
   type Song,
+  type SongJob,
+  type YoutubeResult,
 } from "../lib/ipc";
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
+import { ClipDialog, YoutubeMissing, useQueueChanged } from "./Queue";
 
 /** Case- and accent-insensitive key: "Canção" → "cancao". */
 export const searchKey = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -48,6 +56,7 @@ export function Library() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [scanning, setScanning] = useState(false);
   const [editing, setEditing] = useState<Song | null>(null);
+  const [addingYoutube, setAddingYoutube] = useState(false);
 
   // R7: watcher events refresh the list without restarting anything.
   useEffect(() => {
@@ -103,12 +112,13 @@ export function Library() {
           <h1 className="font-display text-5xl font-bold">Biblioteca</h1>
           <p className="mt-2 text-muted">{folder ? <>Pasta: <span className="text-fg">{folder}</span></> : "Nenhuma pasta escolhida"}</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {folder && (
             <Button onClick={() => scan(rescanLibrary)} disabled={scanning}>
               Atualizar
             </Button>
           )}
+          {folder && <Button onClick={() => setAddingYoutube(true)}>Adicionar do YouTube</Button>}
           <Button variant="primary" onClick={chooseFolder} disabled={scanning}>
             {folder ? "Trocar pasta" : "Escolher pasta"}
           </Button>
@@ -123,6 +133,8 @@ export function Library() {
           </div>
         </div>
       )}
+
+      <Jobs />
 
       {songs.status === "loading" && <LoadingState label="Carregando biblioteca…" />}
       {songs.status === "error" && <ErrorState title="Não foi possível carregar a biblioteca" error={songs.error} onRetry={reloadSongs} />}
@@ -175,6 +187,11 @@ export function Library() {
         </>
       )}
 
+      <AddYoutubeDialog
+        open={addingYoutube}
+        installed={settings.status === "ready" ? !!settings.data.youtubeTools : null}
+        onClose={() => setAddingYoutube(false)}
+      />
       <EditSongDialog
         song={editing}
         onClose={() => setEditing(null)}
@@ -210,6 +227,7 @@ function SongItem({ song, compact, onEdit }: { song: Song; compact: boolean; onE
         <div className="flex flex-wrap gap-2">
           <Badge tone={ref.tone}>{ref.text}</Badge>
           {unplayable && <Badge tone="danger">Formato incompatível</Badge>}
+          {song.sourceUrl && <Badge tone="info">YouTube</Badge>}
           <Badge>{song.extension.toUpperCase()}</Badge>
           {duration && <Badge>{duration}</Badge>}
         </div>
@@ -278,5 +296,104 @@ function EditSongDialog({ song, onClose, onSaved }: { song: Song | null; onClose
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** SPEC-015 R5 + SPEC-016 R4: save a YouTube video in the library (search or link); a karaoke result asks for the official clip. */
+function AddYoutubeDialog({ open, installed, onClose }: { open: boolean; installed: boolean | null; onClose: () => void }) {
+  const toast = useToast();
+  const [karaoke, setKaraoke] = useState<YoutubeResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const close = () => {
+    setKaraoke(null);
+    setError(null);
+    onClose();
+  };
+  const add = async (url: string, originalUrl: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const job = await addYoutubeSong(url, originalUrl);
+      toast(job.status === "ready" ? `“${job.title}” já está na biblioteca.` : `Preparando “${job.title}”. Acompanhe na Biblioteca.`, "success");
+      close();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onClose={close} title={karaoke ? "Escolha o videoclipe oficial" : "Adicionar do YouTube"}>
+      {open && (
+        <div className="flex flex-col gap-4" aria-busy={busy}>
+          {installed === false ? (
+            <YoutubeMissing />
+          ) : karaoke ? (
+            <ClipChooser
+              karaokeTitle={karaoke.title}
+              search={searchYoutube}
+              onChoose={(url) => add(karaoke.url, url)}
+              onSkip={() => add(karaoke.url, null)}
+              skipLabel="Salvar sem o clipe (escolher depois)"
+            />
+          ) : (
+            <YoutubeFinder
+              search={searchYoutube}
+              pickLabel="Salvar"
+              onPick={(r) => ("videoId" in r && r.looksKaraoke ? setKaraoke(r) : add(r.url, null))}
+            />
+          )}
+          <div aria-live="assertive">
+            {error && (
+              <p role="alert" className="text-danger">
+                {error}
+              </p>
+            )}
+          </div>
+          <Button variant="ghost" className="self-end" onClick={close}>
+            Fechar
+          </Button>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+/** SPEC-016 R1/R8: YouTube songs still being prepared, or that need attention. Ready ones are just songs. */
+function Jobs() {
+  const toast = useToast();
+  const [load, reload] = useAsync(listSongJobs, []);
+  useQueueChanged(reload);
+  const [clipJob, setClipJob] = useState<SongJob | null>(null);
+  const jobs = load.status === "ready" ? load.data.filter((j) => j.status !== "ready") : [];
+  if (jobs.length === 0) return null; // errors here are secondary: the library itself still works
+  const retry = (j: SongJob) =>
+    retrySongJob(j.id).then(reload, (e: unknown) => toast(errorMessage(e), "error"));
+  return (
+    <section aria-labelledby="jobs-title" className="flex flex-col gap-3">
+      <h2 id="jobs-title" className="font-display text-2xl font-semibold">
+        Do YouTube
+      </h2>
+      <ul className="flex flex-col gap-2">
+        {jobs.map((j) => (
+          <li key={j.id} className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-surface p-4">
+            <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
+              <p className="font-semibold break-words">{j.title}</p>
+              <JobStatusView job={j} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {wantsClip(j) && <Button onClick={() => setClipJob(j)}>Escolher clipe oficial</Button>}
+              {(j.status === "failed" || j.status === "noReference") && (
+                <Button onClick={() => void retry(j)} aria-label={`Tentar de novo: ${j.title}`}>
+                  Tentar de novo
+                </Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ClipDialog job={clipJob} onClose={() => setClipJob(null)} onChosen={reload} />
+    </section>
   );
 }

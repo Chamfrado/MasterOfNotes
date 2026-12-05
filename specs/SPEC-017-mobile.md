@@ -52,8 +52,10 @@ Critérios:
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | todo |
-| T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | todo |
+| T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | review |
 | T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | todo |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
+
+- 2026-12-05, Agente 3: T-017-02 em `review`. Cartão "Celular" na Fila e em Ajustes (QR como `<img>` data:, URL em texto, novo código, desligar). `mobile.html` + `src/mobile/**` como segunda entrada do Vite (o bundle não tem `@tauri-apps/*`): token de `?t=` na sessão, fila a cada 2 s, biblioteca/YouTube/link, clipe oficial, erros como `role="alert"`, 320 px e alvos ≥ 44 px. Vitest + `e2e/mobile.e2e.ts` (API simulada por `page.route`, com axe).

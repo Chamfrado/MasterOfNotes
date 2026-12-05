@@ -7,6 +7,8 @@ export interface RoundContext {
   sessionId: number;
   roundId: number;
   participantId: number | null;
+  /** Started from the karaoke queue (SPEC-016 R5): the result goes back to the queue with the countdown. */
+  queue?: boolean;
 }
 
 export type Route =
@@ -23,7 +25,9 @@ export type Route =
   | { name: "session"; id: number }
   | { name: "participants" }
   | { name: "history" }
-  | { name: "settings"; section?: "autoReference" }
+  | { name: "settings"; section?: "autoReference" | "youtube" }
+  /** `next`: just came back from a finished song, count down to the next one (SPEC-016 R5). */
+  | { name: "queue"; next?: boolean }
   | { name: "updates" };
 
 export interface Nav {
