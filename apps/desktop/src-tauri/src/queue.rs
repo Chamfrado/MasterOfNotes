@@ -61,6 +61,9 @@ pub struct AddToQueue {
     pub url: Option<String>,
     #[serde(default)]
     pub original_url: Option<String>,
+    /// Link only: shown until the download gives the real title (e.g. the search result's).
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 /// Mirrors `QueueStart` in ipc.ts.
@@ -221,7 +224,8 @@ pub fn add_item(conn: &mut Connection, args: AddToQueue) -> AppResult<(QueueStat
         }
         (None, Some(url)) => {
             let original = args.original_url.as_deref().map(str::trim);
-            let mut job = jobs::create_job(&tx, url, "", original)?;
+            let mut job =
+                jobs::create_job(&tx, url, args.title.as_deref().unwrap_or(""), original)?;
             if let Some(clip) = original
                 && job.original_url.is_none()
                 && !job.status.in_progress()
@@ -534,6 +538,7 @@ mod tests {
             song_id: Some(id.into()),
             url: None,
             original_url: None,
+            title: None,
         }
     }
 
@@ -623,6 +628,7 @@ mod tests {
             song_id: None,
             url: Some(url.into()),
             original_url: clip.map(str::to_owned),
+            title: None,
         }
     }
 
@@ -636,6 +642,7 @@ mod tests {
         assert_eq!(job.status, jobs::JobStatus::Waiting);
         assert_eq!((it.song_id.as_deref(), it.playable), (None, false));
         assert_eq!(it.title, job.title, "job title until the song exists");
+        assert_eq!(job.title, KARAOKE, "no title given: the URL");
         assert_eq!(start(&mut e.conn, it.id).unwrap_err().code, "invalid_input");
 
         // Same video again (other URL form): same job, no clip yet → the clip given now applies.
@@ -682,6 +689,15 @@ mod tests {
         assert_eq!(s.items[0].reference_status, "experimental");
         let started = start(&mut e.conn, s.items[0].id).unwrap();
         assert_eq!(started.song_id, "s2");
+    }
+
+    #[test]
+    fn link_title_is_shown_until_the_song_exists() {
+        let mut e = env();
+        let mut a = link("Ana", CLIP, None);
+        a.title = Some("  Música do Clipe ".into());
+        let (s, _) = add_item(&mut e.conn, a).unwrap();
+        assert_eq!(s.items[0].title, "Música do Clipe");
     }
 
     #[test]
