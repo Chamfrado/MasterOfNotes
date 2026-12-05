@@ -66,3 +66,8 @@ Criada em 2026-12-05 (coordenador).
   - `/`, `/assets/*` (pelo resolvedor do Tauri; `X-Content-Type-Options: nosniff`, CSP `default-src 'self'`, `Referrer-Policy: no-referrer`) e `/api/state` (com `youtubeAvailable`), `/api/library`, `POST /api/queue`, `POST /api/jobs/<id>/original` (só para jobs da fila ativa; job ocupado = 409);
   - QR em SVG (`qrcode`) e os 4 comandos.
   - **Falta:** `GET /api/search` e `GET /api/jobs/<id>/suggestions`, que esperam `youtube::search` e `jobs::suggest_original_clips` (Agente 1).
+- 2026-12-05 — **T-017-01 em `review`** (Agente 4):
+  - `GET /api/search` (1–100 caracteres; 10 buscas/min/IP, sugestões incluídas; sem ferramentas = 503 `tools_not_installed`);
+  - `GET /api/jobs/<id>/suggestions` (só para jobs da fila ativa);
+  - `AddToQueue.title` repassado ao `create_job`, e a URL é usada quando ele não vem.
+  - Códigos de erro extras da API: `unauthorized` 401, `forbidden` 403, `too_large` 413, `rate_limited` 429, `busy` 409.
