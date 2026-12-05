@@ -6,6 +6,7 @@ mod library;
 mod live;
 mod mic;
 mod performance;
+mod queue;
 mod reference;
 mod sessions;
 mod settings;
@@ -103,6 +104,13 @@ pub fn run() {
             sessions::cmd::complete_session,
             sessions::cmd::get_leaderboard,
             sessions::cmd::list_performances,
+            queue::cmd::get_queue,
+            queue::cmd::add_to_queue,
+            queue::cmd::remove_queue_item,
+            queue::cmd::move_queue_item,
+            queue::cmd::skip_queue_item,
+            queue::cmd::start_queue_item,
+            queue::cmd::end_queue,
             live::start_performance,
             live::sync_performance,
             live::finish_performance,
