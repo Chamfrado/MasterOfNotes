@@ -36,6 +36,11 @@ const COMPRESSION_THRESHOLD: f32 = 4.0;
 /// as a chorus is longer than 4 words.
 const LOOP_MAX_WORDS: usize = 4;
 const LOOP_REPEATS: usize = 5;
+/// Across segments (QA A1, docs/testing/evidence/e2e-v0.3.0-lyrics.md): over music or
+/// shouting the decoder emits the same one-word segment every ~2 s, 14–16 times in a row.
+/// A block of segments repeated this many times back to back keeps its first copy only;
+/// a chorus line sung twice in a row stays.
+const SEGMENT_LOOP_RUN: usize = 3;
 
 /// One decoded 30 s window, kept or not (spike diagnostics).
 #[derive(Debug, Clone)]
@@ -290,6 +295,7 @@ impl Recognizer {
             seek += advance.max(1).min(window_frames.max(1));
             progress(seek.min(content) as f32 / content as f32);
         }
+        let segments = collapse_segment_loops(segments);
         let language = lang
             .and_then(|t| self.langs.iter().find(|(_, id)| *id == t))
             .map(|(c, _)| c.clone())
@@ -490,13 +496,16 @@ impl Recognizer {
     }
 }
 
-/// A run of [`LOOP_REPEATS`] identical 1–[`LOOP_MAX_WORDS`]-word units, back to back.
-fn is_loop(text: &str) -> bool {
-    let words: Vec<String> = text
-        .split(|c: char| !c.is_alphanumeric())
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .map(str::to_lowercase)
-        .collect();
+        .collect()
+}
+
+/// A run of [`LOOP_REPEATS`] identical 1–[`LOOP_MAX_WORDS`]-word units, back to back.
+fn is_loop(text: &str) -> bool {
+    let words = words(text);
     (1..=LOOP_MAX_WORDS).any(|n| {
         (0..words.len()).any(|i| {
             let unit = &words[i..(i + n).min(words.len())];
@@ -504,6 +513,52 @@ fn is_loop(text: &str) -> bool {
                 && (1..LOOP_REPEATS).all(|k| words.get(i + k * n..i + (k + 1) * n) == Some(unit))
         })
     })
+}
+
+/// A segment's normalised words; a text that is one 1–[`LOOP_MAX_WORDS`]-word unit said
+/// over and over ("Obrigado. Obrigado.") reduces to that unit.
+fn loop_key(text: &str) -> Vec<String> {
+    let w = words(text);
+    (1..=LOOP_MAX_WORDS.min(w.len()))
+        .find(|&n| w.len().is_multiple_of(n) && w.chunks(n).all(|c| c == &w[..n]))
+        .map_or(w.clone(), |n| w[..n].to_vec())
+}
+
+/// QA A1: a block of 1–[`LOOP_MAX_WORDS`] consecutive segments repeated
+/// [`SEGMENT_LOOP_RUN`]+ times keeps its first copy. A block of one segment may be any
+/// length (the same line ×3); a longer block must be short words ("oh" / "yeah" …), so
+/// verses that alternate stay.
+fn collapse_segment_loops(segments: Vec<Segment>) -> Vec<Segment> {
+    let keys: Vec<Vec<String>> = segments.iter().map(|s| loop_key(&s.text)).collect();
+    let mut out = Vec::with_capacity(segments.len());
+    let mut i = 0;
+    while i < segments.len() {
+        let best = (1..=LOOP_MAX_WORDS)
+            .filter(|&p| i + p <= keys.len())
+            .filter(|&p| {
+                p == 1 || keys[i..i + p].iter().map(Vec::len).sum::<usize>() <= LOOP_MAX_WORDS
+            })
+            .map(|p| {
+                let reps = (1..)
+                    .take_while(|k| keys.get(i + k * p..i + (k + 1) * p) == Some(&keys[i..i + p]))
+                    .count()
+                    + 1;
+                (p, reps)
+            })
+            .filter(|&(_, reps)| reps >= SEGMENT_LOOP_RUN)
+            .max_by_key(|&(p, reps)| (p * reps, std::cmp::Reverse(p))); // most covered, then smallest block
+        match best {
+            Some((p, reps)) => {
+                out.extend_from_slice(&segments[i..i + p]);
+                i += p * reps;
+            }
+            None => {
+                out.push(segments[i].clone());
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 fn push(segments: &mut Vec<Segment>, start_ms: u32, end_ms: u32, text: String) {
@@ -573,6 +628,59 @@ mod tests {
         assert!(!dropped(&chorus.repeat(3)));
         assert!(!dropped("oh, oh, oh, meu amor, volta pra mim"));
         assert!(!dropped("baby, baby, baby, oh"));
+    }
+
+    fn segs(texts: &[&str]) -> Vec<Segment> {
+        texts
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Segment {
+                start_ms: i as u32 * 2000,
+                end_ms: i as u32 * 2000 + 1500,
+                text: (*t).to_owned(),
+            })
+            .collect()
+    }
+
+    fn texts(s: &[Segment]) -> Vec<&str> {
+        s.iter().map(|s| s.text.as_str()).collect()
+    }
+
+    #[test]
+    fn one_word_segment_loops_collapse_to_their_first_copy() {
+        // QA A1: 16 identical one-word segments every ~2 s over music, here also crossing a
+        // 30 s window, between two real lines.
+        let mut t = vec!["E aí, tudo bem?"];
+        t.extend(
+            ["Obrigado.", "obrigado", "Obrigado!"]
+                .iter()
+                .cycle()
+                .take(16),
+        );
+        t.push("até amanhã");
+        let out = collapse_segment_loops(segs(&t));
+        assert_eq!(texts(&out), ["E aí, tudo bem?", "Obrigado.", "até amanhã"]);
+        assert_eq!(out[1].start_ms, 2000, "the first copy keeps its time");
+        // A unit across segments ("oh" / "yeah" ×4), and a word said twice per segment.
+        let out = collapse_segment_loops(segs(&[
+            "Oh", "yeah", "oh", "yeah", "Oh", "yeah", "Oh", "yeah",
+        ]));
+        assert_eq!(texts(&out), ["Oh", "yeah"]);
+        let out = collapse_segment_loops(segs(&["Ah.", "ah ah", "Ah!", "fim"]));
+        assert_eq!(texts(&out), ["Ah.", "fim"]);
+    }
+
+    #[test]
+    fn choruses_and_alternating_verses_are_not_segment_loops() {
+        let chorus = "Eu vou cantar até o sol nascer";
+        let verse = "e a cidade inteira vai ouvir";
+        for t in [
+            vec![chorus, chorus, verse], // the same line twice in a row
+            vec![chorus, verse, chorus, verse, chorus, verse], // long lines that alternate
+            vec!["oh", "oh", "meu amor"], // a short word twice
+        ] {
+            assert_eq!(texts(&collapse_segment_loops(segs(&t))), t);
+        }
     }
 
     #[test]
