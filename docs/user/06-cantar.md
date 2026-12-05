@@ -115,6 +115,7 @@ Quando o vídeo termina, aparece a tela **Resultado**.
 - **Afinação**, **Ritmo**, **Sustentação** e **Cobertura**, em porcentagem. O que cada uma significa está em [Como a pontuação funciona](07-pontuacao.md).
 - Quantas notas você acertou e o recorde da música.
 - Botões: **Cantar de novo**, **Ver ranking** e **Outra música**. Numa partida com rodadas, o botão principal é **Voltar para a partida**.
+- Com a [pontuação pela letra](17-pontuacao-pela-letra.md#o-resultado) ligada, o Resultado vem depois de **Analisando a letra…** e mostra também como a nota foi feita e o cartão **Letra: X de Y palavras**.
 
 ### Quando a partida valeu como treino
 

@@ -15,7 +15,8 @@ O ranking de cada música:
 - é **separado por dificuldade**: notas do Fácil não competem com as do Difícil;
 - só tem apresentações que **valeram ranking** (veja [Valendo ranking ou treino?](06-cantar.md#valendo-ranking-ou-treino));
 - só compara notas feitas **com a mesma referência e a mesma versão do cálculo** (veja [Versão anterior](#versão-anterior));
-- mostra *Anônimo* para quem cantou sem escolher um cantor (pela Biblioteca, ou no Solo sem nome).
+- mostra *Anônimo* para quem cantou sem escolher um cantor (pela Biblioteca, ou no Solo sem nome);
+- é **separado pelo modo de pontuação**: no seletor **Pontuação**, escolha **Só afinação**, **Afinação com letra** ou **Combinada**. As notas com letra têm regras próprias (letra validada, mesma versão da letra). Veja [Ranking por modo](17-pontuacao-pela-letra.md#ranking-por-modo).
 
 Se ninguém pontuou ainda, aparece *"Ninguém pontuou nesta música ainda. Seja o primeiro!"*
 

@@ -106,7 +106,7 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 ### 10-ajustes-e-modo-tv.md
 | ID | Tipo | Conteúdo | Estado do mock |
 |---|---|---|---|
-| configuracoes | P | Tela **Configurações** inteira | fixture |
+| configuracoes | P | Topo da tela **Ajustes** (Jogo, Tela e acessibilidade). Desde a v0.3.0, a página inteira passa do limite de PNG; os cartões de baixo têm imagens próprias (`letra-ajustes`, `youtube-ferramentas`, `celular-qr`) | fixture |
 | modo-tv | P | Início (ou Biblioteca) com **Modo TV** ligado | `tvMode:true` |
 | navegacao-setas | G | Foco andando pela grade da Biblioteca só com setas + Enter | grade da página 03 |
 
@@ -139,13 +139,27 @@ Só texto; reusam recortes das páginas 03, 04 e 06 (ex.: `detalhes-incompativel
 
 Na rodada final da v0.2.0 (main congelada para UI, 3db6f2e), **todas** as capturas foram regeneradas uma vez, com o menu novo; o spec base passou a responder `get_tools_status`, `get_lan_status` e `list_song_jobs` (Ajustes → YouTube/Celular, Biblioteca → Do YouTube).
 
-## Totais (2026-12-05, v0.2.0: regeneração completa, 21 grupos)
+### 17-pontuacao-pela-letra.md (v0.3.0)
+Letra inventada ("Canção da Manhã", Lei 19). O modelo de fala aparece com os dados reais do `speech_model.rs`: é um modelo, não uma música.
+
+| ID | Tipo | Conteúdo | Estado do mock |
+|---|---|---|---|
+| letra-ajustes | P | Cartão **Pontuação da letra**: Nota combinada marcada, aviso sem modelo, **Buscar letras na internet** ligado, privacidade, Whisper base (222 MB, MIT, pt/en), aceite, **Instalar modelo de fala** | `get_settings` com `lyricsScoring`/`lyricsOnline`; `get_speech_model_status` = `SPEECH_MODEL` |
+| letra-musica | P | Seção **Letra**: LRCLIB experimental com confiança 0,32 (aviso **Confira o tempo da letra**), **Música errada?**, 8 linhas, **Validar letra**, ajuste de tempo, as 4 fontes, **Outras versões (1)** aberto | `get_lyrics` = `LYRICS_VERSIONS`; a1 com `sourceUrl` |
+| letra-buscar | P | Janela **Buscar letra** aberta por **Música errada?** | idem |
+| letra-analisando | P | **Analisando a letra…** com a barra em 60% | `finish_performance` atrasado 8 s + progresso pelo canal |
+| letra-resultado | P | Resultado combinado (79,5 = 70% de 82,4 + 30% de 73%), cartão **Letra: 24 de 33 palavras** aberto, com uma linha sem voz | `finish_performance` = `resultLyrics` |
+| letra-ranking | P | Ranking com o seletor **Pontuação** em Combinada | `lyricsScoring: combined` |
+
+Também foram regeneradas `detalhes-musica` (agora com a seção **Letra** vazia) e `configuracoes` (só o topo). O spec base passou a responder `get_lyrics` e `get_speech_model_status`.
+
+## Totais (2026-12-05, v0.3.0: grupos 03, 10 e 17)
 | Tipo | Qtd | Tamanho |
 |---|---|---|
-| PNG | 51 (inclui a captura real `instalador-concluido`) | 5,6 MB |
-| GIF | 11 | 3,5 MB (maior: 0,65 MB) |
-| Vídeo | 1 | 3,1 MB |
-| **Total** | 63 | **12,3 MB** (limite 40 MB) |
+| PNG | 57 (inclui a captura real `instalador-concluido`) | 6,1 MB |
+| GIF | 11 | 3,6 MB (maior: 0,65 MB) |
+| Vídeo | 1 | 3,0 MB |
+| **Total** | 69 | **12,7 MB** (limite 40 MB) |
 
 ## GIF sem ffmpeg (aprovado pelo coordenador)
 1. O script tira screenshots em sequência (≈ 8 fps) com `page.screenshot()` durante o fluxo.

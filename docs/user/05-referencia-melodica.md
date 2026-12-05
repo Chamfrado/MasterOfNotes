@@ -53,6 +53,7 @@ O **UltraStar** é um formato de karaokê criado pela comunidade de fãs do jogo
 Ao importar um `.txt` UltraStar:
 
 - as notas cantadas viram a referência, com a sílaba de cada uma;
+- a letra também é guardada, como a letra da música, para a [pontuação pela letra](17-pontuacao-pela-letra.md);
 - as **notas douradas** do UltraStar contam como notas normais (não há bônus);
 - os trechos **livres** (freestyle) e **falados** (rap) ficam de fora, porque não têm uma altura certa para comparar: neles você não ganha nem perde pontos;
 - arquivos antigos com acentos (de editores mais velhos) são lidos corretamente.
