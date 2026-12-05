@@ -216,7 +216,7 @@ Se a análise falhar, acontece o mesmo, e o Resultado avisa: *"A análise da let
 No modo letra, o Resultado mostra, além do de sempre:
 
 - **como a nota foi feita**. No modo combinado: *"Nota combinada: 70% de 82,4 (afinação) + 30% de 72% (letra) = 79,3."* No outro: *"Afinação só vale com a letra certa: … pontos. Só pela afinação, seriam …"*;
-- o cartão **Letra: X de Y palavras (Z%)**. Abra **Ver linha por linha** para ver cada linha com o número de palavras certas, o que o app ouviu (*Ouvido: "…"*) e o que faltou (*Faltou: …*). Uma linha em que você não cantou mostra *"Você não estava cantando nesta linha."* Se o app ouviu palavras demais, aparece *"Palavras a mais: N (tiram pontos)"*.
+- o cartão **Letra: X de Y palavras (Z%)**. Abra **Ver linha por linha** para ver cada linha com o número de palavras certas, o que o app ouviu (*Ouvido: "…"*) e o que faltou (*Faltou: …*). Uma linha em que você não cantou mostra *"Você não estava cantando nesta linha."* Se o app ouviu palavras demais numa linha em que você estava cantando, aparece *"Palavras a mais: N (tiram pontos)"*.
 
 O que fica gravado é a nota, o texto reconhecido perto das linhas da letra e as palavras certas. **A sua voz não fica.**
 
@@ -241,8 +241,8 @@ O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) e a 
 - **Pequenas diferenças passam**: uma palavra conta como certa se for **parecida o bastante** com a esperada. Um "pra" no lugar de "para" ou um "cantano" no lugar de "cantando" costuma passar. Uma palavra trocada por outra, não.
 - **Números por extenso valem como dígitos**: "dois" e "2" são a mesma palavra.
 - **A ordem importa**: o app casa as palavras ouvidas com as da letra **de uma vez só, para a música inteira e na ordem**. Cantar a letra embaralhada não completa as linhas.
-- **Cada palavra ouvida vale uma vez só**: se a letra tem "amor, amor" e você cantou "amor" uma vez, conta uma. E uma palavra ouvida só vale para uma linha **perto do momento dela** (até 1 segundo antes ou depois): ela não "paga" uma linha mais adiante.
-- **Muitas palavras a mais custam**: algumas palavras a mais, como "oh" e "yeah", não custam nada; muitas tiram pontos da linha. Assim, despejar palavras soltas não completa a letra.
+- **Cada palavra ouvida vale uma vez só**: se a letra tem "amor, amor" e você cantou "amor" uma vez, conta uma. E o app estima o momento de cada palavra ouvida: ela só vale para uma linha se esse momento cair **perto da linha** (até 1 segundo antes ou depois). Assim, ela não "paga" uma linha mais adiante.
+- **Muitas palavras a mais custam**: algumas palavras a mais, como "oh" e "yeah", não custam nada; muitas tiram pontos da linha. Assim, despejar palavras soltas não completa a letra. Uma palavra **trocada** por outra conta só como palavra que faltou, e não também como palavra a mais.
 - **Só conta quando você está cantando**: o app mede a sua voz no trecho das notas de cada linha. Numa linha em que o microfone quase não ouviu a sua voz, nenhuma palavra conta. Assim, um resto da voz original vazando pelas caixas não dá pontos. Uma pausa instrumental depois da linha não atrapalha.
 - **O app não "sopra" a letra para o reconhecedor.** Ele reconhece o que ouviu sem saber o que deveria ouvir, e só depois compara. Se ele soubesse a letra, tenderia a "ouvir" a letra certa mesmo de quem não cantou.
 - **Só o idioma vai para o reconhecedor**, para ele ouvir no idioma certo. O app deduz o idioma (português, inglês ou espanhol) pelas palavras da letra, ou pelo `#LANGUAGE` de um arquivo UltraStar. Se não der para saber, o reconhecedor detecta sozinho.
@@ -262,7 +262,7 @@ O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) e a 
 
 - **No modo letra, a sua voz fica só na memória do computador até o fim da música**, no máximo 20 minutos. No fim ela é analisada e **descartada**. **Nunca vai para o disco**, e nenhum arquivo de áudio é criado.
 - Fora do modo letra, nada muda: a voz é analisada na hora e descartada.
-- **O que fica gravado:** a nota, o texto reconhecido perto das linhas da letra e as palavras certas, no banco de dados local. O que foi dito nas partes instrumentais não é guardado. As letras também ficam só nele.
+- **O que fica gravado:** a nota, o texto reconhecido perto das linhas da letra e as palavras certas, no banco de dados local. Trechos ouvidos longe de qualquer linha da letra não são guardados. As letras também ficam só nele.
 - **O que sai do computador:**
   - **Buscar letra**: só o **título, o artista e a duração** da música vão para o LRCLIB, e só com **Buscar letras na internet** ligado. Sua voz e suas notas nunca saem.
   - **Legendas do YouTube**: o yt-dlp pede a legenda ao YouTube, que fica sabendo qual vídeo foi consultado.
