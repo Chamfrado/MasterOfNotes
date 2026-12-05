@@ -52,8 +52,8 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | todo |
-| T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | todo |
+| T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | review |
+| T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | review |
 | T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | review |
 | T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | todo |
 
@@ -61,3 +61,16 @@ Critérios:
 Criada em 2026-12-05 (coordenador), com as decisões do proprietário no ADR-0005.
 
 - 2026-12-05, Agente 3: T-015-03 em `review`. Ajustes → YouTube (lista, aviso, aceite R1, instalar com progresso, atualizar, remover), Biblioteca → "Adicionar do YouTube" (busca ou link; karaokê pede o clipe oficial), seção "Do YouTube" com os preparos, selo e links na página da música. Vitest + `e2e/youtube.e2e.ts` (com axe). O backend real (T-015-01/02) ainda não existe: tudo testado contra o fake.
+- 2026-12-05, Agente 1: T-015-01 e T-015-02 em `review`.
+  - **Versões fixadas** (releases com pelo menos 2 semanas e não apagadas; hash conferido em 2026-12-05):
+    - **yt-dlp 2026.10.26** (publicado em 26/10/2026, Unlicense). Arquivo `yt-dlp.exe` com 23.575.744 bytes. SHA-256 `f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d`, igual ao `SHA2-256SUMS` oficial da release e ao digest do GitHub. A 2026.11.23 foi descartada por ter menos de 2 semanas.
+    - **ffmpeg 9.1 essentials** (GyanD/codexffmpeg, tag estável `9.1`, publicada em 20/11/2026, build GPL). Zip com 119.467.219 bytes. SHA-256 `b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd`, igual ao digest do GitHub. Dele sai só o `ffmpeg-9.1-essentials_build/bin/ffmpeg.exe` (110.590.976 bytes).
+  - **Conferido com os binários reais (fora do repositório):**
+    - **Árvore de processos:** o `yt-dlp.exe` é um onefile do PyInstaller, então são 2 processos (bootloader → filho). O merge chama o ffmpeg como neto.
+    - **Neto vivo:** sem Job Object, o cancelamento só voltava quando o neto terminava. Agora cada ferramenta roda num Job Object com kill-on-close, que mata a árvore no cancelamento, no timeout e ao fechar o app. O teste `cancel_kills_grandchildren` falha sem o Job Object e passa com ele.
+    - **Configuração:** `-v --ignore-config --no-plugin-dirs` mostra só "Command-line config" e "Plugin directories: none (disabled)". O `--no-plugin-dirs` existe na 2026.10.26 e vai em toda chamada.
+    - **`-U`:** pelo `yt_dlp/update.py` da tag 2026.10.26, **não confere assinatura**. Só compara o SHA-256 com o `SHA2-256SUMS` da mesma release; se esse arquivo faltar, avisa e grava assim mesmo. Por isso o app usa `--update-to stable` e grava em `settings.youtubeTools.ytDlpSha256`, e no log, o hash do binário em uso (M2 da revisão).
+    - **Limite da API:** no teste, o `-U` recebeu "HTTP Error 403: rate limit exceeded" da API do GitHub. O app mostra "Não foi possível atualizar o yt-dlp…".
+  - **Download real:** feito só com vídeo Creative Commons (Big Buck Bunny, Blender Foundation, CC BY), numa pasta temporária apagada no fim. Nenhuma mídia foi commitada (Lei 19).
+  - **Revisão de segurança (T-015-05):** M1, M2 e B1–B5 corrigidos, com detalhes no commit `fix(tools)`. Sobre o B3: o próprio ffmpeg 9.1 já recusa HLS escondido num `.mp4` ("Not detecting m3u8/hls with non standard extension"). Mesmo assim, o app fixa o demuxer pela extensão, só aceita mp4/m4a/mov/webm/mkv, usa `-protocol_whitelist file` e prefixo `file:`.
+  - **Escolha registrada:** com `recursiveScan` desligado, a varredura ainda inclui `<biblioteca>/YouTube/` (só esse nível). Sem isso, as músicas do YouTube ficariam indisponíveis.
