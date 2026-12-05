@@ -62,7 +62,7 @@ A referência entra como **experimental**, com o selo **UltraStar**.
 
 **Dueto.** Se o arquivo for de dueto (duas vozes, P1 e P2), o app importa **só a parte do primeiro cantor** (incluindo os trechos que os dois cantam juntos) e mostra o aviso *"Arquivo de dueto: importamos a parte do primeiro cantor."*
 
-**Alinhe depois de importar.** O arquivo UltraStar marca o tempo das notas em relação à **gravação original** da música, e não ao seu vídeo de karaokê. Se o vídeo tem uma introdução diferente, as notas ficam adiantadas ou atrasadas. Por isso, logo depois de importar, aparece abaixo do título da tela: *"Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."* Clique em **[Alinhar automaticamente](#alinhar-automaticamente)**: o app propõe o offset, e você confere sobre o vídeo antes de aplicar. O aviso some quando você usa Alinhar automaticamente (e também se sair da tela).
+**Alinhe depois de importar.** O arquivo UltraStar marca o tempo das notas em relação à **gravação original** da música, e não ao seu vídeo de karaokê. Se o vídeo tem uma introdução diferente, as notas ficam adiantadas ou atrasadas. Por isso, logo depois de importar, aparece abaixo do título da tela: *"Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."* Clique em **[Alinhar automaticamente](#alinhar-automaticamente)**: o app propõe o offset, e você confere sobre o vídeo antes de aplicar. O aviso some quando você usa Alinhar automaticamente (e também se sair da tela). Nas [músicas do YouTube](15-musicas-do-youtube.md), que não têm esse botão, o aviso termina com *"Ajuste o offset pelo vídeo antes de validar."*: alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 
 ![Tela da referência logo depois de importar um UltraStar de dueto: abaixo do título, o aviso "Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."; os selos Referência experimental e UltraStar; e os avisos "Arquivo de dueto: importamos a parte do primeiro cantor." e "Referência importada. Confira o alinhamento e valide."](media/referencia-ultrastar.png)
 
@@ -198,7 +198,11 @@ O app só propõe: **nada é salvo sozinho**. Dê play e confira a prévia sobre
 
 *Proposta e confiança de exemplo.*
 
-Com *"Confiança baixa: confira pelo vídeo antes de aplicar."*, confira com mais cuidado. Se o offset atual já estiver certo, o app só avisa: *"O alinhamento atual já confere (confiança Y%)."*
+Se o offset atual já estiver certo, o app só avisa: *"O alinhamento atual já confere (confiança Y%)."*
+
+**Quando não dá para alinhar.** O alinhamento automático compara as notas com a **melodia** da música. Se o áudio do vídeo não tem a melodia (um karaokê ou um instrumental), a confiança fica baixa e o app **não propõe nada**: não há prévia nem **Aplicar**, e o offset atual continua o mesmo. Aparece *"Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo."* Nesse caso, alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
+
+**Músicas do YouTube.** Nelas, o botão **Alinhar automaticamente** não aparece. O arquivo baixado fica só com o instrumental, e as notas criadas no preparo já vêm no tempo do vídeo. Se precisar de um ajuste fino, use o controle **Offset das notas** e os botões de ajuste, e clique em **Salvar offset**.
 
 ## Validar
 
