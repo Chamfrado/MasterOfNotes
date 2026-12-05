@@ -84,7 +84,7 @@ A letra pode vir de vários lugares:
 | **Arquivo UltraStar** | Vem junto quando você [importa um UltraStar](05-referencia-melodica.md#arquivos-ultrastar-txt), sem nenhum passo a mais. |
 | **LRCLIB (internet)** | **Buscar letra**. |
 | **Legendas do YouTube** | **Legendas do YouTube**, só em músicas baixadas do YouTube. |
-| **Reconhecida da voz da música** | **Gerar da voz**. |
+| **Reconhecida da voz da música** | **Gerar da voz**, ou a fila, quando o LRCLIB não acha. |
 
 ### Buscar letra (LRCLIB)
 
@@ -100,7 +100,12 @@ Sem o aceite ligado, a janela explica isso e oferece **Abrir Ajustes**.
 
 O app só aceita uma letra cuja duração bate com a da música (diferença de até 3 segundos): outra versão da música (ao vivo, remix) é pior que nenhuma. O tempo do LRCLIB é o da gravação original. Por isso o app **acerta o tempo sozinho** comparando as linhas com as notas da referência melódica. Se a comparação não for boa, aparece o aviso [Confira o tempo da letra](#confira-o-tempo-da-letra).
 
-Com **Buscar letras na internet** ligado, a fila também busca a letra sozinha no fim do preparo de cada [música do YouTube](15-musicas-do-youtube.md) que ainda não tem letra.
+No fim do preparo de cada [música do YouTube](15-musicas-do-youtube.md) que ainda não tem letra, a fila também cuida disso sozinha:
+
+1. Com **Buscar letras na internet** ligado, busca no LRCLIB.
+2. Se o LRCLIB não achar (ou se a busca estiver desligada) e o [modelo de fala](#instalar-o-modelo-de-fala) estiver instalado, reconhece a letra na voz que acabou de separar, como em [Gerar da voz](#gerar-da-voz). Essa letra entra como **Reconhecida da voz da música**, **Experimental**, com o idioma detectado: confira e valide antes de cantar valendo.
+
+Se alguém terminar de cantar enquanto isso, quem cantou tem prioridade: a fila desiste da letra automática dessa música, e você pode usar **Gerar da voz** depois.
 
 **Música errada?** Se a letra encontrada é de outra música, clique em **Música errada?**, ao lado da fonte. Corrija o título e o artista e busque de novo. Títulos de vídeo com "(Karaokê)", "(Clipe Oficial)" e coisas do tipo já são limpos pelo app, mas às vezes o artista vem errado.
 
