@@ -15,6 +15,8 @@ vi.mock("../lib/ipc", () => ({
   updateSong: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({}) })); // Player module import
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 const song = (over: Partial<ipc.Song> = {}): ipc.Song => ({
   id: "s1",
@@ -198,3 +200,23 @@ describe("personalBest", () => {
   });
 });
 
+
+describe("SongDetails → YouTube links (SPEC-015 R7)", () => {
+  it("shows the source and the reference clip, opened in the browser", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([
+      song({ sourceUrl: "https://www.youtube.com/watch?v=karaokekara", referenceSourceUrl: "https://www.youtube.com/watch?v=clipclipcli" }),
+    ]);
+    renderDetails();
+    await userEvent.click(await screen.findByRole("link", { name: "https://www.youtube.com/watch?v=karaokekara" }));
+    expect(openUrl).toHaveBeenLastCalledWith("https://www.youtube.com/watch?v=karaokekara");
+    expect(screen.getByText("Clipe da referência")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "https://www.youtube.com/watch?v=clipclipcli" }));
+    expect(openUrl).toHaveBeenLastCalledWith("https://www.youtube.com/watch?v=clipclipcli");
+  });
+
+  it("local songs have no source line", async () => {
+    renderDetails();
+    await screen.findByRole("heading", { level: 1, name: "Aquarela" });
+    expect(screen.queryByText("Origem")).toBeNull();
+  });
+});

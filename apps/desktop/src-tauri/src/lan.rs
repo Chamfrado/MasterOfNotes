@@ -26,6 +26,7 @@ use crate::jobs;
 use crate::library::{self, lock};
 use crate::queue::{self, AddToQueue};
 use crate::tools::{self, Tools};
+use crate::youtube;
 
 /// First free port of this range (SPEC-017 R2).
 pub const PORTS: RangeInclusive<u16> = 41420..=41429;
@@ -37,6 +38,8 @@ const LIBRARY_LIMIT: usize = 50;
 const WINDOW: Duration = Duration::from_secs(60);
 /// Per IP and minute: queue additions and clip choices (SPEC-017 R5).
 const MAX_ADDS: usize = 20;
+/// Per IP and minute: YouTube searches, clip suggestions included (SPEC-017 R5).
+const MAX_SEARCHES: usize = 10;
 
 /// Mirrors `LanInfo` in ipc.ts.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -52,6 +55,7 @@ pub struct LanInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Limit {
     Add,
+    Search,
 }
 
 /// The YouTube tools when installed (`tools::installed`; tests pass their own).
@@ -455,6 +459,42 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
                 }
             }
         }
+        (Method::Get, "/api/search") => {
+            let q = query_param(query, "q").unwrap_or_default();
+            if !(1..=MAX_QUERY).contains(&q.chars().count()) {
+                Err(AppError::invalid_input(format!(
+                    "A busca deve ter entre 1 e {MAX_QUERY} caracteres."
+                )))
+            } else if over_limit(shared, ip, Limit::Search, MAX_SEARCHES) {
+                return rate_limited();
+            } else {
+                // No database lock held while yt-dlp runs.
+                (shared.tools)(&shared.app)
+                    .and_then(|t| youtube::search(&t, &q, youtube::SEARCH_LIMIT))
+                    .map(|r| Reply::json(200, &r))
+            }
+        }
+        (Method::Get, p) if p.starts_with("/api/jobs/") && p.ends_with("/suggestions") => {
+            match p["/api/jobs/".len()..p.len() - "/suggestions".len()].parse::<i64>() {
+                Err(_) => Err(AppError::invalid_input("Pedido inválido.")),
+                Ok(id) => {
+                    let title = {
+                        let conn = lock(db);
+                        job_in_queue(&conn, id).and_then(|()| jobs::get_job(&conn, id))
+                    }
+                    .map(|j| j.title);
+                    match title {
+                        Err(e) => Err(e),
+                        Ok(_) if over_limit(shared, ip, Limit::Search, MAX_SEARCHES) => {
+                            return rate_limited();
+                        }
+                        Ok(title) => (shared.tools)(&shared.app)
+                            .and_then(|t| jobs::suggest_original_clips(&t, &title))
+                            .map(|r| Reply::json(200, &r)),
+                    }
+                }
+            }
+        }
         (Method::Post, p) if p.starts_with("/api/jobs/") && p.ends_with("/original") => {
             if over_limit(shared, ip, Limit::Add, MAX_ADDS) {
                 return rate_limited();
@@ -484,6 +524,21 @@ fn rate_limited() -> Reply {
     )
 }
 
+/// The phone only sees jobs of items in the ACTIVE queue.
+fn job_in_queue(conn: &rusqlite::Connection, job_id: i64) -> AppResult<()> {
+    let in_queue: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM queue_items q JOIN game_sessions g ON g.id = q.session_id
+         WHERE q.job_id = ?1 AND g.mode = 'queue' AND g.status = 'active')",
+        [job_id],
+        |r| r.get(0),
+    )?;
+    if in_queue {
+        Ok(())
+    } else {
+        Err(AppError::new("not_found", "Preparo não encontrado."))
+    }
+}
+
 /// Official clip for a job of the ACTIVE queue only (the phone sees nothing else).
 fn choose_clip<R: Runtime>(
     shared: &Shared<R>,
@@ -491,15 +546,7 @@ fn choose_clip<R: Runtime>(
     job_id: i64,
     url: &str,
 ) -> AppResult<Reply> {
-    let in_queue: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM queue_items q JOIN game_sessions g ON g.id = q.session_id
-         WHERE q.job_id = ?1 AND g.mode = 'queue' AND g.status = 'active')",
-        [job_id],
-        |r| r.get(0),
-    )?;
-    if !in_queue {
-        return Err(AppError::new("not_found", "Preparo não encontrado."));
-    }
+    job_in_queue(conn, job_id)?;
     let job = jobs::choose_original(conn, job_id, url)?;
     queue::wake_jobs(&shared.app);
     queue::changed(&shared.app);
@@ -770,6 +817,53 @@ mod tests {
             .unwrap();
         let (st, v) = post(&format!("/api/jobs/{job}/original"), clip);
         assert_eq!((st, v["code"].as_str()), (409, Some("busy")));
+    }
+
+    /// Without the tools: 503 (the page hides YouTube search); 10 searches per IP and minute.
+    #[test]
+    fn youtube_search_and_suggestions_limits() {
+        let (_d, app) = app();
+        let s = shared(app);
+        let t = ok_token();
+        let get = |path: &str, from: [u8; 4]| call(&s, req(Method::Get, path, Some(&t), "", from));
+        assert_eq!(get("/api/search?q=", LAN).0, 400);
+        assert_eq!(
+            get(&format!("/api/search?q={}", "a".repeat(101)), LAN).0,
+            400
+        );
+        let (st, v) = get("/api/search?q=can%C3%A7%C3%A3o", LAN);
+        assert_eq!((st, v["code"].as_str()), (503, Some("tools_not_installed")));
+
+        let (st, v) = call(
+            &s,
+            req(
+                Method::Post,
+                "/api/queue",
+                Some(&t),
+                r#"{"singer":"Ana","url":"https://youtu.be/abcdefghijk","title":"Karaokê X"}"#,
+                LAN,
+            ),
+        );
+        assert_eq!(
+            (st, v["items"][0]["title"].as_str()),
+            (201, Some("Karaokê X"))
+        );
+        let job = v["items"][0]["job"]["id"].as_i64().unwrap();
+        assert_eq!(get("/api/jobs/999/suggestions", LAN).0, 404);
+        assert_eq!(get("/api/jobs/x/suggestions", LAN).0, 400);
+        assert_eq!(get(&format!("/api/jobs/{job}/suggestions"), LAN).0, 503);
+
+        // 2 counted so far (one search, one suggestion); 8 more fill 10.
+        for _ in 0..8 {
+            assert_eq!(get("/api/search?q=abc", LAN).0, 503);
+        }
+        assert_eq!(get("/api/search?q=abc", LAN).1["code"], "rate_limited");
+        assert_eq!(get(&format!("/api/jobs/{job}/suggestions"), LAN).0, 429);
+        assert_eq!(
+            get("/api/search?q=abc", [192, 168, 1, 21]).0,
+            503,
+            "own budget"
+        );
     }
 
     #[test]

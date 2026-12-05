@@ -446,9 +446,10 @@ export interface SongJob {
   songId: string | null; // set once the file is in the library
   message: string | null; // pt-BR: why there is no reference / why it failed
 }
-/** Saves a YouTube link in the library (no queue): creates the job, or returns the existing one for that video. */
-export const addYoutubeSong = (url: string, originalUrl: string | null) =>
-  invoke<SongJob>("add_youtube_song", { url, originalUrl });
+/** Saves a YouTube link in the library (no queue): creates the job, or returns the existing one for that video.
+ *  `title` (from a search result) is shown until the download brings the real metadata; display only, never a file name or argument. */
+export const addYoutubeSong = (url: string, originalUrl: string | null, title: string | null = null) =>
+  invoke<SongJob>("add_youtube_song", { url, originalUrl, title });
 export const listSongJobs = () => invoke<SongJob[]>("list_song_jobs");
 /** Candidates for the official clip of a karaoke video, searched by the job's title. */
 export const suggestOriginalClips = (jobId: number) => invoke<YoutubeResult[]>("suggest_original_clips", { jobId });

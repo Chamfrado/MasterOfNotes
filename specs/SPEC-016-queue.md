@@ -68,7 +68,7 @@ Critérios:
 | T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
-| T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | todo |
+| T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | review |
 | T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
 
 ## STATUS
@@ -97,3 +97,4 @@ Criada em 2026-12-05 (coordenador).
     - O item só fica tocável fora de waiting/downloading/preparing.
     - A fila aceita até 100 itens `queued`, em uma transação: um erro não deixa job órfão.
   - **Exceção de dono, aprovada pelo coordenador:** `live.rs` (`persist`). Um round de sessão `queue` é concluído quando a música termina, competitiva ou não, com ou sem performance gravada. As outras sessões continuam como na SPEC-008. Testes em `live::tests::queue_rounds_complete_with_the_song`.
+- 2026-12-05, Agente 3: T-016-06 em `review`. Tela Fila (adicionar da biblioteca/YouTube/link com o nome, preparo com progresso, clipe oficial, Tentar de novo, reordenar por botões/teclado, pular, remover, Cantar → Player com o round), volta do Resultado com contagem de 10 s e Cancelar, placar da noite, Encerrar a noite; sessões `queue` no Histórico, na tela da sessão e em Jogar. Fake-backend estendido (jobs, fila, `queue://changed`); Vitest + `e2e/queue.e2e.ts` (com axe).
