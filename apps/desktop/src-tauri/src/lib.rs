@@ -127,6 +127,8 @@ pub fn run() {
             tools::install_tools,
             tools::update_yt_dlp,
             tools::remove_tools,
+            youtube::search_youtube,
+            jobs::cmd::suggest_original_clips,
         ])
         .run(context)
         .expect("error while running tauri application");

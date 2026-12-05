@@ -8,11 +8,13 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::lock;
 use crate::prepare::JobStage;
-use crate::youtube::normalize_url;
+use crate::tools::{Tools, installed};
+use crate::youtube::{self, YoutubeResult, normalize_url};
 
 /// Mirrors `JobStatus` in ipc.ts. The database stores the snake_case form (`as_db`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -219,6 +221,84 @@ pub fn choose_original(conn: &Connection, id: i64, url: &str) -> AppResult<SongJ
         (id, &url, now_ms()),
     )?;
     get_job(conn, id)
+}
+
+const SUGGESTIONS: usize = 5;
+
+/// Title words dropped from a karaoke title to search its official clip (besides KARAOKE_WORDS).
+const EXTRA_WORDS: &[&str] = &[
+    "version",
+    "versão",
+    "versao",
+    "letra",
+    "lyrics",
+    "com letra",
+];
+
+/// SPEC-016 R4: "<title without karaoke words> clipe oficial". Brackets and separators go too.
+fn suggestion_query(title: &str) -> String {
+    let mut words: Vec<String> = title
+        .split_whitespace()
+        .map(|w| {
+            w.chars()
+                .filter(|c| !"()[]{}|".contains(*c))
+                .collect::<String>()
+        })
+        .filter(|w| !w.is_empty() && !w.chars().all(|c| matches!(c, '-' | '–' | '—' | '/' | ':')))
+        .collect();
+    let phrases: Vec<Vec<String>> = youtube::KARAOKE_WORDS
+        .iter()
+        .chain(EXTRA_WORDS)
+        .map(|p| p.split(' ').map(str::to_owned).collect())
+        .collect();
+    let mut i = 0;
+    while i < words.len() {
+        let hit = phrases.iter().find(|p| {
+            p.len() <= words.len() - i
+                && p.iter()
+                    .zip(&words[i..])
+                    .all(|(a, b)| b.to_lowercase() == *a)
+        });
+        match hit {
+            Some(p) => {
+                words.drain(i..i + p.len());
+            }
+            None => i += 1,
+        }
+    }
+    let base: String = words.join(" ").chars().take(80).collect();
+    let base = if base.trim().is_empty() {
+        title.trim().chars().take(80).collect()
+    } else {
+        base
+    };
+    format!("{} clipe oficial", base.trim())
+}
+
+/// Up to 5 candidates for the official clip of a karaoke video (karaoke-looking results
+/// filtered out). Err like `youtube::search`.
+pub fn suggest_original_clips(tools: &Tools, title: &str) -> AppResult<Vec<YoutubeResult>> {
+    let found = youtube::search(tools, &suggestion_query(title), youtube::SEARCH_LIMIT)?;
+    Ok(found
+        .into_iter()
+        .filter(|r| !r.looks_karaoke)
+        .take(SUGGESTIONS)
+        .collect())
+}
+
+/// IPC commands (names = ipc.ts).
+pub mod cmd {
+    use super::*;
+
+    #[tauri::command]
+    pub async fn suggest_original_clips(
+        app: AppHandle,
+        job_id: i64,
+    ) -> AppResult<Vec<YoutubeResult>> {
+        let title = get_job(&lock(app.state::<AppState>().db()?), job_id)?.title;
+        let tools = installed(&app)?;
+        blocking(move || super::suggest_original_clips(&tools, &title)).await
+    }
 }
 
 /// Wake-up flag for the worker: set by `wake`, consumed by `JobSignal::wait`.
@@ -471,6 +551,27 @@ mod tests {
         conn.execute("UPDATE song_jobs SET stage = 'align' WHERE id = ?1", [j.id])
             .unwrap();
         assert_eq!(get_job(&conn, j.id).unwrap().stage, Some(JobStage::Align));
+    }
+
+    #[test]
+    fn suggestion_query_strips_karaoke_words() {
+        for (title, want) in [
+            ("Canção Teste - Karaokê", "Canção Teste clipe oficial"),
+            (
+                "Canção Teste (Karaoke Version)",
+                "Canção Teste clipe oficial",
+            ),
+            (
+                "[PLAYBACK] Banda X – Música Y | Sem Voz",
+                "Banda X Música Y clipe oficial",
+            ),
+            ("Música Instrumental com letra", "Música clipe oficial"),
+            ("Karaokê", "Karaokê clipe oficial"),
+        ] {
+            assert_eq!(suggestion_query(title), want, "{title}");
+        }
+        let long = suggestion_query(&"a".repeat(300));
+        assert!(long.chars().count() <= 100, "fits the search limit");
     }
 
     #[test]
