@@ -19,6 +19,9 @@ vi.mock("../lib/ipc", () => ({
   updateYtDlp: vi.fn(),
   removeTools: vi.fn(),
   getLanStatus: vi.fn(),
+  getSpeechModelStatus: vi.fn(),
+  installSpeechModel: vi.fn(),
+  removeSpeechModel: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { open } from "@tauri-apps/plugin-dialog";
@@ -52,6 +55,14 @@ const model: ipc.KnownSeparationModel = {
   sourceUrl: "https://example.org/vocals-x/model.onnx",
   license: "MIT; pesos de terceiros",
 };
+const speech: ipc.KnownSpeechModel = {
+  id: "fala-base",
+  name: "Fala Base",
+  sizeBytes: 150_994_944,
+  license: "MIT",
+  pageUrl: "https://example.org/fala-base",
+  languages: ["pt", "en"],
+};
 const tools: ipc.KnownTool[] = [
   { name: "ytDlp", version: "2026.11.01", sizeBytes: 18_874_368, sourceUrl: "https://example.org/yt-dlp/releases", license: "Unlicense (domínio público)" },
   { name: "ffmpeg", version: "7.1", sizeBytes: 83_886_080, sourceUrl: "https://example.org/ffmpeg/builds", license: "GPL; código-fonte na página oficial" },
@@ -72,6 +83,7 @@ beforeEach(() => {
   vi.mocked(ipc.listKnownSeparationModels).mockResolvedValue([model]);
   vi.mocked(ipc.getToolsStatus).mockResolvedValue({ known: tools, installed: null });
   vi.mocked(ipc.getLanStatus).mockResolvedValue(null);
+  vi.mocked(ipc.getSpeechModelStatus).mockResolvedValue({ known: [speech], installed: null });
 });
 
 describe("Settings → Referência automática (SPEC-012 R1)", () => {
@@ -326,5 +338,64 @@ describe("Settings → YouTube (SPEC-015 R1/R2)", () => {
   it("focuses the section when opened from Adicionar do YouTube", async () => {
     wrap(<Settings section="youtube" />);
     await vi.waitFor(() => expect(screen.getByRole("heading", { name: "YouTube" })).toHaveFocus());
+  });
+});
+
+describe("Settings → Pontuação da letra (SPEC-018 R6/R10, SPEC-019 R2)", () => {
+  it("persists the mode and the LRCLIB consent, and explains what stays in memory and what leaves the PC", async () => {
+    vi.mocked(ipc.updateSettings).mockImplementation((p) => Promise.resolve({ ...base, ...p }));
+    wrap(<Settings />);
+    const off = await screen.findByRole("radio", { name: /Desligado/ });
+    expect(off).toBeChecked(); // default "off" when the key is absent
+    expect(screen.getByText("Exige o teste de vazamento aprovado.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /Nota combinada/ }));
+    expect(ipc.updateSettings).toHaveBeenCalledWith({ lyricsScoring: "combined" });
+    expect(screen.getByRole("radio", { name: /Nota combinada/ })).toBeChecked();
+    expect(screen.getByText("70% afinação + 30% letra.")).toBeInTheDocument();
+    // mode on without the model: told it stays pitch only
+    expect(screen.getByText(/Sem o modelo de fala, as músicas continuam valendo só pela afinação/)).toBeInTheDocument();
+
+    const online = screen.getByRole("switch", { name: /Buscar letras na internet/ });
+    expect(online).not.toBeChecked();
+    expect(screen.getByText(/Só o título, o artista e a duração da música saem do seu PC/)).toBeInTheDocument();
+    await userEvent.click(online);
+    expect(ipc.updateSettings).toHaveBeenCalledWith({ lyricsOnline: true });
+    expect(screen.getByText(/sua voz fica só na memória do PC até o fim da música/)).toHaveTextContent("A voz não é gravada");
+  });
+
+  it("installs the speech model only after the acceptance, with progress, and removes it", async () => {
+    let report: (f: number) => void = () => {};
+    let finish: (m: ipc.InstalledSpeechModel) => void = () => {};
+    vi.mocked(ipc.installSpeechModel).mockImplementation((_accept, onProgress) => {
+      report = onProgress;
+      return new Promise((r) => (finish = r));
+    });
+    vi.mocked(ipc.removeSpeechModel).mockResolvedValue();
+    wrap(<Settings />);
+    const list = await screen.findByRole("list", { name: "Modelos de fala" });
+    expect(within(list).getByText("Fala Base")).toBeInTheDocument();
+    expect(within(list).getByText("· 144 MB")).toBeInTheDocument();
+    expect(within(list).getByText("Licença: MIT")).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("link", { name: /example.org\/fala-base/ }));
+    expect(openUrl).toHaveBeenCalledWith("https://example.org/fala-base");
+
+    const install = screen.getByRole("button", { name: "Instalar modelo de fala" });
+    expect(install).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Aceito a licença do modelo de fala/ }));
+    await userEvent.click(install);
+    expect(ipc.installSpeechModel).toHaveBeenCalledWith(true, expect.any(Function));
+    act(() => report(0.4));
+    expect(screen.getByRole("progressbar", { name: "Download do modelo de fala" })).toHaveAttribute("value", "0.4");
+    await act(async () => finish({ id: "fala-base", name: "Fala Base", acceptedMs: Date.UTC(2026, 11, 5, 12) }));
+    expect(await screen.findByText(/Modelo Fala Base instalado/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Remover modelo de fala" }));
+    expect(ipc.removeSpeechModel).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Instalar modelo de fala" })).toBeDisabled(); // acceptance asked again
+  });
+
+  it("focuses the section when opened from the song page", async () => {
+    wrap(<Settings section="lyrics" />);
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Pontuação da letra" })).toHaveFocus());
   });
 });

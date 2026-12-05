@@ -9,6 +9,7 @@ import {
   listParticipants,
   listPerformances,
   listSongs,
+  type AppSettings,
   type Difficulty,
   type Participant,
   type PerformanceRow,
@@ -17,6 +18,7 @@ import {
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
 import { formatDuration, referenceLabel, useSongEdit } from "./Library";
+import { LyricsSection } from "./LyricsSection";
 import { CODEC_HINT } from "./Player";
 
 const TOP = 5;
@@ -39,10 +41,11 @@ export function SongDetails({ songId }: { songId: string }) {
   if (load.status === "error") return <ErrorState title="Não foi possível abrir a música" error={load.error} onRetry={reload} />;
   const song = load.data[0].find((s) => s.id === songId && s.available);
   if (!song) return <ErrorState title="Música não encontrada" error="Ela pode ter sido removida da pasta da biblioteca." />;
-  return <Details initial={song} difficulty={load.data[1].difficulty} />;
+  return <Details initial={song} settings={load.data[1]} />;
 }
 
-function Details({ initial, difficulty }: { initial: Song; difficulty: Difficulty }) {
+function Details({ initial, settings }: { initial: Song; settings: AppSettings }) {
+  const difficulty = settings.difficulty;
   const { navigate } = useNav();
   const [song, setSong] = useState(initial);
   const { title, setTitle, artist, setArtist, titleError, changed, saving, save } = useSongEdit(song, setSong);
@@ -124,6 +127,7 @@ function Details({ initial, difficulty }: { initial: Song; difficulty: Difficult
           <Records song={song} difficulty={difficulty} />
         </div>
       </div>
+      <LyricsSection song={song} settings={settings} />
       <Performances song={song} />
     </div>
   );

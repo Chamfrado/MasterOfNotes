@@ -50,7 +50,7 @@ function Screen({ route }: { route: Route }) {
     case "result":
       return <Result songId={route.songId} outcome={route.outcome} round={route.round} />;
     case "ranking":
-      return <Ranking songId={route.songId} />;
+      return <Ranking songId={route.songId} lyricsMode={route.lyricsMode} />;
     case "modes":
       return <Modes />;
     case "new-session":

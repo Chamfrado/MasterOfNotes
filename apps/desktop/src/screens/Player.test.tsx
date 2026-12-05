@@ -161,6 +161,46 @@ describe("Player", () => {
     expect(replace).toHaveBeenCalledWith({ name: "result", songId: "s1", outcome, round: undefined });
   });
 
+  it("lyrics mode (SPEC-018): badge while singing, then 'Analisando a letra…' with progress before the result; Esc can't leave", async () => {
+    vi.mocked(ipc.startPerformance).mockResolvedValue({ competitive: true, reason: null, lyricsMode: "gate", lyricsReason: null });
+    let report: (f: number) => void = () => {};
+    let finish: (o: ipc.PerformanceOutcome) => void = () => {};
+    vi.mocked(ipc.finishPerformance).mockImplementation((onProgress) => {
+      report = onProgress ?? (() => {});
+      return new Promise((r) => (finish = r));
+    });
+    const video = await renderToPlaying();
+    expect(screen.getByText("Modo letra")).toBeInTheDocument();
+    fireEvent.ended(video);
+    expect(await screen.findByRole("heading", { name: "Analisando a letra…" })).toBeInTheDocument();
+    act(() => report(0.6));
+    expect(screen.getByRole("progressbar", { name: "Análise da letra" })).toHaveAttribute("value", "0.6");
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true); // App's Esc = back ignores prevented events
+    expect(replace).not.toHaveBeenCalled();
+    const outcome = { performanceId: 8, competitive: true, result: null, exploratory: null, personalBest: null, songRecord: null };
+    await act(async () => finish(outcome));
+    expect(replace).toHaveBeenCalledWith({ name: "result", songId: "s1", outcome, round: undefined });
+  });
+
+  it("says why lyrics scoring is off for this run (lyricsReason)", async () => {
+    vi.mocked(ipc.startPerformance).mockResolvedValue({
+      competitive: true,
+      reason: null,
+      lyricsMode: "off",
+      lyricsReason: "Esta música ainda não tem letra: vale só a afinação.",
+    });
+    vi.mocked(ipc.finishPerformance).mockResolvedValue({ performanceId: 9, competitive: true, result: null, exploratory: null, personalBest: null, songRecord: null });
+    const video = await renderToPlaying();
+    expect(screen.getByText("Esta música ainda não tem letra: vale só a afinação.")).toBeInTheDocument();
+    expect(screen.queryByText("Modo letra")).toBeNull();
+    fireEvent.ended(video);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByRole("heading", { name: "Analisando a letra…" })).toBeNull(); // pitch only: straight to the result
+    expect(replace).toHaveBeenCalled();
+  });
+
   it("warns when the mic picks up the music outside notes (R9)", async () => {
     await renderToPlaying();
     const onTick = vi.mocked(ipc.startPerformance).mock.calls[0][1];

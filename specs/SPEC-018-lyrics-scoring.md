@@ -96,7 +96,7 @@ Critérios:
 | T-018-10 | `lyrics.rs`: CRUD, prioridade, LRCLIB (busca, LRC, offset), legendas (yt-dlp + VTT), colar/alinhar, comandos; etapa `Lyrics` no job | Agente 1 | review |
 | T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | review |
 | T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | review |
-| T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | todo |
+| T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | review |
 | T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | todo |
 | T-018-15 | Integração + E2E real + anti-trapaça real | Coordenador | todo |
 
@@ -137,3 +137,16 @@ Critérios:
     - `finish_performance(onLyricsProgress)`: afinação → reconhecedor → descarte → gravação; falha ou cancelamento (`abort_performance`) → só afinação + `lyricsReason`;
     - `CompatKey` + ranking e histórico por modo/revisão/versão; com letra, só é competitiva com a letra `validated`.
   - **Pendente da integração:** `crates/speech` (Agente 2). O reconhecedor fica atrás do trait `Transcriber` (`SPEECH_ENGINE = false`): até lá, toda execução é só de afinação, com o motivo. O reamostrador provisório é linear: não meça a anti-trapaça com ele.
+- 2026-12-05 — T-018-13 em `review` (Agente 3, `agent-3/work`):
+  - **Ajustes → "Pontuação da letra":** os 3 modos com explicação, o aceite "Buscar letras na internet" (só título, artista e duração saem do PC), o texto de privacidade e o cartão do modelo de fala (tamanho, licença, página, aceite, instalar com progresso, remover). A seção `settings#lyrics` recebe o foco.
+  - **Página da música → "Letra":**
+    - linhas com tempo, fonte, idioma, versão e selo experimental/validada;
+    - Buscar letra (título e artista editáveis, "Música errada?", pede o aceite) e Legendas do YouTube (só YouTube);
+    - Gerar da voz (`withSongAudio`, progresso por etapa; sem modelo, leva a Ajustes);
+    - Colar/Editar com idioma, Adiantar/Atrasar (ms), Validar e "Outras versões" → Usar esta;
+    - aviso "Confira o tempo da letra" quando `offsetConfidence` < 0,5 e a letra ainda não foi validada. Atualiza sozinha com `lyrics://changed`.
+  - **Player:** o selo "Modo letra" e o `lyricsReason`. No fim, a tela "Analisando a letra…" com progresso (`onLyricsProgress`) e Esc bloqueado. Só depois vem o Resultado, e por isso "Voltar para a fila" só aparece após a análise.
+  - **Resultado:** a composição da nota no modo, o cartão "Letra: X de Y palavras (Z%)" expansível (linhas, ouvido, palavras perdidas, linha sem voz) e o `lyricsReason` quando a análise falha. "Ver ranking" abre no modo da execução.
+  - **Ranking:** o seletor "Pontuação" (só afinação / afinação com letra / combinada). O padrão é o modo dos Ajustes.
+  - **Testes:** fake-backend com os comandos de letra e de modelo de fala, Vitest e `e2e/lyrics.e2e.ts` (5 cenários, com axe).
+- 2026-12-05 — Regra nova do coordenador: o modo letra exige o teste de vazamento aprovado. Sem ele, `lyricsMode` fica off e o `lyricsReason` é "Faça o teste de vazamento (Ajustes) para pontuar pela letra.". Feito na UI (a linha "Exige o teste de vazamento aprovado." em Ajustes), no fake e no E2E (6º cenário).

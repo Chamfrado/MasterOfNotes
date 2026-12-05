@@ -1,4 +1,5 @@
 import { ScoreBadge, formatScore } from "../components/game";
+import { LyricsResultCard, scoreComposition } from "../components/lyrics";
 import { Badge, Button, Card } from "../components/ui";
 import { getSettings, listSongs, type AppSettings, type PerformanceOutcome, type Song } from "../lib/ipc";
 import { useNav, type Route, type RoundContext } from "../nav";
@@ -53,6 +54,7 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             {/* The practice flag is spelled out in the notice below, so the badge itself stays clean. */}
             <ScoreBadge score={r.score} size="xl" />
           </div>
+          {r.lyrics && <p className="max-w-2xl text-lg">{scoreComposition(r.score, r.lyrics)}</p>}
           {!outcome.competitive && <TrainingNotice songId={songId} reason={outcome.reason} />}
           {outcome.personalBest != null && r.score >= outcome.personalBest && (
             <p className="text-xl font-semibold text-success">Novo recorde pessoal!</p>
@@ -76,6 +78,7 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             {r.notesHit} de {r.notesTotal} notas acertadas
             {outcome.songRecord != null && ` · recorde da música: ${formatScore(outcome.songRecord)}`}
           </p>
+          {r.lyrics && <LyricsResultCard result={r.lyrics} />}
         </>
       ) : (
         <>
@@ -104,6 +107,12 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
           )}
         </>
       )}
+      {outcome.lyricsReason && (
+        // SPEC-018 R7: the lyrics analysis failed; the run was saved as pitch only.
+        <p role="note" className="max-w-2xl rounded-md border border-warning/50 px-4 py-3">
+          {outcome.lyricsReason}
+        </p>
+      )}
       <div className="flex flex-wrap justify-center gap-4">
         {round?.queue ? (
           // Back to the queue, which counts down to the next playable song (SPEC-016 R5).
@@ -129,7 +138,7 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             Cantar de novo
           </Button>
         )}
-        <Button size="lg" onClick={() => navigate({ name: "ranking", songId })}>
+        <Button size="lg" onClick={() => navigate({ name: "ranking", songId, lyricsMode: r?.lyrics?.mode ?? "off" })}>
           Ver ranking
         </Button>
         <Button size="lg" variant="ghost" onClick={() => navigate({ name: "library" })}>

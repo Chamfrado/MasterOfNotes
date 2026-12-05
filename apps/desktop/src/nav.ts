@@ -1,6 +1,6 @@
 // Minimal in-memory router: a desktop app has no URL bar, so a typed route stack is all we need.
 import { createContext, useContext } from "react";
-import type { GameMode, PerformanceOutcome } from "./lib/ipc";
+import type { GameMode, LyricsMode, PerformanceOutcome } from "./lib/ipc";
 
 /** A performance played as a session round (SPEC-008). */
 export interface RoundContext {
@@ -19,13 +19,13 @@ export type Route =
   | { name: "reference"; songId: string }
   | { name: "song"; songId: string }
   | { name: "result"; songId: string; outcome: PerformanceOutcome; round?: RoundContext }
-  | { name: "ranking"; songId?: string }
+  | { name: "ranking"; songId?: string; lyricsMode?: LyricsMode }
   | { name: "modes" }
   | { name: "new-session"; mode: GameMode }
   | { name: "session"; id: number }
   | { name: "participants" }
   | { name: "history" }
-  | { name: "settings"; section?: "autoReference" | "youtube" }
+  | { name: "settings"; section?: "autoReference" | "youtube" | "lyrics" }
   /** `next`: just came back from a finished song, count down to the next one (SPEC-016 R5). */
   | { name: "queue"; next?: boolean }
   | { name: "updates" };

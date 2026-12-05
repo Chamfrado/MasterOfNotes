@@ -111,3 +111,53 @@ describe("Result", () => {
     expect(screen.queryByText("Treino — fora do ranking")).not.toBeInTheDocument();
   });
 });
+
+describe("Result → letra (SPEC-018 R6/R7)", () => {
+  // Lei 19: invented lyrics.
+  const lyricsResult = (over: Partial<ipc.LyricsResult> = {}): ipc.LyricsResult => ({
+    mode: "combined",
+    ratio: 0.75,
+    wordsTotal: 8,
+    wordsHit: 6,
+    pitchScore: 80,
+    lines: [
+      { startMs: 12_000, endMs: 15_000, expected: "Luz de vela no quintal", recognized: "luz de vela no quintal", wordsTotal: 5, wordsHit: 5, missed: [], voiced: true },
+      { startMs: 16_000, endMs: 18_000, expected: "Leva a canção", recognized: "lava", wordsTotal: 3, wordsHit: 1, missed: ["leva", "cancao"], voiced: true },
+    ],
+    lyricsId: 7,
+    lyricsRevision: 2,
+    lyricsAlgorithmVersion: 1,
+    speechModelId: "fala-base",
+    ...over,
+  });
+  const withLyrics = (l: ipc.LyricsResult, score: number) =>
+    scored({ competitive: true, result: { ...scored({}).result!, score, lyrics: l } });
+
+  it("combined: words hit, composition of the final score, expandable lines with the missed words", async () => {
+    renderResult(withLyrics(lyricsResult(), 78.5));
+    expect(screen.getByLabelText("78,5 pontos")).toBeInTheDocument(); // the FINAL score of the mode
+    expect(screen.getByText("Nota combinada: 70% de 80 (afinação) + 30% de 75% (letra) = 78,5.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Letra: 6 de 8 palavras (75%)" })).toBeInTheDocument();
+    const missed = screen.getByText("Faltou: leva, cancao");
+    expect(missed).not.toBeVisible(); // collapsed
+    await userEvent.click(screen.getByText("Ver linha por linha"));
+    expect(missed).toBeVisible();
+    expect(screen.getByText("Ouvido: “lava”")).toBeInTheDocument();
+    expect(screen.getByText("1 de 3")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver ranking" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "ranking", songId: "s", lyricsMode: "combined" });
+  });
+
+  it("gate: says what pitch alone would have been; silent lines are flagged", () => {
+    const l = lyricsResult({ mode: "gate", ratio: 0.1, wordsHit: 1, lines: [{ ...lyricsResult().lines[0], recognized: "", wordsHit: 0, missed: ["luz"], voiced: false }] });
+    renderResult(withLyrics(l, 12));
+    expect(screen.getByText("Afinação só vale com a letra certa: 12 pontos. Só pela afinação, seriam 80.")).toBeInTheDocument();
+    expect(screen.getByText("Você não estava cantando nesta linha.")).toBeInTheDocument();
+  });
+
+  it("analysis failed: saved as pitch only, with the reason", () => {
+    renderResult(scored({ competitive: true, lyricsReason: "Não deu para analisar a letra; valeu só a afinação." }));
+    expect(screen.getByRole("note")).toHaveTextContent("Não deu para analisar a letra; valeu só a afinação.");
+    expect(screen.queryByRole("heading", { name: /^Letra:/ })).toBeNull();
+  });
+});
