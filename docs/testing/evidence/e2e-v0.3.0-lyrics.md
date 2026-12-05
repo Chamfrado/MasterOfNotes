@@ -35,5 +35,11 @@ Os dados do proprietário (`com.masterofnotes.app` / `.karaoke`) têm o mesmo co
 | A3 | INFO | O canal de progresso do `generate_lyrics` termina com a mensagem de fim do Channel. A UI real usa `Channel` do `@tauri-apps/api` e não a vê. Não é defeito. | — |
 
 ## Pendente
-- **4b em ambiente silencioso:** teste de vazamento aprovado → execução no modo letra → "Analisando a letra…" → cartão da letra (com o cantor calado, a razão deve ficar perto de 0) → `performances.lyrics_mode`/`metrics_json.transcript` → listagem de privacidade.
+- **4b, decisão do proprietário (2026-12-05): não refazer.** Sem fones, a música tocando no ambiente reprova o teste de vazamento, e o proprietário dispensou o teste com fones. O fim da música no modo letra fica coberto por:
+  - `perf_lyrics_end_of_song`: o caminho real do `live.rs`, com o reconhecedor real e a preempção (T-019-04);
+  - os testes de `live.rs` sobre o buffer só em memória;
+  - o E2E com o fake (`lyrics.e2e`, 8/8).
+
+  O cartão no WebView real e a linha em `performances` vão ser conferidos no uso real da v0.3.0.
+- **4b em ambiente silencioso (se for refeito):** teste de vazamento aprovado → execução no modo letra → "Analisando a letra…" → cartão da letra (com o cantor calado, a razão deve ficar perto de 0) → `performances.lyrics_mode`/`metrics_json.transcript` → listagem de privacidade.
 - **Acerto com voz cantada real** (acapellas CC e gravações do proprietário): T-019-01/T-018-15.
