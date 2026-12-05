@@ -5,7 +5,7 @@ import type { LyricLine, SongLyrics } from "../src/lib/ipc";
 import { expectAccessible } from "./axe";
 import { installFakeBackend, knownModel, knownSpeechModel } from "./fake-backend";
 import { competitiveSettings, fullSpec, nav, song, songs } from "./fixtures";
-import { ipcCalls, mockTauri, useSyntheticVideo } from "./tauri-mock";
+import { ipcCalls, mockTauri, useSyntheticVideo, withIpc } from "./tauri-mock";
 
 const lines: LyricLine[] = [
   { startMs: 12_000, endMs: 15_000, text: "Luz de vela no quintal" },
@@ -243,5 +243,17 @@ test("sem o teste de vazamento aprovado: modo letra desligado nesta execução, 
   await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Analisando a letra…" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Letra:/ })).toHaveCount(0);
+
+  // Order of the reasons (live.rs resolve_lyrics): the leak check comes before "no active lyrics".
+  const noLyrics = await withIpc(
+    page,
+    async (ipc, songId) => {
+      const started = await ipc.startPerformance({ songId, roundId: null, participantId: null }, () => {});
+      await ipc.abortPerformance();
+      return started;
+    },
+    "a1",
+  );
+  expect(noLyrics).toMatchObject({ lyricsMode: "off", lyricsReason: "Faça o teste de vazamento (Ajustes) para pontuar pela letra." });
   expect(pageErrors).toEqual([]);
 });
