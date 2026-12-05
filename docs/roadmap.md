@@ -1,17 +1,18 @@
 # Roadmap
 
-Atualizado pelo coordenador. Última atualização: 2026-12-05 (Fase 8 iniciada: v0.2.0 com YouTube, fila e celular).
+Atualizado pelo coordenador. Última atualização: 2026-12-05 (v0.2.0 publicada; Fase 9 planejada: pontuação pela letra, v0.3.0).
 
-## Fase atual: 8 (v0.2.0: YouTube, fila, celular)
+## Fase atual: 9 (v0.3.0: pontuação pela letra)
 
 | Fase | Estado |
 |---|---|
 | 0–5 | ✅ Código completo: catálogo, player, captura, referência, pontuação **v5**, Solo/Festa/Duelo/Desafio, rankings, histórico, as 13 telas |
-| 6 Distribuição | ✅ **v0.1.7 publicada (release normal, `latest`)**: https://github.com/Chamfrado/MasterOfNotes/releases/latest. Atualização automática ativa desde a 0.1.2; histórico 0.1.1–0.1.6 abaixo |
+| 6 Distribuição | ✅ **v0.2.0 publicada (release normal, `latest`)**: https://github.com/Chamfrado/MasterOfNotes/releases/latest. Atualização automática ativa desde a 0.1.2; histórico 0.1.1–0.1.7 abaixo |
 | 7 Estabilização | 🔄 SPEC-014: segurança ✅, dependências ✅, arquitetura ✅, Ponytail ✅, docs técnicas ✅; QA sintético da pontuação encerrado no v5; guia do usuário ✅; ⏳ roteiro manual com microfone real |
-| 8 YouTube, fila e celular | 🔄 Decisões do proprietário em 2026-12-05: [ADR-0005](adr/ADR-0005-youtube.md) (download com yt-dlp, risco legal aceito pelo proprietário) e [ADR-0006](adr/ADR-0006-lan-access.md). Specs [015](../specs/SPEC-015-youtube.md), [016](../specs/SPEC-016-queue.md), [017](../specs/SPEC-017-mobile.md); 5 agentes; release v0.2.0 autorizada ao final |
+| 8 YouTube, fila e celular | ✅ **v0.2.0 publicada em 2026-12-05.** [ADR-0005](adr/ADR-0005-youtube.md), [ADR-0006](adr/ADR-0006-lan-access.md), specs [015](../specs/SPEC-015-youtube.md), [016](../specs/SPEC-016-queue.md) e [017](../specs/SPEC-017-mobile.md). Revisão de segurança + E2E real + QA independente (2 ALTOS corrigidos: servidor do celular reescrito sem `tiny_http`) ([evidências](testing/evidence/qa-v0.2.0.md)) |
+| 9 Pontuação pela letra | 🔄 Planejada em 2026-12-05 com o proprietário: modos "afinação só vale com a letra" e "nota combinada"; letra do LRCLIB, da voz (Whisper offline), do UltraStar, de legendas ou colada; análise no fim da música; ranking separado. Release v0.3.0 |
 
-Testes em `main`: `pnpm check` (cargo test + Vitest 224) + Playwright 151 + `cargo deny` (avisos e licenças, também semanal), todos verdes; CI do GitHub verde.
+Testes em `main`: `pnpm check` (cargo test + Vitest 258) + Playwright 160 + `cargo deny` (avisos e licenças, também semanal), todos verdes; CI do GitHub verde.
 Desempenho: todas as metas cumpridas (`docs/testing/performance.md`, `performance-desktop.md`).
 
 ## Backlog 0.1.2 (entregue na v0.1.2, exceto o roteiro manual e a calibração com voz real)
