@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -771,6 +771,65 @@ fn done(status: JobStatus, message: Option<&str>) -> Outcome {
 
 /// SPEC-018 R2: with the consent on, a song without lyrics gets them from LRCLIB after the
 /// preparation. Never fails the job (logged only).
+/// How often a waiting job looks at the live performance again.
+const YIELD_POLL: Duration = Duration::from_millis(200);
+
+/// Lyrics from the voice in the background, the singer first (T-018-16b): it does not start
+/// while a live run with lyrics scoring (or its end-of-song analysis) needs the recognizer,
+/// and it stops as soon as that analysis asks for it (`preempt`). Preempted = Ok(None) and a
+/// log line, no retry: "Gerar da voz" stays available.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn recognize_yielding(
+    live: &LiveState,
+    load: live::LoadRecognizer,
+    model_id: &str,
+    db: &Mutex<Connection>,
+    song_id: &str,
+    vocals: Vec<f32>,
+    progress: &mut dyn FnMut(f32),
+    job_cancel: &AtomicBool,
+) -> AppResult<Option<lyrics::SongLyrics>> {
+    while live.lyrics_busy() {
+        if job_cancel.load(Ordering::Relaxed) {
+            return Err(AppError::new("cancelled", "Operação cancelada."));
+        }
+        std::thread::sleep(YIELD_POLL);
+    }
+    let preempt = live.preempt_flag();
+    // `transcribe` takes one flag: job cancel OR preempt, merged by a watcher.
+    let stop = AtomicBool::new(false);
+    let done = AtomicBool::new(false);
+    /// Ends the watcher even if the recognizer panics (else `scope` would wait forever).
+    struct Done<'a>(&'a AtomicBool);
+    impl Drop for Done<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+    let found = std::thread::scope(|s| {
+        s.spawn(|| {
+            while !done.load(Ordering::Acquire) {
+                if job_cancel.load(Ordering::Relaxed) || preempt.load(Ordering::Acquire) {
+                    stop.store(true, Ordering::Release);
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let _done = Done(&done);
+        live::with_recognizer(live, load, model_id, |recognizer| {
+            lyrics::recognize_and_store(db, song_id, vocals, recognizer, progress, &stop)
+        })
+    });
+    match found.map_err(|e| AppError::new("analysis_failed", e))? {
+        Err(e) if e.code == "cancelled" && !job_cancel.load(Ordering::Relaxed) => {
+            log::info!("lyrics from the voice of {song_id}: yielded to the singer");
+            Ok(None)
+        }
+        r => r,
+    }
+}
+
 /// R4 (T-018-16): when LRCLIB gave nothing, the lyrics are recognized in the voice the
 /// preparation separated (still in memory), with the installed speech model.
 fn lyrics_step(ctx: &Ctx, job_id: i64) {
@@ -819,22 +878,16 @@ fn lyrics_step(ctx: &Ctx, job_id: i64) {
             return Ok(());
         };
         let live = ctx.app.state::<LiveState>();
-        let found = live::with_recognizer(
+        let found = recognize_yielding(
             &live,
             &|id| live::load_recognizer(ctx.app, id),
             &speech.id,
-            |recognizer| {
-                lyrics::recognize_and_store(
-                    ctx.db,
-                    &song_id,
-                    vocals,
-                    recognizer,
-                    &mut |f| ctx.progress(JobStage::Lyrics, f),
-                    &ctx.cancel,
-                )
-            },
-        )
-        .map_err(|e| AppError::new("analysis_failed", e))??;
+            ctx.db,
+            &song_id,
+            vocals,
+            &mut |f| ctx.progress(JobStage::Lyrics, f),
+            &ctx.cancel,
+        )?;
         if found.is_some() {
             lyrics::emit_changed(ctx.app, &song_id);
         }
