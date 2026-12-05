@@ -200,9 +200,13 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
             {busy === "captions" ? "Buscando legendas…" : "Legendas do YouTube"}
           </Button>
         )}
-        <Button disabled={busy != null} onClick={generate}>
-          Gerar da voz
-        </Button>
+        {/* YouTube files keep only the instrumental after preparation: their lyrics from the voice come from the queue job.
+            ponytail: hidden until v0.4.0 stores the guide vocal. */}
+        {!song.sourceUrl && (
+          <Button disabled={busy != null} onClick={generate}>
+            Gerar da voz
+          </Button>
+        )}
         <Button disabled={busy != null} onClick={() => setDialog("edit")}>
           {active ? "Editar" : "Colar letra"}
         </Button>

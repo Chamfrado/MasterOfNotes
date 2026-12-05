@@ -145,7 +145,7 @@ Letra inventada ("Canção da Manhã", Lei 19). O modelo de fala aparece com os 
 | ID | Tipo | Conteúdo | Estado do mock |
 |---|---|---|---|
 | letra-ajustes | P | Cartão **Pontuação da letra**: Nota combinada marcada, aviso sem modelo, **Buscar letras na internet** ligado, privacidade, Whisper base (222 MB, MIT, pt/en), aceite, **Instalar modelo de fala** | `get_settings` com `lyricsScoring`/`lyricsOnline`; `get_speech_model_status` = `SPEECH_MODEL` |
-| letra-musica | P | Seção **Letra**: LRCLIB experimental com confiança 0,32 (aviso **Confira o tempo da letra**), **Música errada?**, 8 linhas, **Validar letra**, ajuste de tempo, as 4 fontes, **Outras versões (1)** aberto | `get_lyrics` = `LYRICS_VERSIONS`; a1 com `sourceUrl` |
+| letra-musica | P | Seção **Letra**: LRCLIB experimental com confiança 0,32 (aviso **Confira o tempo da letra**), **Música errada?**, 8 linhas, **Validar letra**, ajuste de tempo, os botões de uma música da biblioteca (sem **Legendas do YouTube**), **Outras versões (1)** aberto | `get_lyrics` = `LYRICS_VERSIONS` |
 | letra-buscar | P | Janela **Buscar letra** aberta por **Música errada?** | idem |
 | letra-analisando | P | **Analisando a letra…** com a barra em 60% | `finish_performance` atrasado 8 s + progresso pelo canal |
 | letra-resultado | P | Resultado combinado (79,5 = 70% de 82,4 + 30% de 73%), cartão **Letra: 24 de 33 palavras** aberto, com uma linha sem voz | `finish_performance` = `resultLyrics` |

@@ -162,6 +162,7 @@ test("música do YouTube: legendas do vídeo viram a letra", async ({ page }) =>
   await page.goto("/");
   await openSong(page, "Rua Inventada");
   const letra = page.getByRole("region", { name: "Letra", exact: true });
+  await expect(letra.getByRole("button", { name: "Gerar da voz" })).toHaveCount(0); // instrumental-only file after preparation
   await letra.getByRole("button", { name: "Legendas do YouTube" }).click();
   await expect(page.getByText("Legendas do YouTube carregadas como letra.")).toBeVisible();
   await expect(letra.getByText(/Fonte: Legendas do YouTube/)).toBeVisible();

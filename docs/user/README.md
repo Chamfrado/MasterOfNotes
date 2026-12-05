@@ -133,6 +133,6 @@ Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRC
 - Os dois modos: **Afinação só vale com a letra certa** e **Nota combinada** (70% afinação + 30% letra)
 - O que é preciso: letra ativa, modelo de fala instalado e teste de vazamento aprovado; letra validada para valer ranking
 - Instalar o modelo de fala (**Ajustes → Pontuação da letra**)
-- A seção **Letra** da música: **Buscar letra** (LRCLIB), **Música errada?**, **Legendas do YouTube**, **Gerar da voz**, **Colar letra** / **Editar**, **Adiantar** / **Atrasar**, **Validar letra**, **Outras versões**, e o aviso **Confira o tempo da letra**
+- A seção **Letra** da música: **Buscar letra** (LRCLIB), **Música errada?**, **Legendas do YouTube**, **Gerar da voz** (músicas da biblioteca), **Colar letra** / **Editar**, **Adiantar** / **Atrasar**, **Validar letra**, **Outras versões**, e o aviso **Confira o tempo da letra**
 - A análise no fim da música, o Resultado linha por linha e o ranking separado por modo
 - Privacidade: a voz fica só na memória até o fim da música; só título, artista e duração vão para o LRCLIB
