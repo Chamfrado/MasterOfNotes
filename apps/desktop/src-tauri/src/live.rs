@@ -3,7 +3,6 @@
 //! decides what is competitive, stores the result and computes the records.
 //! Lyrics scoring (SPEC-018 R6–R9): effective mode at start, analysis at the end.
 
-use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -30,6 +29,7 @@ use crate::performance::{
 use crate::reference;
 use crate::sessions::{self, difficulty_str};
 use crate::settings::{self, Difficulty};
+use crate::speech_model;
 
 /// SPEC-007 R2: at least this fraction of the song must have been played.
 const MIN_PLAYED_RATIO: f64 = 0.5;
@@ -125,18 +125,15 @@ pub struct LyricsRun {
 }
 
 /// Why the recognizer gave no transcript.
-// Built by the real recognizer once `crates/speech` is integrated; by fakes in tests until then.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug)]
 pub enum TranscribeError {
     Cancelled,
     Failed(String),
 }
 
-/// The speech recognizer as the end-of-song flow uses it (contracts §2.10
-/// `speech::Recognizer::transcribe`). Segments are in ms from the buffer start.
-/// ponytail: a trait until `crates/speech` (Agent 2) lands; then `Recognizer`
-/// implements it in [`load_transcriber`]. Fakes live only in tests (Law 03).
+/// The speech recognizer as the end-of-song flow uses it: `speech::Recognizer` in the
+/// app, a fake only in tests (Law 03). Segments are in ms from the buffer start;
+/// `analyze_lyrics` maps them to song time.
 pub trait Transcriber: Send {
     fn transcribe(
         &mut self,
@@ -147,22 +144,47 @@ pub trait Transcriber: Send {
     ) -> Result<Vec<Segment>, TranscribeError>;
 }
 
-/// The speech engine is part of this build. `false` until `crates/speech` is
-/// integrated: every run is then pitch only with [`REASON_LYRICS_NO_MODEL`].
-const SPEECH_ENGINE: bool = false;
-
-/// Directory of an installed speech model (contracts §2.10).
-fn speech_model_dir(app_data: &Path, model_id: &str) -> std::path::PathBuf {
-    app_data.join("models").join("speech").join(model_id)
+impl Transcriber for speech::Recognizer {
+    fn transcribe(
+        &mut self,
+        pcm16k: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32),
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Segment>, TranscribeError> {
+        // Whisper knows primary language codes only ("pt-br" → "pt").
+        let language = language.and_then(|l| l.split(['-', '_']).next());
+        speech::Recognizer::transcribe(self, pcm16k, language, progress, cancel)
+            .map(|t| {
+                t.segments
+                    .into_iter()
+                    .map(|s| Segment {
+                        start_ms: s.start_ms,
+                        end_ms: s.end_ms,
+                        text: s.text,
+                    })
+                    .collect()
+            })
+            .map_err(|e| match e {
+                speech::SpeechError::Cancelled => TranscribeError::Cancelled,
+                e => TranscribeError::Failed(e.to_string()),
+            })
+    }
 }
 
-/// Loads the installed model (`speech::Recognizer::load(dir, model, intra_threads())`
-/// once `crates/speech` lands). Err = log message.
-fn load_transcriber(dir: &Path) -> Result<Box<dyn Transcriber>, String> {
-    Err(format!(
-        "speech engine not in this build (model dir {})",
-        dir.display()
-    ))
+/// Loads the installed speech model `model_id` (ONNX intra-op threads as the song
+/// preparation, idle workers sleep). Err = log message.
+fn load_recognizer(app: &AppHandle, model_id: &str) -> Result<Box<dyn Transcriber>, String> {
+    let (dir, installed) = speech_model::installed_dir(app)
+        .map_err(|e| e.to_string())?
+        .ok_or("speech model not installed")?;
+    let model = speech::known_speech_models()
+        .iter()
+        .find(|m| m.id == model_id && installed.id == model_id)
+        .ok_or("installed speech model changed since the run started")?;
+    let recognizer = speech::Recognizer::load(&dir, model, crate::prepare::intra_threads())
+        .map_err(|e| e.to_string())?;
+    Ok(Box::new(recognizer))
 }
 
 /// What the run needs to be stored when it finishes (captured at start).
@@ -738,11 +760,15 @@ pub fn analyze_lyrics(
     Ok(transcript)
 }
 
+/// Loads the recognizer of a speech model id (Err = log message).
+type LoadRecognizer<'a> = &'a dyn Fn(&str) -> Result<Box<dyn Transcriber>, String>;
+
 /// The end-of-song lyrics analysis of a finished run, into `summary` (result, transcript
-/// or `lyrics_reason`). The voice is dropped here whatever happens.
+/// or `lyrics_reason`). `load(model id)` loads the recognizer when it is not cached.
+/// The voice is dropped here whatever happens.
 fn finish_lyrics(
     live: &LiveState,
-    app_data: Option<&Path>,
+    load: LoadRecognizer,
     run: Option<&LyricsRun>,
     summary: &mut PerformanceSummary,
     progress: &mut dyn FnMut(f32),
@@ -755,10 +781,7 @@ fn finish_lyrics(
     let mut slot = lock(&live.recognizer);
     if slot.as_ref().is_none_or(|(id, _)| id != &run.model_id) {
         *slot = None; // one model in memory at a time
-        let loaded = app_data
-            .ok_or_else(|| "no app data dir".to_owned())
-            .and_then(|d| load_transcriber(&speech_model_dir(d, &run.model_id)));
-        match loaded {
+        match load(&run.model_id) {
             Ok(r) => *slot = Some((run.model_id.clone(), r)),
             Err(e) => {
                 log::warn!("speech model {} not loaded: {e}", run.model_id);
@@ -794,13 +817,9 @@ pub async fn start_performance(
         // One microphone user at a time: replaces a forgotten run and the meter.
         running(&live).take();
         app.state::<MicMonitor>().stop();
-        let app_data = app.path().app_data_dir().ok();
-        let speech_ready = |id: &str| {
-            SPEECH_ENGINE
-                && app_data
-                    .as_deref()
-                    .is_some_and(|d| speech_model_dir(d, id).is_dir())
-        };
+        // Installed = the setting names a known model and all its files are there.
+        let installed = speech_model::installed_dir(&app)?;
+        let speech_ready = |id: &str| installed.as_ref().is_some_and(|(_, m)| m.id == id);
         let (cfg, ctx, started) =
             prepare_run(&lock(app.state::<AppState>().db()?), &args, &speech_ready)?;
         let perf = LivePerformance::start(cfg, move |t| {
@@ -854,10 +873,9 @@ pub async fn finish_performance(
         let r = running(&live).take().ok_or_else(not_running)?;
         live.cancel_lyrics.store(false, Ordering::Relaxed);
         let mut summary = r.perf.finish();
-        let app_data = app.path().app_data_dir().ok();
         finish_lyrics(
             &live,
-            app_data.as_deref(),
+            &|id| load_recognizer(&app, id),
             r.ctx.lyrics.as_ref(),
             &mut summary,
             &mut |f| {
@@ -1860,18 +1878,131 @@ mod tests {
                 .unwrap();
             assert_eq!(mode, "off");
         }
-        // This build has no speech engine: the model never loads, the voice is dropped
-        // and the run is pitch only.
+        // The model does not load (files gone, broken install): the voice is dropped and
+        // the run is pitch only.
         let mut sum = scored(80.0);
         sum.voice = Some(voice());
         finish_lyrics(
             &LiveState::default(),
-            None,
+            &|_| Err("gone".into()),
             Some(&run),
             &mut sum,
             &mut |_| {},
         );
         assert!(sum.voice.is_none() && sum.result.as_ref().unwrap().lyrics.is_none());
         assert_eq!(sum.lyrics_reason.as_deref(), Some(REASON_LYRICS_FAILED));
+    }
+
+    #[test]
+    fn recognizer_is_loaded_once_and_kept_between_runs() {
+        let (_d, conn, _) = lyrics_env("validated");
+        let (_, ctx, _) = prepare_run(&conn, &args(), &ready).unwrap();
+        let run = ctx.lyrics.unwrap();
+        let live = LiveState::default();
+        let loads = std::cell::Cell::new(0);
+        let load = |id: &str| -> Result<Box<dyn Transcriber>, String> {
+            assert_eq!(id, "m1");
+            loads.set(loads.get() + 1);
+            Ok(Box::new(fake(Some("sol do mar"))))
+        };
+        for _ in 0..2 {
+            let mut sum = scored(80.0);
+            sum.voice = Some(voice());
+            finish_lyrics(&live, &load, Some(&run), &mut sum, &mut |_| {});
+            assert!(sum.voice.is_none() && sum.lyrics_reason.is_none());
+            assert_eq!(sum.result.as_ref().unwrap().score, 80.0, "all words right");
+            assert_eq!(sum.lyrics_transcript.as_ref().unwrap()[0].start_ms, 900);
+        }
+        assert_eq!(loads.get(), 1);
+        // Pitch-only runs never touch the recognizer.
+        let mut sum = scored(80.0);
+        finish_lyrics(&live, &load, None, &mut sum, &mut |_| {});
+        assert!(sum.result.as_ref().unwrap().lyrics.is_none() && loads.get() == 1);
+    }
+
+    /// T-018-12: the real recognizer through the `Transcriber` the end-of-song flow uses,
+    /// on a synthetic sung vowel (no text assertion: only that it runs and maps errors).
+    /// Model: `MON_SPEECH_MODEL_DIR` (installed layout, `known_speech_models()[0]`) or the
+    /// measurement copy in C:/tmp/mon-speech (T-019-01); never the app's data folder.
+    /// `cargo test -p master-of-notes real_recognizer -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs the speech model files (~232 MB)"]
+    fn real_recognizer_transcribes_a_synthetic_voice() {
+        use std::f64::consts::TAU;
+        use std::path::Path;
+        let threads = crate::prepare::intra_threads();
+        let loaded = match std::env::var_os("MON_SPEECH_MODEL_DIR") {
+            Some(dir) => speech::Recognizer::load(
+                Path::new(&dir),
+                &speech::known_speech_models()[0],
+                threads,
+            ),
+            None => {
+                let d = Path::new("C:/tmp/mon-speech/models/whisper-base");
+                if !d.is_dir() {
+                    eprintln!("skipped: no speech model (set MON_SPEECH_MODEL_DIR)");
+                    return;
+                }
+                speech::Recognizer::load_files(
+                    &d.join("onnx/encoder_model_quantized.onnx"),
+                    &d.join("onnx/decoder_model_merged.onnx"),
+                    d,
+                    threads,
+                )
+            }
+        };
+        let mut recognizer = loaded.expect("the speech model loads");
+        // 3 s of a sung /a/ (20 harmonics, formants 700/1220/2600 Hz) on three notes, 1 s silence.
+        let formant = |f: f64| {
+            [
+                (700.0, 8.0, 130.0),
+                (1220.0, 6.0, 150.0),
+                (2600.0, 3.0, 250.0),
+            ]
+            .iter()
+            .map(|&(fc, a, bw)| a * (-((f - fc) / bw).powi(2)).exp())
+            .sum::<f64>()
+                + 1.0
+        };
+        let pcm: Vec<f32> = (0..64_000)
+            .map(|i| {
+                let t = i as f64 / 16_000.0;
+                let Some(f0) = [220.0, 247.0, 262.0].get(t as usize) else {
+                    return 0.0;
+                };
+                let x: f64 = (1..=20)
+                    .map(|k| {
+                        let f = f0 * k as f64;
+                        formant(f) / k as f64 * (TAU * f * t).sin()
+                    })
+                    .sum();
+                (0.02 * x) as f32
+            })
+            .collect();
+        let t: &mut dyn Transcriber = &mut recognizer;
+        let started = std::time::Instant::now();
+        let mut last = 0.0f32;
+        let segments = t
+            .transcribe(
+                &pcm,
+                Some("pt-br"),
+                &mut |f| last = f,
+                &AtomicBool::new(false),
+            )
+            .expect("transcribes");
+        eprintln!(
+            "real recognizer: {:.1} s, progress {last}, segments {segments:?}",
+            started.elapsed().as_secs_f64()
+        );
+        assert!(
+            segments
+                .iter()
+                .all(|s| s.start_ms <= s.end_ms && s.end_ms <= 30_000)
+        );
+        let cancelled = t.transcribe(&pcm, None, &mut |_| {}, &AtomicBool::new(true));
+        assert!(
+            matches!(cancelled, Err(TranscribeError::Cancelled)),
+            "{cancelled:?}"
+        );
     }
 }

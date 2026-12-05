@@ -150,3 +150,8 @@ Critérios:
   - **Ranking:** o seletor "Pontuação" (só afinação / afinação com letra / combinada). O padrão é o modo dos Ajustes.
   - **Testes:** fake-backend com os comandos de letra e de modelo de fala, Vitest e `e2e/lyrics.e2e.ts` (5 cenários, com axe).
 - 2026-12-05 — Regra nova do coordenador: o modo letra exige o teste de vazamento aprovado. Sem ele, `lyricsMode` fica off e o `lyricsReason` é "Faça o teste de vazamento (Ajustes) para pontuar pela letra.". Feito na UI (a linha "Exige o teste de vazamento aprovado." em Ajustes), no fake e no E2E (6º cenário).
+- 2026-12-05 — T-018-12, fechamento (Agente 4, `agent-4/speech`): o reconhecedor de verdade foi ligado.
+  - `live.rs`: `speech::Recognizer` implementa `Transcriber` (só o código primário do idioma: "pt-br" → "pt"; `SpeechError::Cancelled` → cancelado). O modelo carrega da pasta instalada (`speech_model::installed_dir` + `known_speech_models()`, `intra_threads()`) e fica em cache entre execuções. O modo letra entra em vigor quando a configuração aponta um modelo conhecido com todos os arquivos.
+  - `performance.rs`: o reamostrador agora é `speech::Resampler16k` (FIR em fluxo). O ~1 ms retido no filtro só desloca o trecho seguinte em ≤ 2 ms.
+  - `speech_model.rs`: a lista vem de `speech::known_speech_models()`.
+  - Teste `#[ignore]` `real_recognizer_transcribes_a_synthetic_voice`: carrega o modelo real (pasta instalada via `MON_SPEECH_MODEL_DIR`, ou a cópia de medição em `C:/tmp/mon-speech`) e transcreve uma vogal sintética de 4 s. Também confere o cancelamento.
