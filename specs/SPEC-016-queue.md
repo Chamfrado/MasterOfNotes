@@ -63,8 +63,8 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | todo |
-| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | todo |
+| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | done |
+| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
 | T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
@@ -73,3 +73,19 @@ Critérios:
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
+- 2026-12-05 — T-016-01/02 em `review` (Agente 2).
+  - `song-analysis` ganhou:
+    - `Separator::load_with_threads`;
+    - `instrumental`;
+    - `align_audio_ms`, que alinha a gravação inteira (cromas × cromas).
+  - **R4:** o alinhamento por notas contra um karaokê só com acompanhamento dá confiança de 0,00 a 0,02 (`docs/testing/auto-reference.md`). Por isso `reference_from_clip` alinha o instrumental do clipe (clipe − voz) com o áudio do karaokê. Essa troca foi aprovada pelo coordenador.
+  - Confianças nos testes sintéticos:
+
+    | Caso | Confiança |
+    |---|---|
+    | Mesmo áudio | 0,57 a 0,80 |
+    | Karaokê re-sintetizado | 0,62 |
+    | Outro tom | 0,01 a 0,12 |
+    | Andamento 3% diferente | 0,08 |
+
+  - O limiar de similaridade de 0,5 ainda não foi medido com clipes reais.

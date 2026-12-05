@@ -40,6 +40,17 @@ pub struct Separator {
 impl Separator {
     /// Loads `model_path` (already checked against `model`'s SHA-256 at install).
     pub fn load(model_path: &Path, model: &KnownModel) -> Result<Self, AnalysisError> {
+        Self::load_with_threads(model_path, model, 0)
+    }
+
+    /// [`Separator::load`] with at most `intra_threads` ONNX intra-op threads
+    /// (SPEC-016 R7: background jobs leave cores to live capture). 0 = ONNX
+    /// Runtime's default (one per physical core).
+    pub fn load_with_threads(
+        model_path: &Path,
+        model: &KnownModel,
+        intra_threads: usize,
+    ) -> Result<Self, AnalysisError> {
         if !crate::known_models().iter().any(|k| k.id == model.id) {
             return Err(AnalysisError::Model(format!(
                 "\"{}\" não é um modelo conhecido.",
@@ -55,6 +66,8 @@ impl Separator {
         let session = Session::builder(environment()?)
             .map_err(model_err)?
             .with_memory_pattern(false)
+            .map_err(model_err)?
+            .with_intra_threads(intra_threads)
             .map_err(model_err)?
             .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
             .map_err(model_err)?
