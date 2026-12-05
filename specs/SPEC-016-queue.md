@@ -69,7 +69,7 @@ Critérios:
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | done |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | done |
-| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | review |
+| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | done |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).

@@ -4,6 +4,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Adicionado
 - **Músicas do YouTube:** na Biblioteca, **Adicionar do YouTube** busca pelo nome ou aceita um link colado, e o app baixa o vídeo para a sua pasta de músicas (subpasta `YouTube`). Depois de baixada, a música funciona como qualquer outra: toca sem internet, tem ranking e histórico.
   - **Vídeo com a voz do cantor:** o app tira a voz (o vídeo vira karaokê) e usa essa voz para criar a referência das notas.

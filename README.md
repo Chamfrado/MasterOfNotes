@@ -4,11 +4,11 @@
 
 **Karaokê para Windows que dá nota à sua voz de verdade: nota por nota, comparando o que você canta com a melodia da música.**
 
-Use os seus próprios vídeos de karaokê. Funciona sem internet e sem conta.
+Use os seus vídeos de karaokê ou salve músicas do YouTube por link. Sem conta; a internet só é usada quando você pede (YouTube e atualizações).
 
 [![Versão](https://img.shields.io/github/v/release/Chamfrado/MasterOfNotes?include_prereleases&label=vers%C3%A3o&color=ff4f8b)](https://github.com/Chamfrado/MasterOfNotes/releases)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
-![Offline](https://img.shields.io/badge/funciona-offline-2ea44f)
+![Sem conta](https://img.shields.io/badge/sem-conta-2ea44f)
 [![CI](https://github.com/Chamfrado/MasterOfNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/Chamfrado/MasterOfNotes/actions/workflows/ci.yml)
 
 ### [⬇️ Baixar para Windows](https://github.com/Chamfrado/MasterOfNotes/releases) · [📖 Guia do usuário](docs/user/README.md) · [❓ Problemas e FAQ](docs/user/13-problemas-e-faq.md)
@@ -28,11 +28,13 @@ Use os seus próprios vídeos de karaokê. Funciona sem internet e sem conta.
 | 🎵 **Sua biblioteca, automática** | Escolha uma pasta com vídeos (MP4, WEBM, MOV, MKV) e o app monta o catálogo, com busca e atualização sozinha quando você adiciona ou remove arquivos. Os vídeos ficam onde estão. |
 | 🎯 **Nota de verdade** | Não é volume nem sorteio: o app detecta a nota que você canta e compara com a [melodia de referência](docs/user/05-referencia-melodica.md) (afinação, ritmo e sustentação). Vibrato e enfeites naturais não tiram ponto. |
 | 📊 **Feedback ao vivo** | Um painel discreto mostra a nota cantada, se está afinado e a pontuação parcial, sem cobrir a letra do vídeo. |
+| ▶️ **Músicas do YouTube** | Cole um link ou busque. O app baixa o vídeo, tira a voz e prepara a referência melódica sozinho. Em vídeos de karaokê, você escolhe o clipe oficial para extrair a melodia. As ferramentas (yt-dlp e ffmpeg) são instaladas só com o seu aceite. [Saiba mais](docs/user/15-musicas-do-youtube.md) |
+| 📱 **Fila pelo celular** | Na festa, todo mundo põe músicas na fila pelo celular (QR code, mesmo Wi-Fi), sem parar a música que está tocando. O app prepara a próxima enquanto a atual toca, e o placar da noite junta as notas de todos. [Saiba mais](docs/user/16-fila-e-celular.md) |
 | 🎉 **Modos para festa** | **Solo**, **Festa** (classificação pela média, para ser justa com quem cantou menos), **Duelo** e **Desafio**, com participantes locais e retomada de partida. |
 | 🏆 **Rankings e recordes** | Ranking por música e dificuldade, histórico de apresentações e recorde pessoal. |
 | 🎙️ **Microfone sob controle** | Calibração de ruído, medição de latência e teste de vazamento (garante que o app ouve você, e não a música das caixas). |
 | 📺 **Pronto para a TV** | Modo TV com letras e botões maiores e navegação pelas setas (funciona com controle remoto). |
-| 🔒 **Privado** | O áudio do microfone é analisado na hora e **nunca é gravado**. Nada sai do seu computador. |
+| 🔒 **Privado** | O áudio do microfone é analisado na hora e **nunca é gravado**. Sem conta e sem telemetria: a rede só é usada para o que você pede (YouTube, atualizações e a fila pelo celular, que fica só na sua rede local). |
 
 <table>
 <tr>
@@ -87,6 +89,7 @@ Detalhes, exemplos e limites: [Como a pontuação funciona](docs/user/07-pontuac
 | 5. [Referência melódica](docs/user/05-referencia-melodica.md) | 12. [Privacidade](docs/user/12-privacidade.md) |
 | 6. [Cantar](docs/user/06-cantar.md) | 13. [Problemas e FAQ](docs/user/13-problemas-e-faq.md) |
 | 7. [Como a pontuação funciona](docs/user/07-pontuacao.md) | 14. [Glossário](docs/user/14-glossario.md) |
+| 15. [Músicas do YouTube](docs/user/15-musicas-do-youtube.md) | 16. [Fila e celular](docs/user/16-fila-e-celular.md) |
 
 ---
 
@@ -95,7 +98,7 @@ Detalhes, exemplos e limites: [Como a pontuação funciona](docs/user/07-pontuac
 - Windows 10 ou 11, 64 bits (testado no Windows 11)
 - Microsoft Edge WebView2 (já vem no Windows 11)
 - Um microfone; **fones de ouvido** recomendados
-- Seus vídeos de karaokê e, para pontuar, a referência melódica de cada música (MIDI ou JSON)
+- Seus vídeos de karaokê ou links do YouTube; para pontuar, a referência melódica de cada música (importada, gravada cantando ou gerada automaticamente)
 
 ## 🐞 Encontrou um problema?
 
@@ -103,7 +106,7 @@ Veja [Problemas e FAQ](docs/user/13-problemas-e-faq.md) ou [abra uma issue](http
 
 ## ⚖️ Conteúdo de terceiros
 
-O app não inclui músicas, vídeos, letras nem referências de terceiros. Você é responsável pelos direitos do conteúdo que usa.
+O app não inclui músicas, vídeos, letras nem referências de terceiros. Você é responsável pelos direitos do conteúdo que usa. Baixar vídeos do YouTube pode violar os termos do YouTube e direitos autorais: o app só faz isso depois do seu aceite, e o uso é de sua responsabilidade ([detalhes](docs/user/15-musicas-do-youtube.md)).
 
 ---
 

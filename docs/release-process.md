@@ -8,6 +8,7 @@ Dono: coordenador (Agente 0). Vale para toda versão publicada.
 - 2026-11-23: o proprietário aprovou publicar a 0.1.4 (UltraStar, avisos de licença, workflow endurecido) e a 0.1.5 (correções de segurança B1, B3–B6), com os mesmos portões.
 - 2026-11-23: o proprietário aprovou publicar a 0.1.6 (aviso de falha do microfone; limpeza da auditoria Ponytail), com os mesmos portões.
 - 2026-11-23: o proprietário aprovou publicar a 0.1.7 (aviso de voz fraca salvo, `cargo deny` no CI, `cookie`/`url` atualizados, limpezas), com os mesmos portões.
+- 2026-12-05: o proprietário pediu e autorizou a 0.2.0 (músicas do YouTube, fila com preparo automático, acesso pelo celular na rede local), com release no fim do ciclo, com os mesmos portões.
 
 ## Portões (todos obrigatórios)
 1. **Escopo fechado:** tarefas da versão em `done` nas specs; nada pela metade em `main`.
