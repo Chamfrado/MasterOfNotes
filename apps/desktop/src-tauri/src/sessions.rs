@@ -543,10 +543,16 @@ fn duel_result(conn: &Connection, rounds: &[Round]) -> AppResult<Option<DuelResu
     }))
 }
 
+/// History, newest first. A queue session without rounds is left out: `get_queue` creates
+/// the next one as soon as the Fila screen opens, before anyone sings.
 pub fn list_sessions(conn: &Connection) -> AppResult<Vec<GameSession>> {
     let ids: Vec<i64> = conn
-        .prepare("SELECT id FROM game_sessions ORDER BY started_ms DESC, id DESC")?
-        .query_map([], |r| r.get(0))?
+        .prepare(
+            "SELECT id FROM game_sessions g
+             WHERE g.mode <> ?1 OR EXISTS (SELECT 1 FROM rounds r WHERE r.session_id = g.id)
+             ORDER BY started_ms DESC, id DESC",
+        )?
+        .query_map([QUEUE_MODE], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     ids.into_iter().map(|id| get_session(conn, id)).collect()
 }
@@ -1068,6 +1074,8 @@ mod tests {
             )
             .unwrap();
         let sid = e.conn.last_insert_rowid();
+        // Opened by the Fila screen, nobody sang yet: not in the history.
+        assert!(list_sessions(&e.conn).unwrap().is_empty());
         let run = |e: &Env, pos: i64, song: &str, pid: i64, competitive: bool, score: f64| {
             e.conn
                 .execute(
@@ -1110,7 +1118,8 @@ mod tests {
             [Some(60.0), Some(70.0), Some(80.0)],
             "training counts"
         );
-        assert_eq!(list_sessions(&e.conn).unwrap()[0].mode, "queue");
+        let listed = list_sessions(&e.conn).unwrap();
+        assert_eq!((listed.len(), listed[0].mode.as_str()), (1, "queue"));
         // Other sessions: no scoreboard; the official ranking only has the competitive run.
         let solo = create_session(&mut e.conn, args(GameMode::Solo, &[], &["s4"])).unwrap();
         assert_eq!((solo.mode.as_str(), solo.scoreboard), ("solo", None));

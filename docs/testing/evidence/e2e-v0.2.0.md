@@ -196,9 +196,15 @@ Para o teste de limite, esperei a janela de 60 s depois da adição feita pela p
 - **Nenhum dos 4 tokens** gerados aparece no log nem no stdout do app.
 - O servidor do celular registra só "phone access on port 41420" e "phone access off".
 
-## Observações (não são bugs; o coordenador decide)
+## Observações e decisões do coordenador
 
-- **O1.** Logo depois de "Encerrar a noite", o Histórico já mostra uma sessão de fila nova e vazia, "Em andamento". Ao reabrir a tela Fila, `get_queue` cria a próxima sessão na hora (`queue.rs:96-111`). Sugestão: criar só na primeira adição, ou esconder no Histórico a sessão de fila sem rodadas.
+| # | Decisão |
+|---|---|
+| O1 | Corrigida (sessions.rs): `list_sessions` deixa de fora a sessão de fila sem rodadas, e o `get_queue` não mudou |
+| O2, O3, O4, O6 | Ficam como estão. No O6, o empate divide a posição, e isso está correto |
+| O5 | Fica como está nesta versão; é um **problema conhecido** |
+
+- **O1.** Logo depois de "Encerrar a noite", o Histórico já mostrava uma sessão de fila nova e vazia, "Em andamento". Ao reabrir a tela Fila, `get_queue` cria a próxima sessão na hora (`queue.rs:96-111`). A correção vale também para a lista "em andamento" da tela Jogar.
 - **O2.** Ao colar um link, o aviso diz "Preparando “<URL>”" e o card do job mostra a URL até o download trazer o título. É cosmético.
 - **O3.** Depois de escolher o clipe (R4), a primeira consulta, em menos de 1 s, mostrou `preparing/decode` antes de `downloading`: a etapa antiga do job aparece por um instante. É cosmético.
 - **O4.** A detecção de karaokê sem voz só acontece depois da separação inteira (~86–94 s). Funciona, mas o usuário espera esse tempo para saber que precisa do clipe.
