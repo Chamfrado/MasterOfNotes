@@ -63,8 +63,8 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | review |
-| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | review |
+| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | done |
+| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
 | T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
