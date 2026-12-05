@@ -46,5 +46,5 @@ Critérios:
 - 2026-12-05, Agente 1: T-019-03 em `review`. `speech_model.rs` tem `get_speech_model_status`, `install_speech_model(acceptTerms, onProgress)` e `remove_speech_model`.
   - **Padrão do `tools.rs`:** download HTTPS com progresso, tamanho + SHA-256 de cada arquivo, staging `<id>.new` e troca atômica em `app_data/models/speech/<id>/`, depois `settings.speechModel`.
   - **Erros:** hash errado → `tool_checksum_mismatch` e nada instalado (teste com servidor local e arquivos sintéticos). Modelo em uso ao remover → `busy` com mensagem.
-  - **Lista de modelos:** vazia em produção até o `crates/speech` fixar URL + SHA (T-019-01/02). Sem modelo conhecido, `install_speech_model` devolve `not_found` com mensagem.
+  - **Lista de modelos:** whisper-base "mix" do Agente 2 (T-019-01, provisória até a checagem com voz cantada): 5 arquivos, 232 MB, revisão do HF fixada. Tamanhos e SHA-256 conferidos de ponta a ponta pelo caminho do app (`real_install_pinned_model`, #[ignore], rodado em 2026-12-05). O `id` = SHA-256 do decoder (sugestão do Agente 2) aguarda o coordenador. Vira `speech::known_speech_models()` quando o crate entrar em main.
   - **`installed_dir(app)`** fica pronto para o reconhecedor carregar o modelo.

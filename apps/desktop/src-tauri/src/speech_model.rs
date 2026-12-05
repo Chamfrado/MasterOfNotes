@@ -31,10 +31,61 @@ pub struct KnownSpeechModel {
     pub languages: &'static [&'static str],
 }
 
-// ponytail: empty until crates/speech pins URLs + SHA-256 (T-019-01/02); then
-// `speech::known_speech_models()`. The install path is tested with a local list.
+/// Pinned revision of the Hugging Face repo + file path.
+macro_rules! whisper_base {
+    ($path:literal) => {
+        concat!(
+            "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/",
+            $path
+        )
+    };
+}
+
+// ponytail: local copy of the list Agent 2 measured (T-019-01, provisional until the sung-voice
+// check); replaced by `speech::known_speech_models()` when crates/speech is in main.
+const KNOWN: &[KnownSpeechModel] = &[KnownSpeechModel {
+    // Package id: SHA-256 of the decoder (suggested by Agent 2; pending the coordinator).
+    id: "514903744bb1b45803ec571af99b31110491c6f77b0a154825866995fb124b73",
+    name: "Whisper base (multilíngue)",
+    files: &[
+        (
+            "encoder_model_quantized.onnx",
+            whisper_base!("onnx/encoder_model_quantized.onnx"),
+            23_201_314,
+            "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+        ),
+        (
+            "decoder_model_merged.onnx",
+            whisper_base!("onnx/decoder_model_merged.onnx"),
+            208_521_528,
+            "514903744bb1b45803ec571af99b31110491c6f77b0a154825866995fb124b73",
+        ),
+        (
+            "config.json",
+            whisper_base!("config.json"),
+            2_243,
+            "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b",
+        ),
+        (
+            "generation_config.json",
+            whisper_base!("generation_config.json"),
+            3_832,
+            "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0",
+        ),
+        (
+            "vocab.json",
+            whisper_base!("vocab.json"),
+            1_036_584,
+            "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+        ),
+    ],
+    page_url: "https://huggingface.co/onnx-community/whisper-base",
+    license: "MIT (pesos do OpenAI Whisper)",
+    languages: &["pt", "en"],
+}];
+
 fn known() -> &'static [KnownSpeechModel] {
-    &[]
+    KNOWN
 }
 
 /// Mirrors `KnownSpeechModel` in ipc.ts.
@@ -440,6 +491,33 @@ mod tests {
                 m.files
                     .iter()
                     .all(|f| f.1.starts_with("https://") && f.3.len() == 64)
+            );
+        }
+    }
+
+    /// Network (~232 MB): installs the pinned model over HTTPS through the app's own path
+    /// (size + SHA-256 per file, swap) into a temp folder that is deleted at the end.
+    #[test]
+    #[ignore = "downloads the pinned speech model (~232 MB) from huggingface.co"]
+    fn real_install_pinned_model() {
+        let (tmp, db) = db();
+        let root = tmp.path().join("speech");
+        let model = &known()[0];
+        let got = tauri::async_runtime::block_on(install_into(
+            &tools::http_client().unwrap(),
+            &db,
+            &root,
+            model,
+            &|_| {},
+        ))
+        .unwrap();
+        assert_eq!(got.id, model.id);
+        for (name, _, size, _) in model.files {
+            assert_eq!(
+                std::fs::metadata(root.join(model.id).join(name))
+                    .unwrap()
+                    .len(),
+                *size
             );
         }
     }
