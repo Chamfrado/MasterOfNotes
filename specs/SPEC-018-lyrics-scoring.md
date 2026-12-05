@@ -243,3 +243,4 @@ Critérios:
   - Assim, um "X de Y" menor que Y − |Faltou| fica explicado.
   - O fake devolve `extraWords: 0`.
   - Testes: Vitest, uma linha dentro da tolerância e outra acima.
+- 2026-12-05 — `extraWords` (Agente 4, `agent-4/extra-words`): `LyricsLineResult.extra_words` (`#[serde(default)]`, `extraWords` no JSON) = as palavras reconhecidas sem par que foram contadas para a linha. São as mesmas que a penalidade do #3 usa. Linha gravada antes do campo lê 0. Testes: spam (≥ 10 extras por linha), extras honestos [2, 2, 0, 0] e serde (nome e valor padrão).

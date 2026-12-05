@@ -389,6 +389,8 @@ fn stopword_spam_earns_almost_nothing() {
     let (gate, _) = scores(&pitch, &l);
     assert!(l.ratio <= 0.15, "ratio {}", l.ratio);
     assert!(gate <= 15.0, "gate {gate}");
+    // Every spam word without a pair is charged to its line.
+    assert!(l.lines.iter().all(|x| x.extra_words >= 10), "{:?}", l.lines);
 }
 
 /// QA #3 golden: the whole lyric backwards (line order) in one long segment.
@@ -457,6 +459,16 @@ fn a_few_extra_words_cost_nothing() {
     );
     let got: Vec<_> = l.lines.iter().map(|x| x.words_hit).collect();
     assert_eq!(got, [5, 3, 5, 4], "split \"de vagar\" misses one word only");
+    // The extras each line was charged ("oh yeah"; "de vagar"), shown by the UI.
+    let extra: Vec<_> = l.lines.iter().map(|x| x.extra_words).collect();
+    assert_eq!(extra, [2, 2, 0, 0]);
+    let json = serde_json::to_value(&l.lines[0]).unwrap();
+    assert_eq!(json["extraWords"], 2);
+    // Lines saved before the field read as 0.
+    let mut old = json.clone();
+    old.as_object_mut().unwrap().remove("extraWords");
+    let back: scoring_engine::LyricsLineResult = serde_json::from_value(old).unwrap();
+    assert_eq!(back.extra_words, 0);
 }
 
 /// QA #7: only segments near a line are kept, and they give the same score.
