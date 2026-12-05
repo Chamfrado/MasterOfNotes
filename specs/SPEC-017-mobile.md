@@ -52,7 +52,7 @@ Critérios:
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | done |
-| T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | todo |
+| T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | review |
 | T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | todo |
 
 ## STATUS
@@ -71,3 +71,4 @@ Criada em 2026-12-05 (coordenador).
   - `GET /api/jobs/<id>/suggestions` (só para jobs da fila ativa);
   - `AddToQueue.title` repassado ao `create_job`, e a URL é usada quando ele não vem.
   - Códigos de erro extras da API: `unauthorized` 401, `forbidden` 403, `too_large` 413, `rate_limited` 429, `busy` 409.
+- 2026-12-05, Agente 3: T-017-02 em `review`. Cartão "Celular" na Fila e em Ajustes (QR como `<img>` data:, URL em texto, novo código, desligar). `mobile.html` + `src/mobile/**` como segunda entrada do Vite (o bundle não tem `@tauri-apps/*`): token de `?t=` na sessão, fila a cada 2 s, biblioteca/YouTube/link, clipe oficial, erros como `role="alert"`, 320 px e alvos ≥ 44 px. Vitest + `e2e/mobile.e2e.ts` (API simulada por `page.route`, com axe).

@@ -16,6 +16,9 @@ export default defineConfig(() => ({
     testTimeout: 15_000,
   },
 
+  // Two pages: the app and the phone page served over the local network (SPEC-017, lan.rs serves dist/mobile.html at "/").
+  build: { rolldownOptions: { input: { main: "index.html", mobile: "mobile.html" } } },
+
   // Tauri: keep Rust errors on screen, fixed port (tauri.conf.json devUrl), don't watch src-tauri.
   clearScreen: false,
   server: {

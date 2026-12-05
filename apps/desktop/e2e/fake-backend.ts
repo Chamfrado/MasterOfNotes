@@ -10,14 +10,24 @@ import type {
   AutoReferenceProgress,
   GameSession,
   InstalledSeparationModel,
+  InstalledTools,
   KnownSeparationModel,
+  KnownTool,
+  LanInfo,
   MelodyReference,
+  NightScore,
   Participant,
   PerformanceOutcome,
+  QueueItem,
+  QueueState,
   RefNote,
   Round,
+  Song,
+  SongJob,
   Standing,
   StartPerformance,
+  ToolsStatus,
+  YoutubeResult,
 } from "../src/lib/ipc";
 
 /** Invented entry (Law 19) standing in for song_analysis::known_models(). */
@@ -30,6 +40,25 @@ export const knownModel: KnownSeparationModel = {
   sourceUrl: "https://example.org/separador-exemplo/separador-exemplo-v1.onnx",
   license: "Uso pessoal e não comercial; confira os termos na fonte.",
 };
+/** Invented stand-ins for tools.rs's pinned list (Law 19: no real URLs or hashes needed by the UI). */
+export const knownTools: KnownTool[] = [
+  { name: "ytDlp", version: "2026.11.01", sizeBytes: 18_874_368, sourceUrl: "https://example.org/yt-dlp/releases", license: "Unlicense (domínio público)" },
+  { name: "ffmpeg", version: "7.1", sizeBytes: 83_886_080, sourceUrl: "https://example.org/ffmpeg/builds", license: "GPL; código-fonte na página oficial" },
+];
+export const installedTools: InstalledTools = { ytDlpVersion: "2026.11.01", ffmpegVersion: "7.1", acceptedMs: Date.UTC(2026, 11, 5, 12) };
+/** A queue item as the fake stores it: the job is joined (and playability derived) on read, like queue.rs. */
+type FakeItem = Omit<QueueItem, "job" | "playable" | "referenceStatus"> & { jobId: number | null };
+
+declare global {
+  interface Window {
+    /** Test controls of the fake (SPEC-016 jobs run in Rust; specs move them by hand). */
+    __E2E_FAKE__?: { setJob: (id: number, patch: Partial<SongJob>) => void };
+  }
+}
+/** Moves a preparation job (e.g. downloading → ready) and emits `queue://changed`, as jobs.rs does. */
+export const setJob = (page: Page, id: number, patch: Partial<SongJob>) =>
+  page.evaluate(([id, patch]) => window.__E2E_FAKE__?.setJob(id, patch), [id, patch] as const);
+
 /** SPEC-012 R3. */
 export const NO_VOICE_REASON =
   "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um MIDI.";
@@ -53,6 +82,12 @@ interface Db {
   separationModel: InstalledSeparationModel | null;
   generated: Generated[];
   alignments: AlignProposal[];
+  /** SPEC-015/016/017. */
+  tools: InstalledTools | null;
+  jobs: SongJob[];
+  queue: { sessionId: number; items: FakeItem[] } | null;
+  lan: LanInfo | null;
+  lanCodes: number;
 }
 
 export interface FakeOptions {
@@ -78,6 +113,12 @@ export interface FakeOptions {
   /** UltraStar .txt files the "user" can pick, by file name (the fake does not parse: scoring_engine::import_ultrastar does).
    * A file not listed here is refused like an unreadable one. */
   ultrastar?: Record<string, UltraStarFile>;
+  /** yt-dlp + ffmpeg already installed when the app opens. */
+  tools?: InstalledTools | null;
+  /** search_youtube results; a query with "clipe oficial" (the official-clip step) gets `clips`, as do suggest_original_clips. */
+  youtube?: { results: YoutubeResult[]; clips: YoutubeResult[] };
+  /** Pause between install_tools progress messages (default 100 ms). */
+  toolsStepMs?: number;
 }
 /** What import_ultrastar gives for one file: its P1 notes (and whether it was a duet), or the invalid line. */
 type UltraStarFile = { notes: RefNote[]; duet?: boolean } | { line: number; message: string };
@@ -85,8 +126,8 @@ type UltraStarFile = { notes: RefNote[]; duet?: boolean } | { line: number; mess
 export const DUET_NOTICE = "Arquivo de dueto: importamos a parte do primeiro cantor.";
 
 export async function installFakeBackend(page: Page, scores: number[], options: FakeOptions = {}) {
-  const opts = { knownModels: [knownModel], generateStepMs: 150, ...options };
-  await page.addInitScript(({ scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE }) => {
+  const opts = { knownModels: [knownModel], generateStepMs: 150, toolsStepMs: 100, youtube: { results: [], clips: [] }, ...options };
+  await page.addInitScript(({ scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE, knownTools }) => {
     const KEY = "e2e-fake-db";
     const load = (): Db =>
       JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {
@@ -101,6 +142,11 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         separationModel: opts.separationModel ?? null,
         generated: opts.generated ?? [],
         alignments: opts.alignments ?? [],
+        tools: opts.tools ?? null,
+        jobs: [],
+        queue: null,
+        lan: null,
+        lanCodes: 0,
       };
     const fail = (message: string, code = "TEST") => {
       throw { code, message };
@@ -159,6 +205,66 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       rows.sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.average - a.average || b.total - a.total || a.participantId - b.participantId);
       rows.forEach((r, i) => (r.rank = i + 1));
       return rows;
+    };
+
+    // ---------- SPEC-015/016/017 helpers ----------
+    const listeners: Record<string, number[]> = {};
+    const emit = (event: string) => (listeners[event] ?? []).forEach((id) => runCallback(id, { event, id, payload: null }));
+    /** tx + `queue://changed` after the reply, like jobs.rs/queue.rs emitting on every change. */
+    const changed = <T,>(fn: (db: Db) => T): T => {
+      const out = tx(fn);
+      setTimeout(() => emit("queue://changed"));
+      return out;
+    };
+    const toolsStatus = (db: Db): ToolsStatus => ({ known: knownTools, installed: db.tools });
+    const needTools = () => {
+      if (!load().tools) fail("Instale as ferramentas do YouTube em Ajustes → YouTube.", "tools_not_installed");
+    };
+    const songs = () => fromSpec<Song[]>("list_songs") ?? [];
+    const findJob = (db: Db, id: unknown) => db.jobs.find((j) => j.id === id) ?? fail("Preparo não encontrado.", "not_found");
+    /** jobs.rs create_job: one job per video; an existing one is returned (SPEC-016 R1). */
+    const upsertJob = (db: Db, url: string, originalUrl: string | null, title?: string): SongJob => {
+      if (!/^(https?:\/\/)?([a-z]+\.)?(youtube\.com|youtu\.be)\//i.test(url)) fail("Esse link não é de um vídeo do YouTube.", "invalid_input");
+      if (!db.tools) fail("Instale as ferramentas do YouTube em Ajustes → YouTube.", "tools_not_installed");
+      const existing = db.jobs.find((j) => j.sourceUrl === url);
+      if (existing) return existing;
+      // jobs.rs: the title passed in (search result), else the URL, until the download gives the real one.
+      const j: SongJob = { id: db.nextId++, sourceUrl: url, originalUrl, title: title ?? url, status: "waiting", stage: null, fraction: 0, songId: null, message: null };
+      db.jobs.push(j);
+      setTimeout(() => emit("queue://changed"));
+      return j;
+    };
+    const queueOf = (db: Db) => (db.queue ??= { sessionId: db.nextId++, items: [] });
+    const item = (db: Db, id: unknown) => queueOf(db).items.find((i) => i.id === id) ?? fail("Item não encontrado.", "not_found");
+    /** queue.rs queue_state: job joined, playability derived, scoreboard = best per person (SPEC-016 R6). */
+    const queueState = (db: Db): QueueState => {
+      const q = queueOf(db);
+      const items: QueueItem[] = [...q.items]
+        .sort((a, b) => a.position - b.position)
+        .map(({ jobId, ...i }) => {
+          const j = db.jobs.find((x) => x.id === jobId) ?? null;
+          const songId = i.songId ?? j?.songId ?? null;
+          const playable = songId != null && (!j || ["ready", "needsOriginal", "noReference"].includes(j.status));
+          return { ...i, songId, job: j, playable, referenceStatus: songs().find((s) => s.id === songId)?.referenceStatus ?? "none" };
+        });
+      const best = new Map<number, NightScore>();
+      for (const i of q.items)
+        if (i.score != null && i.participantId != null) {
+          const cur = best.get(i.participantId);
+          const name = db.participants.find((p) => p.id === i.participantId)?.name ?? i.singerName;
+          best.set(i.participantId, { rank: 0, participantId: i.participantId, name, best: Math.max(cur?.best ?? 0, i.score), runs: (cur?.runs ?? 0) + 1 });
+        }
+      const scoreboard = [...best.values()].sort((a, b) => b.best - a.best);
+      scoreboard.forEach((r, n) => (r.rank = n + 1));
+      return { sessionId: q.sessionId, items, scoreboard };
+    };
+    const lanInfo = (n: number): LanInfo => {
+      const url = `http://192.168.0.10:41420/?t=${n.toString(16).padStart(32, "0")}`;
+      return {
+        url,
+        port: 41420,
+        qrSvg: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4"><rect width="4" height="4" fill="#fff"/><rect width="2" height="2" fill="#000"/></svg>',
+      };
     };
 
     const handlers: NonNullable<Window["__E2E_HANDLERS__"]> = {
@@ -243,8 +349,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         }),
 
       // ---------- SPEC-012: separation model, song audio, automatic reference and alignment ----------
-      get_settings: () => ({ ...fromSpec<AppSettings>("get_settings"), separationModel: load().separationModel }),
-      update_settings: () => ({ ...fromSpec<AppSettings>("update_settings"), separationModel: load().separationModel }),
+      get_settings: () => ({ ...fromSpec<AppSettings>("get_settings"), separationModel: load().separationModel, youtubeTools: load().tools }),
+      update_settings: () => ({ ...fromSpec<AppSettings>("update_settings"), separationModel: load().separationModel, youtubeTools: load().tools }),
       list_known_separation_models: () => opts.knownModels,
       install_separation_model: ({ filePath, acceptTerms }) =>
         tx((db) => {
@@ -364,6 +470,13 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
             r.score = score;
             s.standings = standings(s);
           }
+          // SPEC-016 R5: a queue round settles its item (done, with the score) and the queue changes.
+          const q = db.queue?.items.find((i) => i.roundId != null && i.roundId === roundId);
+          if (q) {
+            q.status = "done";
+            q.score = score;
+            setTimeout(() => emit("queue://changed"));
+          }
           return {
             performanceId: db.nextId++,
             competitive: true,
@@ -373,7 +486,132 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
             songRecord: null,
           };
         }),
+
+      // ---------- events: listeners are kept so the fake can emit (queue://changed) ----------
+      "plugin:event|listen": ({ event, handler }) => {
+        (listeners[String(event)] ??= []).push(Number(handler));
+        return Number(handler);
+      },
+
+      // ---------- SPEC-015: YouTube tools and songs from links ----------
+      get_tools_status: () => toolsStatus(load()),
+      install_tools: async ({ acceptTerms, onProgress }) => {
+        if (acceptTerms !== true) fail("Marque o aceite para instalar as ferramentas do YouTube.", "terms_not_accepted");
+        let index = 0;
+        for (const t of knownTools)
+          for (const fraction of [0, 0.5, 1]) {
+            runCallback((onProgress as { id: number }).id, { index: index++, message: { tool: t.name, fraction } });
+            await new Promise((resolve) => setTimeout(resolve, opts.toolsStepMs));
+          }
+        return tx((db) => {
+          db.tools = { ytDlpVersion: knownTools[0].version, ffmpegVersion: knownTools[1].version, acceptedMs: Date.UTC(2026, 11, 5, 12) };
+          return toolsStatus(db);
+        });
+      },
+      update_yt_dlp: () =>
+        tx((db) => {
+          if (!db.tools) fail("Instale as ferramentas do YouTube em Ajustes.", "tools_not_installed");
+          db.tools = { ...(db.tools as InstalledTools), ytDlpVersion: "2026.12.01" };
+          return toolsStatus(db);
+        }),
+      remove_tools: () => tx((db) => void (db.tools = null)),
+      search_youtube: ({ query }) => {
+        needTools();
+        return /clipe oficial/i.test(String(query)) ? opts.youtube.clips : opts.youtube.results;
+      },
+
+      // ---------- SPEC-016: preparation jobs ----------
+      // ❓ addYoutubeSong carries no title in the contract; the fake shows the search result's (Rust may show the URL until the download).
+      add_youtube_song: ({ url, originalUrl }) =>
+        tx((db) => upsertJob(db, String(url), (originalUrl as string | null) ?? null, [...opts.youtube.results, ...opts.youtube.clips].find((r) => r.url === url)?.title)),
+      list_song_jobs: () => load().jobs,
+      suggest_original_clips: () => {
+        needTools();
+        return opts.youtube.clips;
+      },
+      choose_original_clip: ({ jobId, url }) =>
+        changed((db) => Object.assign(findJob(db, jobId), { originalUrl: String(url), status: "waiting", stage: null, fraction: 0, message: null })),
+      retry_song_job: ({ jobId }) => changed((db) => Object.assign(findJob(db, jobId), { status: "waiting", stage: null, fraction: 0, message: null })),
+
+      // ---------- SPEC-016: karaoke queue ----------
+      get_queue: () => tx((db) => queueState(db)),
+      add_to_queue: ({ args }) =>
+        changed((db) => {
+          const a = args as { singer: string; songId?: string; url?: string; title?: string; originalUrl?: string | null };
+          const singer = String(a.singer ?? "").trim();
+          if (!singer || singer.length > 40) fail("O nome de quem canta deve ter de 1 a 40 caracteres.", "invalid_input");
+          const q = queueOf(db);
+          if (q.items.filter((i) => i.status === "queued").length >= 100) fail("A fila já tem 100 músicas.", "queue_full");
+          const j = a.url ? upsertJob(db, a.url, a.originalUrl ?? null, a.title) : null;
+          const title = j?.title ?? songs().find((s) => s.id === a.songId)?.title ?? fail("Música não encontrada.", "not_found");
+          const position = Math.max(0, ...q.items.map((i) => i.position)) + 1;
+          q.items.push({ id: db.nextId++, position, singerName: singer, participantId: null, songId: a.songId ?? null, jobId: j?.id ?? null, title, status: "queued", roundId: null, score: null });
+          return queueState(db);
+        }),
+      remove_queue_item: ({ id }) =>
+        changed((db) => {
+          const q = queueOf(db);
+          q.items = q.items.filter((i) => i.id !== id);
+          return queueState(db);
+        }),
+      move_queue_item: ({ id, toPosition }) =>
+        changed((db) => {
+          const all = [...queueOf(db).items].sort((a, b) => a.position - b.position);
+          const from = all.findIndex((i) => i.id === id);
+          const to = all.findIndex((i) => i.position === toPosition);
+          if (from < 0 || to < 0) fail("Item não encontrado.", "not_found");
+          all.splice(to, 0, ...all.splice(from, 1));
+          all.forEach((i, n) => (i.position = n + 1));
+          return queueState(db);
+        }),
+      skip_queue_item: ({ id }) =>
+        changed((db) => {
+          item(db, id).status = "skipped";
+          return queueState(db);
+        }),
+      start_queue_item: ({ id }) =>
+        changed((db) => {
+          const q = queueOf(db);
+          const it = item(db, id);
+          const view = queueState(db).items.find((i) => i.id === id);
+          if (!view?.playable || !view.songId) fail("Esta música ainda está sendo preparada.", "not_ready");
+          const name = it.singerName;
+          const p = db.participants.find((x) => x.name.toLowerCase() === name.toLowerCase()) ?? { id: db.nextId++, name };
+          if (!db.participants.includes(p)) db.participants.push(p);
+          Object.assign(it, { status: "playing", participantId: p.id, roundId: db.nextId++ });
+          return { sessionId: q.sessionId, roundId: it.roundId as number, songId: view?.songId as string, participantId: p.id };
+        }),
+      end_queue: () =>
+        changed((db) => {
+          const state = queueState(db);
+          db.sessions.push({
+            id: state.sessionId,
+            mode: "queue",
+            name: null,
+            status: "completed",
+            config: { difficulty: "normal", seed: 0 },
+            startedMs: Date.UTC(2026, 11, 5, 20),
+            completedMs: Date.UTC(2026, 11, 5, 23),
+            rounds: [],
+            standings: [],
+            scoreboard: state.scoreboard,
+          });
+          db.queue = null;
+        }),
+
+      // ---------- SPEC-017: phone access ----------
+      get_lan_status: () => load().lan,
+      start_lan_server: () => tx((db) => (db.lan = lanInfo(++db.lanCodes))),
+      stop_lan_server: () => tx((db) => void (db.lan = null)),
+      regenerate_lan_code: () =>
+        tx((db) => {
+          if (!db.lan) fail("O acesso pelo celular está desligado.", "lan_off");
+          return (db.lan = lanInfo(++db.lanCodes));
+        }),
     };
     window.__E2E_HANDLERS__ = handlers;
-  }, { scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE });
+    window.__E2E_FAKE__ = {
+      setJob: (id, patch) => void changed((db) => Object.assign(findJob(db, id), patch)),
+    };
+  }, { scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE, knownTools });
 }
