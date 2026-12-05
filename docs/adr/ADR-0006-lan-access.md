@@ -7,7 +7,7 @@
 Durante uma festa, as pessoas querem pôr músicas na fila sem parar a que está tocando e sem ir ao PC. Todo mundo está no mesmo Wi-Fi.
 
 ## Decisão
-1. **Servidor HTTP embutido no app**, desligado por padrão. O host liga na tela da Fila ou em Ajustes. Roda numa thread própria (`tiny_http`, MIT/Apache, síncrono), fora da thread de UI e do áudio (Lei 08).
+1. **Servidor HTTP embutido no app**, desligado por padrão. O host liga na tela da Fila ou em Ajustes. Roda em threads próprias, fora da thread de UI e do áudio (Lei 08). Servidor mínimo com `std::net::TcpListener` + `httparse`: cabeçalho de até 8 KB, corpo de até 4 KB, prazo de 5 s, um pedido por conexão e até 16 conexões. O `tiny_http` foi descartado na QA da v0.2.0, porque não tinha limite de cabeçalho nem timeout ([qa-v0.2.0.md](../testing/evidence/qa-v0.2.0.md)).
 2. **Acesso por QR code** com a URL `http://<ip-da-rede-local>:<porta>/?t=<token>`.
    - O token tem 128 bits aleatórios.
    - Muda a cada vez que o servidor liga e em "Gerar novo código", o que derruba todos os celulares.

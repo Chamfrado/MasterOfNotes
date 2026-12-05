@@ -352,5 +352,5 @@ Toda rota `/api/*` exige `Authorization: Bearer <token>` e origem de IP privado.
 | `POST /api/queue` | `AddToQueue` | `201 QueueState` |
 | `POST /api/jobs/<id>/original` | `{ url }` | `SongJob` |
 
-Códigos de erro: 400 entrada inválida, 401 `unauthorized`, 403 `forbidden` (origem), 404, 409 `busy` (escolher o clipe de um job em preparo), 413 `too_large` (corpo > 4 KB), 429 `rate_limited`, 503 `tools_not_installed` (busca e sugestões).
+Códigos de erro: 400 entrada inválida, 401 `unauthorized`, 403 `forbidden` (origem), 404, 409 `busy` (escolher o clipe de um job em preparo), 411 (POST sem `Content-Length`), 413 `too_large` (corpo > 4 KB), 431 (cabeçalho > 8 KB ou > 32 campos), 429 `rate_limited`, 503 `tools_not_installed` (busca e sugestões). `Transfer-Encoding` → 400. Um pedido por conexão (`Connection: close`), 5 s para ler o pedido, até 16 conexões simultâneas.
 Limites por IP e minuto: 20 adições (escolher clipe também conta) e 10 buscas no YouTube (sugestões também contam). `GET /api/library` com `q` vazio lista as 50 primeiras músicas; as sugestões só valem para jobs de itens da fila ativa.

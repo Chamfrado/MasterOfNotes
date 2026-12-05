@@ -135,6 +135,7 @@ describe("Settings", () => {
     vi.mocked(ipc.updateSettings).mockImplementation((p) => Promise.resolve({ ...base, ...p }));
     wrap(<Settings />);
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Dificuldade" }), "hard");
+    expect(screen.getByText("Nada é instalado sem você confirmar. Fora isso, o app só usa a internet quando você baixa músicas do YouTube.")).toBeInTheDocument();
     expect(ipc.updateSettings).toHaveBeenCalledWith({ difficulty: "hard" });
     await userEvent.click(screen.getByRole("switch", { name: /Procurar também nas subpastas/ }));
     expect(ipc.updateSettings).toHaveBeenCalledWith({ recursiveScan: false });
@@ -177,6 +178,10 @@ describe("Home update consent", () => {
   it("asks once; yes turns on autoCheckUpdates", async () => {
     vi.mocked(ipc.updateSettings).mockResolvedValue({ ...base, autoCheckUpdates: true, updateConsentAsked: true });
     const { unmount } = wrap(<Home />);
+    // Since 0.2.0 updates are not the only internet use (YouTube): the text must not claim otherwise.
+    expect(await screen.findByRole("region", { name: "Atualizações automáticas" })).toHaveTextContent(
+      "Fora isso, o app só usa a internet quando você baixa músicas do YouTube.",
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Sim, verificar" }));
     expect(ipc.updateSettings).toHaveBeenCalledWith({ autoCheckUpdates: true, updateConsentAsked: true });
     expect(screen.queryByRole("region", { name: "Atualizações automáticas" })).not.toBeInTheDocument();

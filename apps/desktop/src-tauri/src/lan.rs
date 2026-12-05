@@ -1,16 +1,18 @@
 //! Phone access over the local network (SPEC-017, ADR-0006, T-017-01).
 //!
-//! A `tiny_http` server on a few worker threads (never the UI or audio threads), off by
-//! default. Every `/api/*` call needs the bearer token from the QR code (128 random bits,
-//! memory only, compared in constant time) and must come from a private, link-local or
-//! loopback address. Only `mobile.html` and `/assets/*` of the app bundle are served.
-//! HTTP API: contracts.md §5.
+//! A minimal HTTP/1.1 server on `std::net` + `httparse` (never the UI or audio threads), off
+//! by default: one request per connection (`Connection: close`), head read into a fixed
+//! buffer, body only by `Content-Length`, socket timeouts and a cap on connections, so a
+//! phone on the Wi-Fi cannot exhaust memory or threads (T-018-02). Every `/api/*` call needs
+//! the bearer token from the QR code (128 random bits, memory only, compared in constant
+//! time) and must come from a private, link-local or loopback address. Only `mobile.html`
+//! and `/assets/*` of the app bundle are served. HTTP API: contracts.md §5.
 
 use std::collections::HashMap;
-use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
+use std::io::{ErrorKind, Read, Write};
+use std::net::{IpAddr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::ops::RangeInclusive;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -18,7 +20,6 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use subtle::ConstantTimeEq;
 use tauri::{AppHandle, Manager, Runtime, State, Wry};
-use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::commands::AppState;
 use crate::error::{AppError, AppResult};
@@ -30,8 +31,17 @@ use crate::youtube;
 
 /// First free port of this range (SPEC-017 R2).
 pub const PORTS: RangeInclusive<u16> = 41420..=41429;
-/// Requests handled at once; a slow YouTube search holds only one of them.
-const WORKERS: usize = 4;
+/// Connections served at once, one short thread each (a slow YouTube search holds only
+/// one); more are closed right away. ponytail: global cap, so one LAN client can hold all
+/// slots for up to IO_TIMEOUT at a time; add a per-IP cap if that ever matters.
+const MAX_CONNECTIONS: usize = 16;
+/// Request line + headers, read into a fixed buffer: 431 beyond it.
+const MAX_HEAD: usize = 8 * 1024;
+const MAX_HEADERS: usize = 32;
+/// Budget to read a whole request (and per write): slow clients are cut off.
+const IO_TIMEOUT: Duration = Duration::from_secs(5);
+/// The listener is non-blocking: `stop` is seen within one poll, no wake-up connection.
+const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const MAX_BODY: usize = 4 * 1024;
 const MAX_QUERY: usize = 100;
 const LIBRARY_LIMIT: usize = 50;
@@ -69,13 +79,28 @@ struct Shared<R: Runtime> {
 }
 
 pub struct Running<R: Runtime> {
-    /// `None` only inside `drop`, which must release it before waking the accept thread.
-    server: Option<Arc<Server>>,
     shared: Arc<Shared<R>>,
     stop: Arc<AtomicBool>,
-    workers: Vec<JoinHandle<()>>,
+    accept: Option<JoinHandle<()>>,
     ip: IpAddr,
     port: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Method {
+    Get,
+    Post,
+    Other,
+}
+
+/// One parsed request (one per connection).
+struct Req {
+    method: Method,
+    url: String,
+    remote: IpAddr,
+    authorization: Option<String>,
+    /// `None`: `Content-Length` over `MAX_BODY`, never read (413 once authorized).
+    body: Option<Vec<u8>>,
 }
 
 /// The server, when on. Off at every app start (SPEC-017 R1).
@@ -133,12 +158,13 @@ pub fn start_on<R: Runtime>(
     ports: RangeInclusive<u16>,
     tools: ToolsFn<R>,
 ) -> AppResult<Running<R>> {
-    let (server, port) = ports
+    let (listener, port) = ports
         .into_iter()
         .find_map(|p| {
-            let s = Server::http(("0.0.0.0", p)).ok()?;
-            let port = s.server_addr().to_ip()?.port();
-            Some((s, port))
+            let l = TcpListener::bind(("0.0.0.0", p)).ok()?;
+            let port = l.local_addr().ok()?.port();
+            l.set_nonblocking(true).ok()?;
+            Some((l, port))
         })
         .ok_or_else(|| {
             AppError::new(
@@ -146,7 +172,6 @@ pub fn start_on<R: Runtime>(
                 "As portas 41420 a 41429 estão ocupadas. Feche o programa que as usa e tente de novo.",
             )
         })?;
-    let server = Arc::new(server);
     let shared = Arc::new(Shared {
         app,
         tools,
@@ -154,30 +179,211 @@ pub fn start_on<R: Runtime>(
         hits: Mutex::new(HashMap::new()),
     });
     let stop = Arc::new(AtomicBool::new(false));
-    let workers = (0..WORKERS)
-        .map(|_| {
-            let (server, shared, stop) = (server.clone(), shared.clone(), stop.clone());
-            std::thread::spawn(move || {
-                while !stop.load(Ordering::Relaxed) {
-                    // Err = unblocked by `stop` or a failed connection: re-check and go on.
-                    let Ok(mut req) = server.recv() else { continue };
-                    let reply = handle(&shared, &mut req);
-                    if let Err(e) = req.respond(reply.into_response()) {
-                        log::warn!("lan respond: {e}");
-                    }
-                }
-            })
-        })
-        .collect();
+    let accept = {
+        let (shared, stop) = (shared.clone(), stop.clone());
+        std::thread::Builder::new()
+            .name("lan-accept".into())
+            .spawn(move || accept_loop(&listener, &shared, &stop))?
+    };
     log::info!("phone access on port {port}");
     Ok(Running {
-        server: Some(server),
         shared,
         stop,
-        workers,
+        accept: Some(accept),
         ip,
         port,
     })
+}
+
+/// Frees a connection slot when its thread ends (or never starts).
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Polls the non-blocking listener until `stop`; the listener closes when this returns.
+fn accept_loop<R: Runtime>(
+    listener: &TcpListener,
+    shared: &Arc<Shared<R>>,
+    stop: &Arc<AtomicBool>,
+) {
+    let active = Arc::new(AtomicUsize::new(0));
+    while !stop.load(Ordering::Relaxed) {
+        let (stream, addr) = match listener.accept() {
+            Ok(c) => c,
+            Err(e) => {
+                if e.kind() != ErrorKind::WouldBlock {
+                    log::warn!("lan accept: {e}");
+                }
+                std::thread::sleep(ACCEPT_POLL);
+                continue;
+            }
+        };
+        let slot = Slot(active.clone());
+        if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+            continue; // `stream` and `slot` drop: closed right away
+        }
+        let (shared, stop) = (shared.clone(), stop.clone());
+        let spawned = std::thread::Builder::new()
+            .name("lan-conn".into())
+            .spawn(move || {
+                let _slot = slot;
+                serve(&shared, &stop, stream, addr.ip());
+            });
+        if let Err(e) = spawned {
+            log::warn!("lan connection thread: {e}");
+        }
+    }
+}
+
+/// One connection: read one request, answer, close.
+fn serve<R: Runtime>(shared: &Shared<R>, stop: &AtomicBool, mut stream: TcpStream, remote: IpAddr) {
+    // Accepted sockets inherit the listener's non-blocking mode on Windows.
+    let setup = stream
+        .set_nonblocking(false)
+        .and_then(|()| stream.set_read_timeout(Some(IO_TIMEOUT)))
+        .and_then(|()| stream.set_write_timeout(Some(IO_TIMEOUT)));
+    if setup.is_err() {
+        return;
+    }
+    let reply = if !local_origin(remote) {
+        Some(forbidden()) // before reading anything
+    } else {
+        match read_request(&mut stream, remote) {
+            Ok(_) if stop.load(Ordering::Relaxed) => None, // switched off meanwhile
+            Ok(req) => Some(handle(shared, &req)),
+            Err(reply) => reply,
+        }
+    };
+    if let Some(reply) = reply
+        && let Err(e) = stream.write_all(&reply.to_bytes())
+    {
+        log::debug!("lan write: {e}");
+    }
+    // Unread request bytes (a 413 body, a 431 head) would turn the close into a reset that
+    // can swallow the response: half-close, then read a little before closing.
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let (mut buf, mut drained) = ([0u8; 4096], 0);
+    while drained < 64 * 1024 && Instant::now() < deadline {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => drained += n,
+        }
+    }
+}
+
+/// `Err(None)`: closed, timed out or past the deadline (just close).
+fn read_before(
+    stream: &mut impl Read,
+    buf: &mut [u8],
+    deadline: Instant,
+) -> Result<usize, Option<Reply>> {
+    if Instant::now() >= deadline {
+        return Err(None);
+    }
+    match stream.read(buf) {
+        Ok(0) | Err(_) => Err(None),
+        Ok(n) => Ok(n),
+    }
+}
+
+fn bad_request() -> Reply {
+    Reply::error(400, "invalid_input", "Pedido inválido.")
+}
+
+fn too_large() -> Reply {
+    Reply::error(413, "too_large", "Pedido grande demais.")
+}
+
+/// Reads one request within `IO_TIMEOUT`: the head into a fixed `MAX_HEAD` buffer (431
+/// beyond it), the body only by `Content-Length` and at most `MAX_BODY` (bigger is never
+/// read). No chunked bodies: the phone sends small JSON with a length.
+/// `Err(Some(reply))`: answer it; `Err(None)`: just close.
+fn read_request(stream: &mut impl Read, remote: IpAddr) -> Result<Req, Option<Reply>> {
+    let deadline = Instant::now() + IO_TIMEOUT;
+    let mut buf = [0u8; MAX_HEAD];
+    let mut filled = 0;
+    loop {
+        if filled == MAX_HEAD {
+            return Err(Some(Reply::error(
+                431,
+                "too_large",
+                "Pedido grande demais.",
+            )));
+        }
+        filled += read_before(stream, &mut buf[filled..], deadline)?;
+        let mut headers = [httparse::EMPTY_HEADER; MAX_HEADERS];
+        let mut head = httparse::Request::new(&mut headers);
+        let head_len = match head.parse(&buf[..filled]) {
+            Ok(httparse::Status::Partial) => continue,
+            Ok(httparse::Status::Complete(n)) => n,
+            Err(httparse::Error::TooManyHeaders) => {
+                return Err(Some(Reply::error(
+                    431,
+                    "too_large",
+                    "Pedido grande demais.",
+                )));
+            }
+            Err(_) => return Err(Some(bad_request())),
+        };
+        let mut length: Option<usize> = None;
+        let mut authorization = None;
+        for h in head.headers.iter() {
+            if h.name.eq_ignore_ascii_case("Transfer-Encoding") {
+                return Err(Some(bad_request()));
+            } else if h.name.eq_ignore_ascii_case("Content-Length") {
+                let n = std::str::from_utf8(h.value)
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok())
+                    .ok_or_else(|| Some(bad_request()))?;
+                if length.replace(n).is_some_and(|old| old != n) {
+                    return Err(Some(bad_request()));
+                }
+            } else if h.name.eq_ignore_ascii_case("Authorization") {
+                authorization = std::str::from_utf8(h.value).ok().map(str::to_owned);
+            }
+        }
+        let method = match head.method {
+            Some("GET") => Method::Get,
+            Some("POST") => Method::Post,
+            _ => Method::Other,
+        };
+        let url = head.path.unwrap_or("/").to_owned();
+        let body = match (method, length) {
+            (Method::Post, None) => {
+                return Err(Some(Reply::error(
+                    411,
+                    "length_required",
+                    "Pedido inválido.",
+                )));
+            }
+            (_, Some(n)) if n > MAX_BODY => None,
+            (_, n) => {
+                let n = n.unwrap_or(0);
+                let rest = &buf[head_len..filled];
+                let mut body = rest[..rest.len().min(n)].to_vec();
+                let mut chunk = [0u8; 1024];
+                while body.len() < n {
+                    let want = (n - body.len()).min(chunk.len());
+                    let got = read_before(stream, &mut chunk[..want], deadline)?;
+                    body.extend_from_slice(&chunk[..got]);
+                }
+                Some(body)
+            }
+        };
+        return Ok(Req {
+            method,
+            url,
+            remote,
+            authorization,
+            body,
+        });
+    }
 }
 
 impl<R: Runtime> Running<R> {
@@ -213,28 +419,16 @@ impl<R: Runtime> Running<R> {
 
 impl<R: Runtime> Drop for Running<R> {
     fn drop(&mut self) {
+        // The accept loop sees `stop` within one poll and closes the listener; no wake-up
+        // connection (one to 0.0.0.0 fails on Windows). Connections in flight are not
+        // joined: they end by themselves (IO_TIMEOUT) and are not served after `stop`.
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(server) = &self.server {
-            for _ in 0..self.workers.len() {
-                server.unblock();
-            }
-        }
-        for w in self.workers.drain(..) {
-            if w.join().is_err() {
-                log::error!("lan worker panicked");
-            }
-        }
-        // Last Arc: tiny_http sets its close flag, then wakes its accept thread by connecting
-        // to the bound address. ponytail: tiny_http 0.12 lib.rs:422-430 connects to 0.0.0.0,
-        // which Windows refuses, so the listener stayed open and the next client hung; wake it
-        // over loopback ourselves. Remove when tiny_http connects to loopback itself.
-        drop(self.server.take());
-        let wake = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
-        if let Err(e) = TcpStream::connect_timeout(&wake, Duration::from_millis(500)) {
-            log::warn!("lan wake: {e}");
+        if let Some(t) = self.accept.take()
+            && t.join().is_err()
+        {
+            log::error!("lan accept thread panicked");
         }
         log::info!("phone access off");
-        // The last Arc<Server> drops here and closes the listening socket.
     }
 }
 
@@ -280,31 +474,51 @@ impl Reply {
         Self::error(404, "not_found", "Página não encontrada.")
     }
 
-    fn into_response(self) -> Response<std::io::Cursor<Vec<u8>>> {
-        let header = |k: &str, v: &str| Header::from_bytes(k.as_bytes(), v.as_bytes()).ok();
-        let mut headers = vec![
-            header("Content-Type", &self.content_type),
-            header("X-Content-Type-Options", "nosniff"),
-            header("Cache-Control", "no-store"),
-        ];
+    /// The whole HTTP/1.1 response; the connection closes after it.
+    fn to_bytes(&self) -> Vec<u8> {
+        let reason = match self.status {
+            200 => "OK",
+            201 => "Created",
+            400 => "Bad Request",
+            401 => "Unauthorized",
+            403 => "Forbidden",
+            404 => "Not Found",
+            409 => "Conflict",
+            411 => "Length Required",
+            413 => "Payload Too Large",
+            429 => "Too Many Requests",
+            431 => "Request Header Fields Too Large",
+            503 => "Service Unavailable",
+            _ => "Error",
+        };
+        let mut head = format!(
+            "HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
+             X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n",
+            self.status,
+            self.content_type,
+            self.body.len()
+        );
         if self.page {
-            headers.push(header("Content-Security-Policy", "default-src 'self'"));
-            headers.push(header("Referrer-Policy", "no-referrer"));
+            head.push_str(
+                "Content-Security-Policy: default-src 'self'\r\nReferrer-Policy: no-referrer\r\n",
+            );
         }
-        headers
-            .into_iter()
-            .flatten()
-            .fold(Response::from_data(self.body), |r, h| r.with_header(h))
-            .with_status_code(self.status)
+        head.push_str("\r\n");
+        let mut out = head.into_bytes();
+        out.extend_from_slice(&self.body);
+        out
     }
 }
 
-fn authorized<R: Runtime>(shared: &Shared<R>, req: &Request) -> bool {
+fn forbidden() -> Reply {
+    Reply::error(403, "forbidden", "Acesso permitido só pela rede local.")
+}
+
+fn authorized<R: Runtime>(shared: &Shared<R>, req: &Req) -> bool {
     let Some(given) = req
-        .headers()
-        .iter()
-        .find(|h| h.field.equiv("Authorization"))
-        .and_then(|h| h.value.as_str().strip_prefix("Bearer "))
+        .authorization
+        .as_deref()
+        .and_then(|v| v.strip_prefix("Bearer "))
     else {
         return false;
     };
@@ -337,10 +551,11 @@ fn asset<R: Runtime>(shared: &Shared<R>, name: &str, page: bool) -> Reply {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/'))
         && !name.contains("..")
         && !name.contains("//");
-    if !safe {
+    let resolver = shared.app.asset_resolver();
+    if !safe || !bundled(resolver.iter().map(|(k, _)| k), name) {
         return Reply::not_found();
     }
-    match shared.app.asset_resolver().get(format!("/{name}")) {
+    match resolver.get(format!("/{name}")) {
         Some(a) => Reply {
             status: 200,
             content_type: a.mime_type,
@@ -351,20 +566,17 @@ fn asset<R: Runtime>(shared: &Shared<R>, name: &str, page: bool) -> Reply {
     }
 }
 
-fn read_body(req: &mut Request) -> Result<Vec<u8>, Reply> {
-    let too_large = || Reply::error(413, "too_large", "Pedido grande demais.");
-    if req.body_length().is_some_and(|n| n > MAX_BODY) {
-        return Err(too_large());
-    }
-    let mut body = Vec::new();
-    req.as_reader()
-        .take(MAX_BODY as u64 + 1)
-        .read_to_end(&mut body)
-        .map_err(|_| Reply::error(400, "invalid_input", "Pedido inválido."))?;
-    if body.len() > MAX_BODY {
-        return Err(too_large());
-    }
-    Ok(body)
+/// Exact bundle names only: for an unknown path Tauri's resolver returns index.html, typed
+/// by the requested extension (`/assets/x.js` came back 200 `text/javascript` with HTML,
+/// SPEC-017 R6, T-018-02 I1). The iterator borrows the embedded bytes, nothing is unpacked.
+fn bundled<K: AsRef<str>>(mut keys: impl Iterator<Item = K>, name: &str) -> bool {
+    keys.any(|k| k.as_ref().trim_start_matches('/') == name)
+}
+
+/// `/api/jobs/<id><suffix>` → the id text. Never sliced by hand: prefix and suffix share
+/// a `/`, so `/api/jobs/original` matched both and the slice panicked (T-018-02 A1).
+fn job_route<'a>(path: &'a str, suffix: &str) -> Option<&'a str> {
+    path.strip_prefix("/api/jobs/")?.strip_suffix(suffix)
 }
 
 fn query_param(query: &str, key: &str) -> Option<String> {
@@ -383,21 +595,17 @@ struct LibraryHit {
 }
 
 /// Routes one request (contracts.md §5). Origin first, then token for `/api/*`.
-fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
-    let Some(ip) = req
-        .remote_addr()
-        .map(|a| a.ip())
-        .filter(|ip| local_origin(*ip))
-    else {
-        return Reply::error(403, "forbidden", "Acesso permitido só pela rede local.");
-    };
-    let url = req.url().to_owned();
-    let (path, query) = url.split_once('?').unwrap_or((&url, ""));
-    let method = req.method().clone();
-    match (&method, path) {
+fn handle<R: Runtime>(shared: &Shared<R>, req: &Req) -> Reply {
+    let ip = req.remote;
+    if !local_origin(ip) {
+        return forbidden();
+    }
+    let (path, query) = req.url.split_once('?').unwrap_or((&req.url, ""));
+    let method = req.method;
+    match (method, path) {
         (Method::Get, "/") => return asset(shared, "mobile.html", true),
         (Method::Get, p) if p.starts_with("/assets/") => {
-            return asset(shared, &p[1..], false);
+            return asset(shared, p.strip_prefix('/').unwrap_or(p), false);
         }
         (_, p) if !p.starts_with("/api/") => return Reply::not_found(),
         _ => {}
@@ -409,14 +617,13 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
             "Código de acesso inválido. Escaneie o QR code de novo.",
         );
     }
-    let body = if method == Method::Post {
-        match read_body(req) {
-            Ok(b) => b,
-            Err(r) => return r,
-        }
-    } else {
-        Vec::new()
+    let body: &[u8] = match (method, &req.body) {
+        (Method::Post, None) => return too_large(),
+        (Method::Post, Some(b)) => b,
+        _ => &[],
     };
+    let suggestions = job_route(path, "/suggestions");
+    let original = job_route(path, "/original");
     // Before taking the database lock: `tools::installed` reads the settings itself.
     let youtube_available = path == "/api/state" && (shared.tools)(&shared.app).is_ok();
     let Some(state) = shared.app.try_state::<AppState>() else {
@@ -426,13 +633,13 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
         Ok(db) => db,
         Err(e) => return Reply::from_app_error(e),
     };
-    let result: AppResult<Reply> = match (&method, path) {
-        (Method::Get, "/api/state") => queue::queue_state(&lock(db)).and_then(|s| {
+    let result: AppResult<Reply> = match (method, path, suggestions, original) {
+        (Method::Get, "/api/state", ..) => queue::queue_state(&lock(db)).and_then(|s| {
             let mut v = serde_json::to_value(&s)?;
             v["youtubeAvailable"] = serde_json::Value::Bool(youtube_available);
             Ok(Reply::json(200, &v))
         }),
-        (Method::Get, "/api/library") => {
+        (Method::Get, "/api/library", ..) => {
             let q = query_param(query, "q").unwrap_or_default().to_lowercase();
             if q.chars().count() > MAX_QUERY {
                 Err(AppError::invalid_input(format!(
@@ -460,18 +667,18 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
                 })
             }
         }
-        (Method::Post, "/api/queue") => {
+        (Method::Post, "/api/queue", ..) => {
             if over_limit(shared, ip, Limit::Add, MAX_ADDS) {
                 return rate_limited();
             }
-            match serde_json::from_slice::<AddToQueue>(&body) {
+            match serde_json::from_slice::<AddToQueue>(body) {
                 Err(_) => Err(AppError::invalid_input("Pedido inválido.")),
                 Ok(args) => {
                     queue::add(&shared.app, &mut lock(db), args).map(|s| Reply::json(201, &s))
                 }
             }
         }
-        (Method::Get, "/api/search") => {
+        (Method::Get, "/api/search", ..) => {
             let q = query_param(query, "q").unwrap_or_default();
             if !(1..=MAX_QUERY).contains(&q.chars().count()) {
                 Err(AppError::invalid_input(format!(
@@ -486,33 +693,33 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
                     .map(|r| Reply::json(200, &r))
             }
         }
-        (Method::Get, p) if p.starts_with("/api/jobs/") && p.ends_with("/suggestions") => {
-            match p["/api/jobs/".len()..p.len() - "/suggestions".len()].parse::<i64>() {
-                Err(_) => Err(AppError::invalid_input("Pedido inválido.")),
-                Ok(id) => {
-                    let title = {
-                        let conn = lock(db);
-                        job_in_queue(&conn, id).and_then(|()| jobs::get_job(&conn, id))
+        (Method::Get, _, Some(id), _) => match id.parse::<i64>() {
+            Err(_) => Err(AppError::invalid_input("Pedido inválido.")),
+            Ok(id) => {
+                let title = {
+                    let conn = lock(db);
+                    job_in_queue(&conn, id).and_then(|()| jobs::get_job(&conn, id))
+                }
+                .map(|j| j.title);
+                match title {
+                    Err(e) => Err(e),
+                    Ok(_) if over_limit(shared, ip, Limit::Search, MAX_SEARCHES) => {
+                        return rate_limited();
                     }
-                    .map(|j| j.title);
-                    match title {
-                        Err(e) => Err(e),
-                        Ok(_) if over_limit(shared, ip, Limit::Search, MAX_SEARCHES) => {
-                            return rate_limited();
-                        }
-                        Ok(title) => (shared.tools)(&shared.app)
-                            .and_then(|t| jobs::suggest_original_clips(&t, &title))
-                            .map(|r| Reply::json(200, &r)),
-                    }
+                    Ok(title) => (shared.tools)(&shared.app)
+                        .and_then(|t| jobs::suggest_original_clips(&t, &title))
+                        .map(|r| Reply::json(200, &r)),
                 }
             }
-        }
-        (Method::Post, p) if p.starts_with("/api/jobs/") && p.ends_with("/original") => {
+        },
+        (Method::Post, _, _, Some(id)) => {
             if over_limit(shared, ip, Limit::Add, MAX_ADDS) {
                 return rate_limited();
             }
-            let id = p["/api/jobs/".len()..p.len() - "/original".len()].parse::<i64>();
-            match (id, serde_json::from_slice::<ChooseClip>(&body)) {
+            match (
+                id.parse::<i64>(),
+                serde_json::from_slice::<ChooseClip>(body),
+            ) {
                 (Ok(id), Ok(clip)) => choose_clip(shared, &mut lock(db), id, &clip.url),
                 _ => Err(AppError::invalid_input("Pedido inválido.")),
             }
@@ -609,10 +816,8 @@ pub mod cmd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
-    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
+    use std::net::{Ipv4Addr, Ipv6Addr, TcpStream};
     use tauri::test::MockRuntime;
-    use tiny_http::TestRequest;
 
     fn app() -> (tempfile::TempDir, AppHandle<MockRuntime>) {
         let dir = tempfile::tempdir().unwrap();
@@ -644,23 +849,19 @@ mod tests {
         Err(AppError::new("tools_not_installed", "x"))
     }
 
-    fn req(method: Method, path: &str, token: Option<&str>, body: &str, from: [u8; 4]) -> Request {
-        let mut r = TestRequest::new()
-            .with_method(method)
-            .with_path(path)
-            .with_remote_addr(SocketAddr::from((from, 50_000)))
-            .with_body(Box::leak(body.to_owned().into_boxed_str()));
-        if let Some(t) = token {
-            r = r.with_header(
-                Header::from_bytes(&b"Authorization"[..], format!("Bearer {t}").as_bytes())
-                    .unwrap(),
-            );
+    /// What `read_request` would give for this request (bodies over MAX_BODY are not read).
+    fn req(method: Method, path: &str, token: Option<&str>, body: &str, from: [u8; 4]) -> Req {
+        Req {
+            method,
+            url: path.into(),
+            remote: IpAddr::from(from),
+            authorization: token.map(|t| format!("Bearer {t}")),
+            body: (body.len() <= MAX_BODY).then(|| body.as_bytes().to_vec()),
         }
-        r.into()
     }
 
-    fn call(s: &Shared<MockRuntime>, mut r: Request) -> (u16, serde_json::Value) {
-        let reply = handle(s, &mut r);
+    fn call(s: &Shared<MockRuntime>, r: Req) -> (u16, serde_json::Value) {
+        let reply = handle(s, &r);
         let v = serde_json::from_slice(&reply.body).unwrap_or(serde_json::Value::Null);
         (reply.status, v)
     }
@@ -814,6 +1015,17 @@ mod tests {
             400
         );
         assert_eq!(post("/api/jobs/abc/original", clip).0, 400);
+        // A1: prefix and suffix share the `/`; this used to slice [10..9] and abort the app.
+        assert_eq!(post("/api/jobs/original", clip).0, 404);
+        assert_eq!(post("/api/jobs//original", clip).0, 400);
+        assert_eq!(
+            call(
+                &s,
+                req(Method::Get, "/api/jobs/suggestions", Some(&t), "", LAN)
+            )
+            .0,
+            404
+        );
         assert_eq!(
             post(
                 &format!("/api/jobs/{job}/original"),
@@ -942,22 +1154,92 @@ mod tests {
         let reply = Reply {
             status: 200,
             content_type: "text/html".into(),
-            body: Vec::new(),
+            body: b"<p>".to_vec(),
             page: true,
         };
-        let resp = reply.into_response();
-        let get = |k: &'static str| {
-            resp.headers()
-                .iter()
-                .find(|h| h.field.equiv(k))
-                .map(|h| h.value.as_str().to_owned())
-        };
-        assert_eq!(
-            get("Content-Security-Policy").as_deref(),
-            Some("default-src 'self'")
+        let out = String::from_utf8(reply.to_bytes()).unwrap();
+        assert!(out.starts_with("HTTP/1.1 200 OK\r\n"), "{out}");
+        for h in [
+            "Content-Type: text/html",
+            "Content-Length: 3",
+            "Content-Security-Policy: default-src 'self'",
+            "X-Content-Type-Options: nosniff",
+            "Referrer-Policy: no-referrer",
+            "Cache-Control: no-store",
+            "Connection: close",
+        ] {
+            assert!(out.contains(&format!("{h}\r\n")), "{h}");
+        }
+        assert!(out.ends_with("\r\n\r\n<p>"));
+        let api = Reply::json(200, &1).to_bytes();
+        assert!(
+            !String::from_utf8(api)
+                .unwrap()
+                .contains("Content-Security-Policy")
         );
-        assert_eq!(get("X-Content-Type-Options").as_deref(), Some("nosniff"));
-        assert_eq!(get("Referrer-Policy").as_deref(), Some("no-referrer"));
+    }
+
+    /// I1: only exact bundle names are served (Tauri falls back to index.html otherwise).
+    #[test]
+    fn only_bundled_assets() {
+        let keys = ["/index.html", "/mobile.html", "/assets/app-1a2b.js"];
+        assert!(bundled(keys.iter(), "assets/app-1a2b.js"));
+        assert!(bundled(keys.iter(), "mobile.html"));
+        assert!(!bundled(keys.iter(), "assets/nao-existe.js"));
+        assert!(!bundled(keys.iter(), "assets/app-1a2b"));
+    }
+
+    fn parse(raw: &[u8]) -> Result<Req, Option<u16>> {
+        read_request(&mut &raw[..], IpAddr::from(LAN)).map_err(|r| r.map(|r| r.status))
+    }
+
+    #[test]
+    fn read_request_limits() {
+        let r = parse(b"POST /api/queue?x=1 HTTP/1.1\r\nHost: a\r\nauthorization: Bearer t\r\nContent-Length: 4\r\n\r\nabcdEXTRA").unwrap();
+        assert_eq!(
+            (r.method, r.url.as_str(), r.authorization.as_deref()),
+            (Method::Post, "/api/queue?x=1", Some("Bearer t"))
+        );
+        assert_eq!(
+            r.body.as_deref(),
+            Some(&b"abcd"[..]),
+            "one request, pipelining ignored"
+        );
+        assert_eq!(
+            parse(b"GET / HTTP/1.1\r\n\r\n").unwrap().body,
+            Some(Vec::new())
+        );
+        // Over MAX_BODY: not read (413 once authorized).
+        let r = parse(b"POST /api/queue HTTP/1.1\r\nContent-Length: 5000\r\n\r\n").unwrap();
+        assert!(r.body.is_none());
+        // Head without an end: 431 after MAX_HEAD bytes, whatever the client keeps sending.
+        assert_eq!(parse(&vec![b'A'; 64 * 1024]).err(), Some(Some(431)));
+        let many: String = (0..40).map(|i| format!("X-{i}: y\r\n")).collect();
+        assert_eq!(
+            parse(format!("GET / HTTP/1.1\r\n{many}\r\n").as_bytes()).err(),
+            Some(Some(431))
+        );
+        for (raw, status) in [
+            (&b"POST /api/queue HTTP/1.1\r\n\r\n"[..], 411),
+            (
+                b"POST /api/queue HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n",
+                400,
+            ),
+            (
+                b"POST /a HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nab",
+                400,
+            ),
+            (b"POST /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n", 400),
+            (b"\x00\x01 garbage\r\n\r\n", 400),
+        ] {
+            assert_eq!(parse(raw).err(), Some(Some(status)), "{raw:?}");
+        }
+        // Truncated head or body: just close.
+        assert_eq!(parse(b"GET / HTTP/1.1\r\nHost").err(), Some(None));
+        assert_eq!(
+            parse(b"POST /a HTTP/1.1\r\nContent-Length: 9\r\n\r\nabc").err(),
+            Some(None)
+        );
     }
 
     /// Real socket on an ephemeral port: start, token in the QR URL, new code, stop.
@@ -997,16 +1279,68 @@ mod tests {
             "old token refused"
         );
 
+        // POST over the socket: Content-Length body, 413 before the big body is read.
+        let raw = |port: u16, bytes: &[u8]| -> String {
+            let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let _ = s.write_all(bytes); // the server may close before reading it all
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out);
+            String::from_utf8_lossy(&out).into_owned()
+        };
+        let token = new.url.split("?t=").nth(1).unwrap().to_owned();
+        let body = r#"{"singer":"Ana","songId":"s1"}"#;
+        let ok = raw(
+            info.port,
+            format!(
+                "POST /api/queue HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .as_bytes(),
+        );
+        assert!(ok.starts_with("HTTP/1.1 201"), "{ok}");
+        let big = format!(
+            "POST /api/queue HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: 5120\r\n\r\n{}",
+            "x".repeat(5120)
+        );
+        let tl = raw(info.port, big.as_bytes());
+        assert!(tl.starts_with("HTTP/1.1 413"), "{tl}");
+
+        // A2: a head that never ends is cut at MAX_HEAD (431), the client is not read forever.
+        let t0 = Instant::now();
+        let huge = raw(info.port, &vec![b'A'; 1024 * 1024]);
+        assert!(
+            huge.is_empty() || huge.starts_with("HTTP/1.1 431"),
+            "{huge}"
+        );
+        assert!(t0.elapsed() < Duration::from_secs(3), "closed promptly");
+
+        // M1: slow clients (head never finished) hold only their own thread.
+        let slow: Vec<TcpStream> = (0..6)
+            .map(|_| {
+                let mut s = TcpStream::connect(("127.0.0.1", info.port)).unwrap();
+                s.write_all(b"GET /api/state HTTP/1.1\r\nHost:").unwrap();
+                s
+            })
+            .collect();
+        let t0 = Instant::now();
+        assert!(get(info.port, &token).starts_with("HTTP/1.1 200"));
+        assert!(t0.elapsed() < Duration::from_secs(1), "served in parallel");
+
+        // Stop does not wait for the slow clients.
         let port = info.port;
-        // Bind, never connect: a connection would itself wake tiny_http's accept thread and
-        // hide a listener left open (the Windows bug fixed in `Drop for Running`).
+        let t0 = Instant::now();
+        drop(running);
+        assert!(t0.elapsed() < Duration::from_secs(1), "stop is prompt");
+        drop(slow);
+        // Bind, never connect: a connection could itself unblock an accept and hide a
+        // listener left open (the Windows bug of the old tiny_http server).
         let freed = || {
             (0..50).any(|_| {
                 std::thread::sleep(Duration::from_millis(20));
                 std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
             })
         };
-        drop(running);
         assert!(freed(), "stopped");
 
         // On → off → on again comes back on the same port.

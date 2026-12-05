@@ -45,3 +45,24 @@
 - ✅ vitest: 258 passaram.
 - ✅ PoCs em Rust (LAN e tiny_http).
 - ⏳ Não rodou: app real, build release, Playwright e celular de verdade. Esses ficaram com o E2E e com os portões da release.
+
+## Re-revisão do servidor novo (`std::net` + `httparse`, main 4e0fcbf)
+- **Fechados:**
+  - por PoC: A1, A2, M1 e I1;
+  - pela leitura do código: M2, B1–B5, I2 e I3.
+- **Parser:**
+  - sem caminho de pânico ou `unwrap` no `lan.rs`;
+  - 8192 bytes de cabeçalho são aceitos e 8193 dão 431;
+  - `Content-Length` duplicado, negativo, em lista ou com overflow dá 400;
+  - `Transfer-Encoding` e obs-fold dão 400;
+  - sem request smuggling, porque é um pedido por conexão.
+- **Achados novos:**
+
+| ID | Nível | Achado | Correção (tarefa) |
+|---|---|---|---|
+| N1 | MÉDIO | Um cliente sem token ocupa as 16 vagas e o acesso pelo celular para para todos. O app não cai e nenhum dado se perde. ✅ PoC | Até 4 conexões por IP (T-018-05) |
+| N2 | BAIXO | O prazo de leitura de 5 s vira ~10 s, porque o timeout é por `read`. ✅ PoC | Timeout = tempo restante (T-018-05) |
+| N3 | BAIXO | Regressão do M2: adicionar um link já `ready`/`failed` com clipe recusa a adição inteira. ✅ PoC | Aplicar o clipe só quando `accepts_original()` (T-018-05) |
+| — | INFO | `Content-Length` aceita `+5`/`" 5 "`; `is_format_char` não pega alguns caracteres raros | Só dígitos; mais caracteres na lista (T-018-05) |
+
+- **Continuam abertos e aceitos:** I4, I5 e I6 (uma busca ocupa uma das 16 vagas).
