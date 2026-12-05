@@ -183,3 +183,8 @@ Critérios:
     - cache compartilhado;
     - `#[ignore]` real (modelo fixado + ONNX Runtime) com voz sintética: a cadeia inteira rodou em 1,2 s.
     - A detecção de idioma com fala real **não** foi exercitada.
+- 2026-12-05, Agente 1: T-018-16b. O cantor tem prioridade sobre o job.
+  - **Antes de começar:** o job não começa a reconhecer enquanto houver apresentação ao vivo com o modo letra, ou a análise do fim dela (`LiveState::lyrics_busy`). Ele espera checando a cada 200 ms e respeita o cancelamento do job.
+  - **Durante o reconhecimento:** o `finish_lyrics` liga a flag `preempt` (RAII) antes de pegar o reconhecedor, e o reconhecimento do job usa como cancelamento "cancel do job OU preempt". Preemptado, a etapa da letra é abandonada (só log, sem nova tentativa); o "Gerar da voz" continua disponível.
+  - **Teste:** com um `Transcriber` falso que gira até ser cancelado, o `finish_lyrics` pega o lock na hora. Sem o preempt, o mesmo teste falha mostrando os 10 s de espera.
+  - **Achado no caminho:** se o reconhecedor entrasse em pânico, o vigia do cancelamento prendia o job para sempre. Agora ele termina por um guard de drop.
