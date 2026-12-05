@@ -28,6 +28,7 @@ audio-engine = { path = "../../../crates/audio-engine" }
 scoring-engine = { path = "../../../crates/scoring-engine" }
 game = { path = "../../../crates/game" }
 song-analysis = { path = "../../../crates/song-analysis" }
+speech = { path = "../../../crates/speech" }
 # LAN server (lan.rs): HTTP/1.1 request parsing only; already in the graph via hyper.
 httparse = "1"
 getrandom = "0.3"

@@ -17,76 +17,10 @@ use crate::error::{AppError, AppResult};
 use crate::library::lock;
 use crate::settings::{self, InstalledSpeechModel};
 use crate::tools;
-
-/// Same shape as `speech::KnownSpeechModel` (contracts.md §2.10).
-#[derive(Debug, Clone, Copy)]
-pub struct KnownSpeechModel {
-    /// SHA-256 hex of the package.
-    pub id: &'static str,
-    pub name: &'static str,
-    /// (file name, url, bytes, sha256)
-    pub files: &'static [(&'static str, &'static str, u64, &'static str)],
-    pub page_url: &'static str,
-    pub license: &'static str,
-    pub languages: &'static [&'static str],
-}
-
-/// Pinned revision of the Hugging Face repo + file path.
-macro_rules! whisper_base {
-    ($path:literal) => {
-        concat!(
-            "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/",
-            $path
-        )
-    };
-}
-
-// ponytail: local copy of the list Agent 2 measured (T-019-01, provisional until the sung-voice
-// check); replaced by `speech::known_speech_models()` when crates/speech is in main.
-const KNOWN: &[KnownSpeechModel] = &[KnownSpeechModel {
-    // Package id = SHA-256 of "name:sha256\n" per file, sorted by name (coordinator): any
-    // file change makes a new id and folder. Recomputed by `package_id_matches_the_files`.
-    id: "e627386cf16b3a06e088be650c030be5b17ba5391250ed5fcbebc018226a8824",
-    name: "Whisper base (multilíngue)",
-    files: &[
-        (
-            "encoder_model_quantized.onnx",
-            whisper_base!("onnx/encoder_model_quantized.onnx"),
-            23_201_314,
-            "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
-        ),
-        (
-            "decoder_model_merged.onnx",
-            whisper_base!("onnx/decoder_model_merged.onnx"),
-            208_521_528,
-            "514903744bb1b45803ec571af99b31110491c6f77b0a154825866995fb124b73",
-        ),
-        (
-            "config.json",
-            whisper_base!("config.json"),
-            2_243,
-            "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b",
-        ),
-        (
-            "generation_config.json",
-            whisper_base!("generation_config.json"),
-            3_832,
-            "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0",
-        ),
-        (
-            "vocab.json",
-            whisper_base!("vocab.json"),
-            1_036_584,
-            "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
-        ),
-    ],
-    page_url: "https://huggingface.co/onnx-community/whisper-base",
-    license: "MIT (pesos do OpenAI Whisper)",
-    languages: &["pt", "en"],
-}];
+use speech::KnownSpeechModel;
 
 fn known() -> &'static [KnownSpeechModel] {
-    KNOWN
+    speech::known_speech_models()
 }
 
 /// Mirrors `KnownSpeechModel` in ipc.ts.
@@ -118,7 +52,6 @@ fn speech_root(app: &AppHandle) -> AppResult<PathBuf> {
 
 /// The installed model's folder, when the setting and every file are there. For the
 /// recognizer (live.rs / analysis.rs / jobs.rs) to load it.
-#[allow(dead_code)] // ponytail: used once crates/speech lands (Agents 2 and 4); then drop.
 pub fn installed_dir(app: &AppHandle) -> AppResult<Option<(PathBuf, InstalledSpeechModel)>> {
     let installed = settings::load(&lock(app.state::<AppState>().db()?))?.speech_model;
     Ok(installed_in(&speech_root(app)?, installed, known()))

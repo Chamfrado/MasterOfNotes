@@ -20,6 +20,7 @@ use scoring_engine::{
     VoiceFrame, exploratory_metrics, segment_notes,
 };
 use serde::Serialize;
+use speech::Resampler16k;
 use std::sync::{Arc, Mutex};
 
 /// Re-anchor when the estimated song time drifts more than this from the video.
@@ -128,52 +129,7 @@ impl LyricsVoice {
     }
 }
 
-/// ponytail: linear interpolation without a low-pass filter (aliases 8–24 kHz):
-/// provisional until `speech::Resampler16k` (same shape, Agent 2) lands; never
-/// measure the anti-cheat criteria with it.
-#[derive(Debug, Clone)]
-struct Resampler16k {
-    /// Input samples per output sample.
-    step: f64,
-    /// Input position of the next output sample, relative to the next block
-    /// (−1 = `prev`, the last sample of the previous block).
-    pos: f64,
-    prev: f32,
-}
-
-impl Resampler16k {
-    fn new(sample_rate: u32) -> Self {
-        Self {
-            step: sample_rate as f64 / VOICE_RATE as f64,
-            pos: 0.0,
-            prev: 0.0,
-        }
-    }
-
-    fn push(&mut self, block: &[f32], out: &mut Vec<f32>) {
-        let n = block.len();
-        if n == 0 {
-            return;
-        }
-        while self.pos < (n - 1) as f64 {
-            let i = self.pos.floor();
-            let frac = (self.pos - i) as f32;
-            let a = if i < 0.0 {
-                self.prev
-            } else {
-                block[i as usize]
-            };
-            let b = block[(i + 1.0) as usize];
-            out.push(a + (b - a) * frac);
-            self.pos += self.step;
-        }
-        self.pos -= n as f64;
-        self.prev = block[n - 1];
-    }
-}
-
 /// Voice collection state of a lyrics run.
-#[derive(Debug)]
 struct VoiceTap {
     voice: LyricsVoice,
     resampler: Option<Resampler16k>,
@@ -954,31 +910,6 @@ mod tests {
         assert!((t0 - expected).abs() < 1e-9, "{t0} vs {expected}");
     }
 
-    #[test]
-    fn resampler_is_exact_on_a_ramp_whatever_the_block_size() {
-        let ramp: Vec<f32> = (0..48_000).map(|i| i as f32).collect();
-        for (sr, block) in [
-            (48_000u32, 48_000usize),
-            (48_000, 7),
-            (44_100, 441),
-            (44_100, 1000),
-        ] {
-            let mut r = Resampler16k::new(sr);
-            let mut out = Vec::new();
-            for b in ramp.chunks(block) {
-                r.push(b, &mut out);
-            }
-            let step = sr as f64 / 16_000.0;
-            assert_eq!(out.len(), (47_999.0 / step).ceil() as usize, "{sr}/{block}");
-            for (k, v) in out.iter().enumerate() {
-                assert!(
-                    (*v as f64 - k as f64 * step).abs() < 0.02,
-                    "{sr}/{block} #{k}: {v}"
-                );
-            }
-        }
-    }
-
     fn lyrics_session(latency: f64) -> Session {
         let mut s = Session::new(&PerformanceConfig {
             reference: Some((
@@ -1023,12 +954,24 @@ mod tests {
             .summary(192_000)
             .voice
             .expect("lyrics run keeps the voice");
-        assert_eq!(voice.pcm.len(), 32_000, "two played seconds at 16 kHz");
-        assert!(voice.pcm.iter().all(|v| (*v - 0.25).abs() < 1e-6));
-        // Buffer ms → song ms through the pause and the seek (latency 100 ms).
+        // Two played seconds at 16 kHz, less the ~1 ms the FIR holds until a next push.
+        let n = voice.pcm.len();
+        assert!((31_960..=32_000).contains(&n), "{n}");
+        // The level passes through away from the filter's start-up and the seam.
+        assert!(
+            voice.pcm[100..15_900]
+                .iter()
+                .all(|v| (*v - 0.25).abs() < 1e-3)
+        );
+        // Buffer ms → song ms through the pause and the seek (latency 100 ms). The
+        // stretch after the seek may lead by the ~1 ms held by the filter.
         assert_eq!(voice.song_ms(0), 9_900);
         assert_eq!(voice.song_ms(500), 10_400);
-        assert_eq!(voice.song_ms(1_500), 30_400);
+        assert!(
+            voice.song_ms(1_500).abs_diff(30_400) <= 2,
+            "{}",
+            voice.song_ms(1_500)
+        );
         assert!(voice.voiced_fraction(9_950, 10_850) > 0.95);
         assert_eq!(voice.voiced_fraction(20_000, 21_000), 0.0);
         // Pitch-only runs keep nothing.
