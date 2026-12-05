@@ -1,6 +1,6 @@
 # Guia do usuário — Master Of Notes
 
-O Master Of Notes é um karaokê para Windows que dá nota à sua voz comparando o que você canta com a melodia da música, nota por nota. Funciona sem internet e sem conta. Você usa os seus próprios vídeos de karaokê.
+O Master Of Notes é um karaokê para Windows que dá nota à sua voz comparando o que você canta com a melodia da música, nota por nota. Funciona sem internet e sem conta. Você usa os seus próprios vídeos de karaokê e, se quiser, pode baixar músicas do YouTube (por sua conta e responsabilidade) e montar uma fila de karaokê em que os convidados pedem músicas pelo celular.
 
 > **Sobre as imagens deste guia:** todas as músicas, artistas e cantores que aparecem são **exemplos inventados**. As notas e pontuações nas imagens são **ilustrativas**: foram montadas para mostrar a tela, não vêm de alguém cantando.
 
@@ -100,13 +100,30 @@ Se é a primeira vez, siga nesta ordem:
 ### 12. [Privacidade](12-privacidade.md)
 - O áudio do microfone nunca é gravado
 - O que fica salvo no computador e onde
-- O único uso de internet (verificar atualizações, se você permitir)
+- Quando o app usa a internet (atualizações, se você permitir; YouTube e as ferramentas, quando você pede)
+- O acesso pelo celular na rede da casa: desligado por padrão, com código secreto
 
 ### 13. [Solução de problemas e perguntas frequentes](13-problemas-e-faq.md)
 - O vídeo não toca; a música não aparece; o microfone não é encontrado
 - **Voz detectada** não acende; a nota parece atrasada; o teste de vazamento reprova
 - A partida virou treino; a música não aparece na Festa, no Duelo ou no Desafio
+- YouTube parou de baixar (**Atualizar yt-dlp**), música "Sem referência", karaokê em outro tom, disco cheio
+- O celular não abre a página (mesmo Wi-Fi, Firewall do Windows, rede privada)
 - Mensagens de erro mais comuns e o que fazer
 
 ### 14. [Glossário](14-glossario.md)
-Afinação, cents, cobertura, latência, offset, oitava, referência melódica, ritmo, sustentação, treino, trilha MIDI, vazamento, versão anterior.
+Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, offset, oitava, placar da noite, referência melódica, ritmo, sustentação, treino, trilha MIDI, vazamento, versão anterior, yt-dlp.
+
+### 15. [Músicas do YouTube](15-musicas-do-youtube.md)
+- **Aviso de responsabilidade**: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais
+- Instalar as ferramentas (**Ajustes → YouTube**): yt-dlp e ffmpeg, com aceite e conferência do arquivo
+- **Adicionar do YouTube**: buscar ou colar o link
+- Vídeo com voz (a voz vira a referência, e o vídeo fica sem voz) e vídeo de karaokê (escolher o clipe oficial)
+- Onde ficam os arquivos, espaço em disco e **Atualizar yt-dlp**
+
+### 16. [Fila e celular](16-fila-e-celular.md)
+- Montar a fila: quem canta e a música (da biblioteca ou do YouTube)
+- Os estados: preparando, pronta, sem referência, precisa do clipe oficial, falhou
+- **Cantar**, a próxima música automática (10 segundos, **Cancelar**) e **Encerrar a noite**
+- Placar da noite x ranking oficial (só a referência validada conta no oficial)
+- Pedir músicas pelo celular: QR code, mesmo Wi-Fi, o aviso do Firewall do Windows (libere só em rede privada), o que o celular pode e não pode fazer, **Gerar novo código**

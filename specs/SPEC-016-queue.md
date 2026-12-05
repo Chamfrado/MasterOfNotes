@@ -69,7 +69,15 @@ Critérios:
 | T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | todo |
-| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
+| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
+- T-016-07 `review` (Agente 5, 2026-12-05), só o texto. Parte da fila em [16-fila-e-celular.md](../docs/user/16-fila-e-celular.md):
+  - montar a fila (nome de 1 a 40, biblioteca ou YouTube, até 100);
+  - tabela de estados (preparando, pronta, sem referência, precisa do clipe oficial, falhou);
+  - o que o computador faz (remover, reordenar, pular, tocar), Cantar, contagem de 10 s com Cancelar, retomada ao abrir;
+  - placar da noite × ranking oficial, com o exemplo do critério (Ana 80 com 2 músicas, Beto 70);
+  - Encerrar a noite → Histórico.
+  - FAQ: placar sem ranking, sem referência, outro tom, disco cheio.
+  - ⏳ Capturas e rótulos reais (onde fica a tela Fila; nome da sessão no Histórico) depois da UI em main.

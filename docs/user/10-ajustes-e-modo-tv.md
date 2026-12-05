@@ -26,12 +26,20 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 ## Atualizações
 
-- **Verificar atualizações ao abrir**: *é o único uso de internet do app. Nada é instalado sem você confirmar.* Desligado por padrão.
+- **Verificar atualizações ao abrir**: *o app procura uma versão nova toda vez que abre. Nada é instalado sem você confirmar.* Desligado por padrão. (Os outros usos da internet, sempre por ação sua, estão em [Privacidade](12-privacidade.md#internet).)
 - **Verificar agora**: procura uma versão nova neste momento. Veja [Atualizações](11-atualizacoes.md).
 
 ## Referência automática
 
 Aqui você instala o **modelo de separação** usado por **Gerar automaticamente**. A lista mostra os modelos aceitos, com nome, tamanho, licença, arquivo e SHA-256, e os botões **Abrir página do projeto** (leia antes de baixar) e **Baixar o arquivo do modelo**. O app não baixa o modelo: o download acontece no seu navegador. Depois você marca **Li e aceito os termos da fonte…** e clica em **Escolher arquivo baixado…**. Com o modelo instalado, aparecem a data da instalação e o botão **Remover**. Veja [Instalar o modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), com o aviso sobre a licença.
+
+## YouTube
+
+Aqui você instala as ferramentas que baixam músicas do YouTube (yt-dlp e ffmpeg). A seção mostra a versão, o tamanho, o resumo da licença e o link da fonte oficial de cada uma, e o aviso de responsabilidade: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais. Para instalar, marque **Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade** e clique em **Instalar**. Com as ferramentas instaladas, aparecem **Atualizar yt-dlp** (para quando o YouTube muda e o download para de funcionar) e **Remover**. Veja [Músicas do YouTube](15-musicas-do-youtube.md).
+
+## Celular
+
+Aqui você liga e desliga o acesso pelo celular, como na tela **Fila**: aparecem o QR code, o endereço em texto e **Gerar novo código**. Vem desligado e não liga sozinho ao abrir o app. Veja [Pedir músicas pelo celular](16-fila-e-celular.md#pedir-músicas-pelo-celular), com o aviso do Firewall do Windows.
 
 ## Microfone e volume
 

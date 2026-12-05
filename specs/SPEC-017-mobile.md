@@ -53,7 +53,14 @@ Critérios:
 |---|---|---|---|
 | T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | todo |
 | T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | todo |
-| T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | todo |
+| T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador).
+- T-017-03 `review` (Agente 5, 2026-12-05), só o texto. Parte do celular em [16-fila-e-celular.md](../docs/user/16-fila-e-celular.md#pedir-músicas-pelo-celular):
+  - ligar (tela Fila ou Ajustes → Celular), QR + endereço em texto, mesmo Wi-Fi, desligado por padrão;
+  - aviso do Firewall do Windows (só Redes privadas) e perfil de rede "Rede privada";
+  - o que o celular pode e não pode; sem ferramentas não há busca no YouTube; limites por minuto;
+  - Gerar novo código, desligar e a mensagem do celular; resumo de segurança; porta 41420–41429.
+  - Também: capítulo 12 (Rede local) e FAQ do 13 (celular não abre, Firewall em rede pública, limite).
+  - ⏳ Capturas e rótulos reais (botão de ligar/desligar; textos da janela do Firewall) depois da UI em main.

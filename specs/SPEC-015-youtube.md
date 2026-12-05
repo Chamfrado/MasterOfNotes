@@ -55,7 +55,15 @@ Critérios:
 | T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | todo |
 | T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | todo |
 | T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | todo |
-| T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | todo |
+| T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador), com as decisões do proprietário no ADR-0005.
+- T-015-04 `review` (Agente 5, 2026-12-05), só o texto. Capítulo novo [15-musicas-do-youtube.md](../docs/user/15-musicas-do-youtube.md), escrito a partir da SPEC-015/016 e do ADR-0005:
+  - aviso de responsabilidade no topo (termos do YouTube proíbem baixar; direitos autorais; responsabilidade de quem usa);
+  - instalar as ferramentas (aceite com o texto exato do R1, conferência do SHA-256, `tools\`, Remover);
+  - Adicionar do YouTube (busca até 8 resultados ou link; formatos aceitos; playlist ignorada; vídeo já salvo não é baixado de novo);
+  - preparo: com voz (a voz vira referência e o vídeo fica sem voz) e karaokê (clipe oficial, outro tom/andamento);
+  - onde ficam os arquivos, espaço em disco, Atualizar yt-dlp.
+  - Também: capítulo 12 (Internet e Rede local), FAQ do 13 e frases de "só internet para atualizações" no 01, 02, 10 e no índice. Verificador de links e âncoras ✅ (0 problemas em 17 páginas; teste negativo pega os erros).
+  - ⏳ Capturas (`<!-- TODO screenshot -->`) e conferência dos rótulos reais depois que a UI do Agente 3 entrar em main.

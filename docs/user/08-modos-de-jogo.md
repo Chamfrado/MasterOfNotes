@@ -15,6 +15,8 @@ Clique em **Jogar** no menu. Há quatro modos:
 | **Duelo** | Duas vozes, a mesma música, um vencedor. | exatamente 2 | exatamente 1 | **sim** |
 | **Desafio** | Uma sequência de músicas e uma meta de média. | nenhum ou 1 | pelo menos 1 | **sim** |
 
+Para uma noite de karaokê mais solta, em que cada um pede a música que quiser (inclusive pelo celular) e o app toca uma depois da outra, use a [fila](16-fila-e-celular.md). Ela aceita qualquer música e tem um placar da noite próprio.
+
 Festa, Duelo e Desafio só mostram músicas com **referência validada**, porque sem ela a pontuação não é justa para competir. A tela avisa quantas músicas ficaram de fora. Para incluir uma, valide a referência dela (veja [Referência melódica](05-referencia-melodica.md#validar)).
 
 ## Participantes

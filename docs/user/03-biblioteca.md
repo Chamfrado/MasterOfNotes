@@ -4,6 +4,8 @@
 
 A Biblioteca lista os vídeos de karaokê de uma pasta do seu computador. O Master Of Notes **não copia nem move** os vídeos: guarda só o caminho e organiza a lista para você.
 
+Também dá para trazer músicas do YouTube com **Adicionar do YouTube**. O app baixa o vídeo para a subpasta `YouTube` da sua pasta de músicas, e a música aparece com o selo **YouTube**. Leia antes o aviso de responsabilidade em [Músicas do YouTube](15-musicas-do-youtube.md).
+
 ## Escolher a pasta
 
 1. Clique em **Biblioteca** no menu.

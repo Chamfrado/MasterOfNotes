@@ -1,6 +1,6 @@
 # 14. Glossário
 
-[← Problemas e FAQ](13-problemas-e-faq.md) · [Índice](README.md)
+[← Problemas e FAQ](13-problemas-e-faq.md) · [Índice](README.md) · [Próximo: Músicas do YouTube →](15-musicas-do-youtube.md)
 
 **Afinação** — O quanto a nota que você canta é igual à nota da melodia. Vale 65% da nota final. Veja [Como a pontuação funciona](07-pontuacao.md#afinação-e-os-cents).
 
@@ -12,6 +12,8 @@
 
 **Cents** — Unidade para medir pequenas diferenças de altura entre notas. 100 cents = meio tom (de uma tecla do piano para a vizinha). 1200 cents = uma oitava.
 
+**Clipe oficial** — O videoclipe da música, com a voz do cantor. O app usa o áudio dele para criar a referência de um vídeo de karaokê baixado do YouTube, e depois apaga esse áudio. Veja [Vídeo de karaokê](15-musicas-do-youtube.md#vídeo-de-karaokê-sem-a-voz).
+
 **Cobertura** — Fração das notas da música que você acertou. É informativa: não entra na nota final.
 
 **Dificuldade** — Fácil, Normal ou Difícil: quanto a afinação pode desviar e ainda contar como acerto. O ranking é separado por dificuldade.
@@ -19,6 +21,8 @@
 **Experimental** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido. Partidas com ela são treino.
 
 **Extraída** — Referência melódica criada com [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo): o app separou a voz do vídeo e anotou as notas. Pode ter erros; revise antes de validar.
+
+**ffmpeg** — Ferramenta gratuita, de outros autores, que junta o som e a imagem dos vídeos e prepara o áudio para a análise. O app a baixa do site oficial, só se você aceitar, junto com o yt-dlp. Veja [Instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas).
 
 **Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). O app compensa com o **Ajuste de latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
 
@@ -38,6 +42,8 @@
 **Offset** — Deslocamento, em milissegundos, que alinha a referência melódica com o vídeo. Positivo atrasa as notas; negativo adianta. Veja [Referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo).
 
 **Oitava** — A mesma nota, mais aguda ou mais grave (o Dó seguinte é uma oitava acima). Cantar uma oitava acima ou abaixo vale igual na pontuação.
+
+**Placar da noite** — Na [fila](16-fila-e-celular.md), a melhor nota de cada pessoa naquela noite, contando também as apresentações de treino. Não é o ranking oficial, que só conta apresentações com a referência validada.
 
 **Referência melódica** — A lista das notas que devem ser cantadas na música, com início e duração. Sem ela não há pontuação. Veja [Referência melódica](05-referencia-melodica.md).
 
@@ -63,6 +69,8 @@
 
 **Versão anterior** — Selo das notas feitas com outra referência, outra revisão ou outra versão do cálculo. Ficam no histórico, fora do ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
 
+**yt-dlp** — Ferramenta gratuita, de outros autores, que busca e baixa vídeos do YouTube. O app a baixa do site oficial, só se você aceitar. Quando o YouTube muda e ela para de funcionar, use **Atualizar yt-dlp**. Veja [Músicas do YouTube](15-musicas-do-youtube.md).
+
 ---
 
-[← Problemas e FAQ](13-problemas-e-faq.md) · [Índice](README.md)
+[← Problemas e FAQ](13-problemas-e-faq.md) · [Índice](README.md) · [Próximo: Músicas do YouTube →](15-musicas-do-youtube.md)
