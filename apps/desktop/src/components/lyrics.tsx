@@ -64,6 +64,8 @@ export function LyricsResultCard({ result }: { result: LyricsResult }) {
               {!l.voiced && <p className="text-sm text-muted">Você não estava cantando nesta linha.</p>}
               {l.voiced && l.recognized && <p className="text-sm text-muted">Ouvido: “{l.recognized}”</p>}
               {l.missed.length > 0 && <p className="text-sm text-warning">Faltou: {l.missed.join(", ")}</p>}
+              {/* Only extra words beyond half the line cost hits, so only then "X de Y" needs explaining. */}
+              {(l.extraWords ?? 0) > l.wordsTotal / 2 && <p className="text-sm text-warning">Palavras a mais: {l.extraWords} (tiram pontos)</p>}
             </li>
           ))}
         </ol>

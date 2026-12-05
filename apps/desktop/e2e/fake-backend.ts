@@ -318,7 +318,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       const lines = l.lines.map((line, i) => {
         const words = line.text.split(/\s+/).filter(Boolean);
         const missed = i % 2 && words.length ? [words[words.length - 1].toLowerCase()] : [];
-        return { startMs: line.startMs, endMs: line.endMs, expected: line.text, recognized: words.slice(0, words.length - missed.length).join(" ").toLowerCase(), wordsTotal: words.length, wordsHit: words.length - missed.length, missed, voiced: true };
+        return { startMs: line.startMs, endMs: line.endMs, expected: line.text, recognized: words.slice(0, words.length - missed.length).join(" ").toLowerCase(), wordsTotal: words.length, wordsHit: words.length - missed.length, missed, extraWords: 0, voiced: true };
       });
       const wordsTotal = lines.reduce((t, x) => t + x.wordsTotal, 0);
       const wordsHit = lines.reduce((t, x) => t + x.wordsHit, 0);

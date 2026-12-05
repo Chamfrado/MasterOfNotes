@@ -238,3 +238,8 @@ Critérios:
   - **Contrato:**
     - `score_lyrics(lines, recognized, notes: &[NoteScore], voiced)` ganhou `notes` (= `ScoreResult::notes`);
     - entrou `scored_segments(lines, recognized)`.
+- 2026-12-05, Agente 3 (`agent-3/lyrics-extra-words`), QA v0.3.0 #3:
+  - Na linha do cartão da letra no Resultado, quando `extraWords` passa de metade das palavras da linha, aparece "Palavras a mais: N (tiram pontos)".
+  - Assim, um "X de Y" menor que Y − |Faltou| fica explicado.
+  - O fake devolve `extraWords: 0`.
+  - Testes: Vitest, uma linha dentro da tolerância e outra acima.

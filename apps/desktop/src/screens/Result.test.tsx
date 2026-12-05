@@ -121,8 +121,10 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
     wordsHit: 6,
     pitchScore: 80,
     lines: [
-      { startMs: 12_000, endMs: 15_000, expected: "Luz de vela no quintal", recognized: "luz de vela no quintal", wordsTotal: 5, wordsHit: 5, missed: [], voiced: true },
-      { startMs: 16_000, endMs: 18_000, expected: "Leva a canção", recognized: "lava", wordsTotal: 3, wordsHit: 1, missed: ["leva", "cancao"], voiced: true },
+      // 2 extra words = half of 5: within the tolerance, nothing said.
+      { startMs: 12_000, endMs: 15_000, expected: "Luz de vela no quintal", recognized: "luz de vela no quintal sol mar", wordsTotal: 5, wordsHit: 5, missed: [], extraWords: 2, voiced: true },
+      // 2 extra words > half of 3: they cancelled a hit, so the card says why.
+      { startMs: 16_000, endMs: 18_000, expected: "Leva a canção", recognized: "lava a sol", wordsTotal: 3, wordsHit: 1, missed: ["leva", "cancao"], extraWords: 2, voiced: true },
     ],
     lyricsId: 7,
     lyricsRevision: 2,
@@ -133,7 +135,7 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
   const withLyrics = (l: ipc.LyricsResult, score: number) =>
     scored({ competitive: true, result: { ...scored({}).result!, score, lyrics: l } });
 
-  it("combined: words hit, composition of the final score, expandable lines with the missed words", async () => {
+  it("combined: words hit, composition of the final score, expandable lines with the missed and extra words", async () => {
     renderResult(withLyrics(lyricsResult(), 78.5));
     expect(screen.getByLabelText("78,5 pontos")).toBeInTheDocument(); // the FINAL score of the mode
     expect(screen.getByText("Nota combinada: 70% de 80 (afinação) + 30% de 75% (letra) = 78,5.")).toBeInTheDocument();
@@ -142,7 +144,10 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
     expect(missed).not.toBeVisible(); // collapsed
     await userEvent.click(screen.getByText("Ver linha por linha"));
     expect(missed).toBeVisible();
-    expect(screen.getByText("Ouvido: “lava”")).toBeInTheDocument();
+    expect(screen.getByText("Ouvido: “lava a sol”")).toBeInTheDocument();
+    // QA v0.3.0 #3: only the line over the tolerance explains its extra words.
+    expect(screen.getAllByText(/^Palavras a mais:/)).toHaveLength(1);
+    expect(screen.getByText("Palavras a mais: 2 (tiram pontos)")).toBeVisible();
     expect(screen.getByText("1 de 3")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Ver ranking" }));
     expect(navigate).toHaveBeenCalledWith({ name: "ranking", songId: "s", lyricsMode: "combined" });
