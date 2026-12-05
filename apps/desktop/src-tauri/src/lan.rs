@@ -22,8 +22,10 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::commands::AppState;
 use crate::error::{AppError, AppResult};
+use crate::jobs;
 use crate::library::{self, lock};
 use crate::queue::{self, AddToQueue};
+use crate::tools::{self, Tools};
 
 /// First free port of this range (SPEC-017 R2).
 pub const PORTS: RangeInclusive<u16> = 41420..=41429;
@@ -33,10 +35,8 @@ const MAX_BODY: usize = 4 * 1024;
 const MAX_QUERY: usize = 100;
 const LIBRARY_LIMIT: usize = 50;
 const WINDOW: Duration = Duration::from_secs(60);
+/// Per IP and minute: queue additions and clip choices (SPEC-017 R5).
 const MAX_ADDS: usize = 20;
-/// Per IP and minute; used by the YouTube search route (after T-016-04).
-#[allow(dead_code)]
-const MAX_SEARCHES: usize = 10;
 
 /// Mirrors `LanInfo` in ipc.ts.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -52,12 +52,14 @@ pub struct LanInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Limit {
     Add,
-    #[allow(dead_code)]
-    Search,
 }
+
+/// The YouTube tools when installed (`tools::installed`; tests pass their own).
+pub type ToolsFn<R> = fn(&AppHandle<R>) -> AppResult<Tools>;
 
 struct Shared<R: Runtime> {
     app: AppHandle<R>,
+    tools: ToolsFn<R>,
     token: Mutex<String>,
     hits: Mutex<HashMap<(IpAddr, Limit), Vec<Instant>>>,
 }
@@ -124,6 +126,7 @@ pub fn start_on<R: Runtime>(
     app: AppHandle<R>,
     ip: IpAddr,
     ports: RangeInclusive<u16>,
+    tools: ToolsFn<R>,
 ) -> AppResult<Running<R>> {
     let (server, port) = ports
         .into_iter()
@@ -141,6 +144,7 @@ pub fn start_on<R: Runtime>(
     let server = Arc::new(server);
     let shared = Arc::new(Shared {
         app,
+        tools,
         token: Mutex::new(new_token()?),
         hits: Mutex::new(HashMap::new()),
     });
@@ -249,6 +253,7 @@ impl Reply {
         let status = match e.code {
             "invalid_input" => 400,
             "not_found" => 404,
+            "busy" => 409,
             "tools_not_installed" => 503,
             _ => 500,
         };
@@ -396,6 +401,8 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
     } else {
         Vec::new()
     };
+    // Before taking the database lock: `tools::installed` reads the settings itself.
+    let youtube_available = path == "/api/state" && (shared.tools)(&shared.app).is_ok();
     let Some(state) = shared.app.try_state::<AppState>() else {
         return Reply::error(500, "internal", "Aplicativo indisponível.");
     };
@@ -406,8 +413,7 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
     let result: AppResult<Reply> = match (&method, path) {
         (Method::Get, "/api/state") => queue::queue_state(&lock(db)).and_then(|s| {
             let mut v = serde_json::to_value(&s)?;
-            // ponytail: YouTube routes arrive with tools.rs/youtube.rs (T-016-04 merge).
-            v["youtubeAvailable"] = serde_json::Value::Bool(false);
+            v["youtubeAvailable"] = serde_json::Value::Bool(youtube_available);
             Ok(Reply::json(200, &v))
         }),
         (Method::Get, "/api/library") => {
@@ -440,11 +446,7 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
         }
         (Method::Post, "/api/queue") => {
             if over_limit(shared, ip, Limit::Add, MAX_ADDS) {
-                return Reply::error(
-                    429,
-                    "rate_limited",
-                    "Muitas músicas adicionadas em pouco tempo. Espere um minuto e tente de novo.",
-                );
+                return rate_limited();
             }
             match serde_json::from_slice::<AddToQueue>(&body) {
                 Err(_) => Err(AppError::invalid_input("Pedido inválido.")),
@@ -453,9 +455,55 @@ fn handle<R: Runtime>(shared: &Shared<R>, req: &mut Request) -> Reply {
                 }
             }
         }
+        (Method::Post, p) if p.starts_with("/api/jobs/") && p.ends_with("/original") => {
+            if over_limit(shared, ip, Limit::Add, MAX_ADDS) {
+                return rate_limited();
+            }
+            let id = p["/api/jobs/".len()..p.len() - "/original".len()].parse::<i64>();
+            match (id, serde_json::from_slice::<ChooseClip>(&body)) {
+                (Ok(id), Ok(clip)) => choose_clip(shared, &mut lock(db), id, &clip.url),
+                _ => Err(AppError::invalid_input("Pedido inválido.")),
+            }
+        }
         _ => Ok(Reply::not_found()),
     };
     result.unwrap_or_else(Reply::from_app_error)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChooseClip {
+    url: String,
+}
+
+fn rate_limited() -> Reply {
+    Reply::error(
+        429,
+        "rate_limited",
+        "Muitos pedidos em pouco tempo. Espere um minuto e tente de novo.",
+    )
+}
+
+/// Official clip for a job of the ACTIVE queue only (the phone sees nothing else).
+fn choose_clip<R: Runtime>(
+    shared: &Shared<R>,
+    conn: &mut rusqlite::Connection,
+    job_id: i64,
+    url: &str,
+) -> AppResult<Reply> {
+    let in_queue: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM queue_items q JOIN game_sessions g ON g.id = q.session_id
+         WHERE q.job_id = ?1 AND g.mode = 'queue' AND g.status = 'active')",
+        [job_id],
+        |r| r.get(0),
+    )?;
+    if !in_queue {
+        return Err(AppError::new("not_found", "Preparo não encontrado."));
+    }
+    let job = jobs::choose_original(conn, job_id, url)?;
+    queue::wake_jobs(&shared.app);
+    queue::changed(&shared.app);
+    Ok(Reply::json(200, &job))
 }
 
 /// Tauri commands; names match ipc.ts.
@@ -477,7 +525,7 @@ pub mod cmd {
         if let Some(r) = running.as_ref() {
             return r.info();
         }
-        let r = start_on(app, lan_ip()?, PORTS)?;
+        let r = start_on(app, lan_ip()?, PORTS, tools::installed)?;
         let info = r.info()?;
         *running = Some(r);
         Ok(info)
@@ -525,12 +573,17 @@ mod tests {
     fn shared(app: AppHandle<MockRuntime>) -> Shared<MockRuntime> {
         Shared {
             app,
+            tools: no_tools,
             token: Mutex::new("a".repeat(32)),
             hits: Mutex::new(HashMap::new()),
         }
     }
 
     const LAN: [u8; 4] = [192, 168, 1, 20];
+
+    fn no_tools(_: &AppHandle<MockRuntime>) -> AppResult<Tools> {
+        Err(AppError::new("tools_not_installed", "x"))
+    }
 
     fn req(method: Method, path: &str, token: Option<&str>, body: &str, from: [u8; 4]) -> Request {
         let mut r = TestRequest::new()
@@ -657,6 +710,68 @@ mod tests {
         );
     }
 
+    /// SPEC-017: a link added by the phone shows on the PC (event) and in /api/state; the
+    /// phone picks the official clip only for jobs of the active queue.
+    #[test]
+    fn phone_adds_a_link_and_picks_the_clip() {
+        use std::sync::atomic::AtomicUsize;
+        use tauri::Listener;
+        let (_d, app) = app();
+        let events = Arc::new(AtomicUsize::new(0));
+        let seen = events.clone();
+        app.listen("queue://changed", move |_| {
+            seen.fetch_add(1, Ordering::SeqCst);
+        });
+        let s = shared(app);
+        let t = ok_token();
+        let post = |path: &str, body: &str| call(&s, req(Method::Post, path, Some(&t), body, LAN));
+
+        let (st, v) = post(
+            "/api/queue",
+            r#"{"singer":"Ana","url":"https://youtu.be/abcdefghijk"}"#,
+        );
+        assert_eq!(st, 201);
+        assert_eq!(events.load(Ordering::SeqCst), 1, "PC told");
+        let job = v["items"][0]["job"]["id"].as_i64().unwrap();
+        assert_eq!(v["items"][0]["job"]["status"], "waiting");
+        let (_, v) = call(&s, req(Method::Get, "/api/state", Some(&t), "", LAN));
+        assert_eq!(v["items"][0]["singerName"], "Ana");
+
+        let clip = r#"{"url":"https://www.youtube.com/watch?v=CLIPclip123"}"#;
+        let (st, v) = post(&format!("/api/jobs/{job}/original"), clip);
+        assert_eq!(st, 200);
+        assert_eq!(
+            v["originalUrl"],
+            "https://www.youtube.com/watch?v=CLIPclip123"
+        );
+        assert_eq!(events.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            post("/api/jobs/999/original", clip).0,
+            404,
+            "not in the queue"
+        );
+        assert_eq!(
+            post(&format!("/api/jobs/{job}/original"), r#"{"url":"x"}"#).0,
+            400
+        );
+        assert_eq!(post("/api/jobs/abc/original", clip).0, 400);
+        assert_eq!(
+            post(
+                &format!("/api/jobs/{job}/original"),
+                r#"{"url":"https://youtu.be/CLIPclip123","x":1}"#
+            )
+            .0,
+            400
+        );
+
+        let state = s.app.state::<AppState>();
+        lock(state.db().unwrap())
+            .execute("UPDATE song_jobs SET status = 'preparing'", [])
+            .unwrap();
+        let (st, v) = post(&format!("/api/jobs/{job}/original"), clip);
+        assert_eq!((st, v["code"].as_str()), (409, Some("busy")));
+    }
+
     #[test]
     fn library_search_and_unknown_routes() {
         let (_d, app) = app();
@@ -744,7 +859,7 @@ mod tests {
     fn server_round_trip_on_ephemeral_port() {
         let (_d, app) = app();
         let ip: IpAddr = "192.168.1.20".parse().unwrap();
-        let running = start_on(app, ip, 0..=0).unwrap();
+        let running = start_on(app, ip, 0..=0, no_tools).unwrap();
         let info = running.info().unwrap();
         let token = info.url.split("?t=").nth(1).unwrap().to_owned();
         assert_eq!(token.len(), 32);
