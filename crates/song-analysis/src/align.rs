@@ -41,19 +41,25 @@ const HALF_SEARCH_MS: f64 = 3_000.0;
 /// do not sound alike (other key/arrangement). ❓ Synthetic evidence only
 /// (same song ≈ 0.9+, a tone apart well below); revisit with real clips.
 const MIN_SIMILARITY: f64 = 0.5;
+/// Notes × audio: below this confidence (the UI's display threshold, contracts.md §2.5)
+/// the best lag is arbitrary, so the proposal is "keep the current offset". Audio with no
+/// melody (an instrumental, a karaoke) over a looping accompaniment fits every period
+/// about as well: 1.2–17.6 s off at 0.03–0.19 (docs/testing/evidence/offset-alignment.md).
+const MIN_CONFIDENCE: f64 = 0.5;
 /// Half-width of the moving average removed from the lag scores.
 const DETREND_MS: f64 = 500.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AlignResult {
-    /// Add to the reference's current offset.
+    /// Add to the reference's current offset. [`align_offset_ms`] gives 0 (keep it)
+    /// when the confidence is below 0.5.
     pub offset_ms: i32,
     /// 0..1: (peak − best rival more than 1 s away) ÷ peak; 0 = no peak or a
     /// tie; at most 0.3 when the two halves of the notes disagree.
     pub confidence: f32,
 }
 
-/// Offset (ms) that moves `notes` onto the melody/harmony of `mix`.
+/// Offset (ms) that moves `notes` onto the melody/harmony of `mix`; 0 when not confident.
 pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignResult {
     const NONE: AlignResult = AlignResult {
         offset_ms: 0,
@@ -66,27 +72,7 @@ pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignRe
         return NONE;
     }
     let chroma = mix_chroma(mix, sr, n_fft, hop);
-    // Reference chroma on the same frame grid: frame u is centred at
-    // (u·hop + n_fft/2) / sr.
-    let centre_ms = |u: usize| (u * hop + n_fft / 2) as f64 * 1000.0 / sr;
-    let mut sorted: Vec<&Note> = notes.iter().collect();
-    sorted.sort_by_key(|n| n.start_ms);
-    let mut marks: Vec<(isize, usize)> = Vec::new(); // (frame, pitch class)
-    let mut k = 0;
-    let last_end = sorted
-        .iter()
-        .map(|n| (n.start_ms + n.dur_ms) as f64)
-        .fold(0.0, f64::max);
-    let frames_needed = ((last_end * sr / 1000.0) as usize).div_ceil(hop) + 1;
-    for u in 0..frames_needed {
-        let t = centre_ms(u);
-        while k < sorted.len() && (sorted[k].start_ms + sorted[k].dur_ms) as f64 <= t {
-            k += 1;
-        }
-        if let Some(n) = sorted.get(k).filter(|n| n.start_ms as f64 <= t) {
-            marks.push((u as isize, pitch_class(n.midi as f64)));
-        }
-    }
+    let marks = note_marks(notes, sr, n_fft, hop);
     if marks.is_empty() {
         return NONE;
     }
@@ -112,7 +98,11 @@ pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignRe
         }
     }
     AlignResult {
-        offset_ms: (lag * HOP_MS).round() as i32,
+        offset_ms: if confidence < MIN_CONFIDENCE {
+            0
+        } else {
+            (lag * HOP_MS).round() as i32
+        },
         confidence: confidence as f32,
     }
 }
@@ -164,6 +154,32 @@ pub fn align_audio_ms(reference: &[f32], target: &[f32], sample_rate: u32) -> Al
     }
 }
 
+/// (frame, pitch class) of every analysis frame that falls inside a note.
+fn note_marks(notes: &[Note], sr: f64, n_fft: usize, hop: usize) -> Vec<(isize, usize)> {
+    // Reference chroma on the same frame grid: frame u is centred at
+    // (u·hop + n_fft/2) / sr.
+    let centre_ms = |u: usize| (u * hop + n_fft / 2) as f64 * 1000.0 / sr;
+    let mut sorted: Vec<&Note> = notes.iter().collect();
+    sorted.sort_by_key(|n| n.start_ms);
+    let mut marks: Vec<(isize, usize)> = Vec::new(); // (frame, pitch class)
+    let mut k = 0;
+    let last_end = sorted
+        .iter()
+        .map(|n| (n.start_ms + n.dur_ms) as f64)
+        .fold(0.0, f64::max);
+    let frames_needed = ((last_end * sr / 1000.0) as usize).div_ceil(hop) + 1;
+    for u in 0..frames_needed {
+        let t = centre_ms(u);
+        while k < sorted.len() && (sorted[k].start_ms + sorted[k].dur_ms) as f64 <= t {
+            k += 1;
+        }
+        if let Some(n) = sorted.get(k).filter(|n| n.start_ms as f64 <= t) {
+            marks.push((u as isize, pitch_class(n.midi as f64)));
+        }
+    }
+    marks
+}
+
 /// Mean agreement of `marks` with `chroma` shifted by `lag` frames.
 fn marks_score(marks: &[(isize, usize)], chroma: &[[f32; 12]], lag: isize) -> f64 {
     let (mut sum, mut valid) = (0.0, 0usize);
@@ -209,24 +225,7 @@ fn chroma_score(
 /// Best lag (frames, sub-frame) within `lo..=hi` of the per-lag `score`, and
 /// its confidence; `None` when nothing matches.
 fn search(lo: isize, hi: isize, score: impl Fn(isize) -> f64) -> Option<(f64, f64)> {
-    let scores: Vec<f64> = (lo..=hi).map(score).collect();
-    // Sustained harmony (chords lasting seconds) adds a broad bump whose slope
-    // drags the peak; minus its ±500 ms moving average, only the note-level
-    // match remains (a linear trend minus its symmetric mean is 0).
-    let half = (DETREND_MS / HOP_MS) as usize;
-    let scores: Vec<f64> = (0..scores.len())
-        .map(|i| {
-            if !scores[i].is_finite() {
-                return f64::NEG_INFINITY;
-            }
-            let w = &scores[i.saturating_sub(half)..(i + half + 1).min(scores.len())];
-            let (sum, n) = w
-                .iter()
-                .filter(|s| s.is_finite())
-                .fold((0.0, 0usize), |(a, n), s| (a + s, n + 1));
-            scores[i] - sum / n as f64
-        })
-        .collect();
+    let scores = detrend((lo..=hi).map(score).collect());
     let (best, &peak) = scores
         .iter()
         .enumerate()
@@ -253,6 +252,27 @@ fn search(lo: isize, hi: isize, score: impl Fn(isize) -> f64) -> Option<(f64, f6
         lo as f64 + best as f64 + frac,
         ((peak - rival) / peak).clamp(0.0, 1.0),
     ))
+}
+
+/// Per-lag scores minus their moving average (see the comment inside).
+fn detrend(scores: Vec<f64>) -> Vec<f64> {
+    // Sustained harmony (chords lasting seconds) adds a broad bump whose slope
+    // drags the peak; minus its ±500 ms moving average, only the note-level
+    // match remains (a linear trend minus its symmetric mean is 0).
+    let half = (DETREND_MS / HOP_MS) as usize;
+    (0..scores.len())
+        .map(|i| {
+            if !scores[i].is_finite() {
+                return f64::NEG_INFINITY;
+            }
+            let w = &scores[i.saturating_sub(half)..(i + half + 1).min(scores.len())];
+            let (sum, n) = w
+                .iter()
+                .filter(|s| s.is_finite())
+                .fold((0.0, 0usize), |(a, n), s| (a + s, n + 1));
+            scores[i] - sum / n as f64
+        })
+        .collect()
 }
 
 fn pitch_class(midi: f64) -> usize {
@@ -464,9 +484,10 @@ mod tests {
     }
 
     #[test]
-    fn karaoke_without_a_melody_is_not_confident() {
-        // Accompaniment only (no guide voice): the chord loop repeats every 8 s,
-        // so several offsets fit equally; the answer must say so.
+    fn karaoke_without_a_melody_keeps_the_current_offset() {
+        // Accompaniment only (no guide voice): the chord loop repeats every 8 s, so several
+        // offsets fit about as well. Owner's report: a guess seconds off was proposed; now
+        // the answer is "keep the current offset" with its low confidence.
         let (notes, acc, _) = song(40.0);
         for shift in [-1200i64, 0, 1200] {
             let r = align_offset_ms(&shifted(&notes, shift), &acc, SR);
@@ -475,7 +496,7 @@ mod tests {
                 r.offset_ms, r.confidence
             );
             assert!(
-                r.confidence < LOW_CONFIDENCE || (r.offset_ms as i64 + shift).abs() <= 30,
+                r.offset_ms == 0 && r.confidence < LOW_CONFIDENCE,
                 "{shift}: {r:?}"
             );
         }
@@ -590,5 +611,199 @@ mod tests {
         }
         let silent = align_audio_ms(&clip, &[0.0; 100], SR);
         assert_eq!(silent.confidence, 0.0);
+    }
+
+    /// Best peak and best rival more than [`RIVAL_MS`] away, as (lag ms, score).
+    fn peaks(scores: &[f64], lo: isize) -> ((f64, f64), (f64, f64)) {
+        let (best, &peak) = scores
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap();
+        let far = (RIVAL_MS / HOP_MS) as usize;
+        let (rb, &rival) = scores
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i.abs_diff(best) > far)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap();
+        let ms = |i: usize| (lo + i as isize) as f64 * HOP_MS;
+        ((ms(best), peak), (ms(rb), rival))
+    }
+
+    /// Triads that follow `notes`' pitch classes bar by bar (`bar_ms`), so the backing's
+    /// harmony repeats wherever the melody does; `loop_bars` > 0 repeats the first bars
+    /// with chords instead (loop-based music). 44.1 kHz.
+    fn backing_for(
+        notes: &[Note],
+        len: usize,
+        bar_ms: f64,
+        loop_bars: usize,
+        partials: usize,
+    ) -> Vec<f32> {
+        let sr = 44_100.0;
+        let bars = (len as f64 * 1000.0 / sr / bar_ms) as usize + 1;
+        let mut chords: Vec<[f64; 3]> = Vec::with_capacity(bars);
+        let mut last = [48.0, 52.0, 55.0];
+        for b in 0..bars {
+            let (t0, t1) = (b as f64 * bar_ms, (b + 1) as f64 * bar_ms);
+            let mut w = [0.0f64; 12];
+            for n in notes {
+                let (s, e) = (n.start_ms as f64, (n.start_ms + n.dur_ms) as f64);
+                let o = (e.min(t1) - s.max(t0)).max(0.0);
+                w[pitch_class(n.midi as f64)] += o;
+            }
+            if w.iter().sum::<f64>() > 0.0 {
+                let root = (0..12).max_by(|&a, &b| w[a].total_cmp(&w[b])).unwrap();
+                let third = if w[(root + 3) % 12] > w[(root + 4) % 12] {
+                    3.0
+                } else {
+                    4.0
+                };
+                let r = 48.0 + root as f64;
+                last = [r, r + third, r + 7.0];
+            }
+            chords.push(last);
+        }
+        if loop_bars > 0 {
+            let first = notes
+                .first()
+                .map_or(0, |n| (n.start_ms as f64 / bar_ms) as usize);
+            for b in first + loop_bars..bars {
+                chords[b] = chords[first + (b - first) % loop_bars];
+            }
+        }
+        let hz = |m: f64| 440.0 * 2f64.powf((m - 69.0) / 12.0);
+        (0..len)
+            .map(|i| {
+                let t = i as f64 / sr;
+                let b = (t * 1000.0 / bar_ms) as usize;
+                let tb = t - b as f64 * bar_ms / 1000.0;
+                let decay = 0.4 + 0.6 * (-tb / 0.8).exp();
+                let v: f64 = chords[b]
+                    .iter()
+                    .flat_map(|&m| {
+                        (1..=partials).map(move |h| (TAU * hz(m) * h as f64 * t).sin() / h as f64)
+                    })
+                    .sum();
+                (0.08 * decay * v) as f32
+            })
+            .collect()
+    }
+
+    fn rms(x: &[f32]) -> f64 {
+        (x.iter().map(|&s| s as f64 * s as f64).sum::<f64>() / x.len().max(1) as f64).sqrt()
+    }
+
+    /// Diagnosis of the owner's report (offset off by ~4.7 s): real CC BY a cappellas
+    /// (never in the repo), their own transcribed notes as the reference, mixed with a
+    /// backing that follows their harmony. ALIGN_MATERIAL = folder of raw f32 LE mono
+    /// 44.1 kHz files.
+    #[test]
+    #[ignore = "needs ALIGN_MATERIAL (CC voices, outside the repo)"]
+    fn diagnose_alignment_on_real_voices() {
+        let dir =
+            std::path::PathBuf::from(std::env::var("ALIGN_MATERIAL").expect("ALIGN_MATERIAL"));
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "f32"))
+            .collect();
+        files.sort();
+        let (sr, hop, n_fft) = (44_100.0, 441, (44_100.0 * WINDOW_S).round() as usize);
+        let max_lag = (MAX_LAG_MS / HOP_MS) as isize;
+        eprintln!(
+            "| voz | fluxo | áudio | deslocamento | proposta | erro | confiança | 1º pico | rival (lag) | rival/pico |"
+        );
+        for f in files {
+            let name = f.file_stem().unwrap().to_string_lossy().into_owned();
+            let voice: Vec<f32> = std::fs::read(&f)
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f32::from_le_bytes(*c))
+                .collect();
+            let notes = crate::transcribe(&voice, 44_100);
+            let song = backing_for(&notes, voice.len(), 2_000.0, 0, 4);
+            let looped = backing_for(&notes, voice.len(), 2_000.0, 4, 4);
+            let gain = (rms(&song) / rms(&voice).max(1e-9)) as f32; // voice at the backing's level
+            let mix = |b: &[f32], db: f32| -> Vec<f32> {
+                let g = gain * 10f32.powf(db / 20.0);
+                voice.iter().zip(b).map(|(v, a)| v * g + a).collect()
+            };
+            let cases: Vec<(&str, Vec<f32>)> = vec![
+                ("só voz", voice.clone()),
+                ("voz 0 dB + acomp.", mix(&song, 0.0)),
+                ("voz −12 dB + acomp.", mix(&song, -12.0)),
+                ("só acomp. (karaokê)", song.clone()),
+                ("só acomp. em loop", looped.clone()),
+            ];
+            for (label, audio) in &cases {
+                let chroma = mix_chroma(audio, sr, n_fft, hop);
+                for shift in [-1200i64, 2500, -4321] {
+                    let moved = shifted(&notes, shift);
+                    let r = align_offset_ms(&moved, audio, 44_100);
+                    let marks = note_marks(&moved, sr, n_fft, hop);
+                    let scores = detrend(
+                        (-max_lag..=max_lag)
+                            .map(|l| marks_score(&marks, &chroma, l))
+                            .collect(),
+                    );
+                    let ((pl, p), (rl, rv)) = peaks(&scores, -max_lag);
+                    eprintln!(
+                        "| {name} ({} notas) | (a) notas × áudio | {label} | {shift:+} | {:+} | {} ms | {:.2} | {pl:+.0} ms | {rl:+.0} ms | {:.2} |",
+                        notes.len(),
+                        r.offset_ms,
+                        (r.offset_ms as i64 + shift).abs(),
+                        r.confidence,
+                        rv / p
+                    );
+                }
+            }
+            // (b) clip accompaniment × karaoke (re-synthesised, delayed; optionally another intro).
+            let karaoke2 = backing_for(&notes, voice.len(), 2_000.0, 0, 2);
+            let intro: Vec<f32> = backing(16.0, 2.0, 0.0, 2); // 22.05 kHz samples: 8 s at 44.1 kHz
+            for (label, clip, karaoke) in [
+                ("mesma intro", song.clone(), karaoke2.clone()),
+                (
+                    "karaokê com 8 s de intro a mais",
+                    song.clone(),
+                    [intro.clone(), karaoke2.clone()].concat(),
+                ),
+                (
+                    "em loop",
+                    looped.clone(),
+                    backing_for(&notes, voice.len(), 2_000.0, 4, 2),
+                ),
+            ] {
+                for delay in [1200i64, 4321] {
+                    let target = delayed(&karaoke, delay * 2); // delayed() counts 22.05 kHz ms
+                    let extra = if label.starts_with("karaokê") {
+                        8_000
+                    } else {
+                        0
+                    };
+                    let r = align_audio_ms(&clip, &target, 44_100);
+                    let a = mix_chroma(&clip, sr, n_fft, hop);
+                    let b = mix_chroma(&target, sr, n_fft, hop);
+                    let scores = detrend(
+                        (-max_lag..=max_lag)
+                            .map(|l| chroma_score(&a, 0..a.len(), &b, l))
+                            .collect(),
+                    );
+                    let ((pl, p), (rl, rv)) = peaks(&scores, -max_lag);
+                    eprintln!(
+                        "| {name} | (b) áudio × áudio | {label} | {:+} | {:+} | {} ms | {:.2} | {pl:+.0} ms | {rl:+.0} ms | {:.2} |",
+                        delay + extra,
+                        r.offset_ms,
+                        (r.offset_ms as i64 - delay - extra).abs(),
+                        r.confidence,
+                        rv / p
+                    );
+                }
+            }
+        }
     }
 }

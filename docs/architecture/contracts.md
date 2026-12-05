@@ -173,7 +173,7 @@ pub const NO_VOICE_DB: f32; // limiar decidido com evidência
 /// analyze_buffer + segment_notes sobre a voz separada.
 pub fn transcribe(vocals: &[f32], sample_rate: u32) -> Vec<Note>;
 pub struct AlignResult { pub offset_ms: i32, pub confidence: f32 /* 0..1 */ }
-/// Busca exaustiva de defasagem (±15 s) em croma entre as notas (sintetizadas) e a mistura; offset a somar ao atual. O limiar de "confiança baixa" é da UI (0,5).
+/// Busca exaustiva de defasagem (±15 s) em croma entre as notas (sintetizadas) e a mistura; offset a somar ao atual. Com confiança < 0,5 devolve offset 0 (manter o atual): sem melodia no áudio o pico é arbitrário (evidence/offset-alignment.md). A UI não mostra prévia nem "Aplicar" nesse caso.
 pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignResult;
 pub enum AnalysisError { Model(String), Input(String) /* ex.: taxa ≠ 44,1 kHz */, Cancelled }  // Display pt-BR; Model/Input → AppError analysis_failed
 ```

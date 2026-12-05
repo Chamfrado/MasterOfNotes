@@ -144,7 +144,7 @@ Testes no CI, com uma música sintética de 40 s a 22,05 kHz:
 
 **Limite:**
 - O alinhamento precisa da melodia audível na mistura, seja voz-guia ou instrumento.
-- Num karaokê só com acompanhamento, a progressão de acordes se repete, então vários offsets servem. A resposta honesta é confiança ~0, e a UI deve dizer que não foi possível alinhar com segurança.
+- Num karaokê só com acompanhamento, a progressão de acordes se repete, então vários offsets servem. A resposta honesta é confiança ~0, e a UI deve dizer que não foi possível alinhar com segurança. Desde 2026-12-05, com confiança < 0,5 o `align_offset_ms` devolve offset 0 (manter o atual), porque o caso real do proprietário errou segundos: ver [evidence/offset-alignment.md](evidence/offset-alignment.md).
 - Deslocamentos acima de ±15 s não são procurados.
 
 ## Como reproduzir
