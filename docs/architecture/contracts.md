@@ -63,6 +63,12 @@ pub enum CalibrationIssue { Noisy, Clipping, TooQuiet }
 pub struct NoiseCalibration { pub noise_floor_dbfs: f32 /* p90 do RMS */, pub clipped_ratio: f32, pub issues: Vec<CalibrationIssue> }
 pub fn calibrate_noise(frames: &[AnalysisFrame]) -> NoiseCalibration;
 pub fn check_voice(frames: &[AnalysisFrame], cfg: &CaptureConfig) -> Vec<CalibrationIssue>;
+
+// Noise gate do buffer de voz do modo letra (QA v0.3.0 #8; usado pelo performance.rs): zera trechos de 10 ms abaixo de
+// threshold (noise_floor + gate_margin), exceto nos GATE_HOLD_MS seguintes a um trecho acima. Em fluxo (estado entre blocos).
+pub const GATE_HOLD_MS: u64 = 150;
+pub struct NoiseGate;
+impl NoiseGate { pub fn new(sample_rate: u32, threshold_dbfs: f32) -> Self; pub fn apply(&mut self, first: u64, block: &mut [f32]); }
 ```
 Tipos públicos com `Serialize` em camelCase.
 
@@ -295,6 +301,7 @@ pub enum SpeechError { Model(String), Input(String), Cancelled }   // Display pt
 ```
 - Modelo em `app_data_dir/models/speech/<id>/`; `settings.speechModel: { id, name, acceptedMs } | null` (somente leitura via `update_settings`). Instalação (`speech_model.rs`, Agente 1) no padrão do `tools.rs`: aceite, HTTPS, tamanho + SHA-256 de cada arquivo, troca atômica.
 - Nunca usar a letra esperada como prompt do reconhecedor.
+- `transcribe(.., language: None, ..)` detecta o idioma só entre os `languages` do pacote (hoje pt, en), na janela onde a voz começa (1º segundo a −20 dB do mais alto e acima de −50 dBFS). Um idioma explícito (o da letra) pode ser qualquer um. Avanço mínimo de 1 s por janela (QA v0.3.0 #4, #15).
 - Trocar o modelo de fala (outra entrada em `known_speech_models()`) = subir `LYRICS_ALGORITHM_VERSION`, para não misturar rankings de reconhecedores diferentes (QA v0.3.0 #17).
 - `pub fn collapse_segment_loops<S>(segments: Vec<S>, text: impl Fn(&S) -> &str) -> Vec<S>`: colapsa laços entre segmentos (E2E A1). Um bloco de 1–4 segmentos consecutivos repetido 3+ vezes fica só com a 1ª cópia; um bloco de mais de um segmento só conta se somar ≤ 4 palavras. Uso exclusivo da letra gerada da voz (`lyrics::recognize_and_store`). `Recognizer::transcribe` não colapsa: a nota do cantor recebe todos os segmentos, para um refrão repetido de verdade não perder linhas.
 - `JobStage` ganha `Lyrics` (serde `"lyrics"`), entre `Transcribe` e `Align`.

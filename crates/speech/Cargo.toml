@@ -17,6 +17,8 @@ thiserror = "2"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
+audio-engine = { path = "../audio-engine" }
+scoring-engine = { path = "../scoring-engine" }
 sha2 = "0.10"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "wav", "pcm", "vorbis", "ogg"] }
 

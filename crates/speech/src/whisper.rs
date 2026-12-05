@@ -41,6 +41,13 @@ const LOOP_REPEATS: usize = 5;
 /// A block of segments repeated this many times back to back keeps its first copy only;
 /// a chorus line sung twice in a row stays.
 const SEGMENT_LOOP_RUN: usize = 3;
+/// QA #15: a window moves at least 1 s (100 mel frames), so a pathological
+/// "<|0.00|><|0.00|>" decoding cannot crawl through a song 10 ms per window.
+const MIN_ADVANCE_FRAMES: usize = 100;
+/// QA #4: the language is detected on the first second whose RMS reaches this share of
+/// the loudest second (−20 dB) and this floor (−50 dBFS), not on a silent or noisy intro.
+const VOICE_REL: f32 = 0.1;
+const VOICE_FLOOR: f32 = 0.003_16;
 
 /// One decoded 30 s window, kept or not (spike diagnostics).
 #[derive(Debug, Clone)]
@@ -61,6 +68,8 @@ pub struct Recognizer {
     decoder: Session,
     vocab: Vocab,
     langs: Vec<(String, u32)>,
+    /// Language tokens a detection may pick: the package's languages (all for `load_files`).
+    detect: Vec<u32>,
     suppress: Vec<u32>,
     layers: usize,
     heads: usize,
@@ -118,7 +127,18 @@ impl Recognizer {
                 .map(|f| dir.join(f.0))
                 .ok_or_else(|| model_err(format!("o pacote não tem {prefix}")))
         };
-        Self::load_files(&file("encoder")?, &file("decoder")?, dir, intra_threads)
+        let mut r = Self::load_files(&file("encoder")?, &file("decoder")?, dir, intra_threads)?;
+        // QA #4: a detection among ~99 languages on a noisy intro can zero a song's lyrics;
+        // only the package's languages are candidates (a language hint may still be any).
+        let only: Vec<u32> = model
+            .languages
+            .iter()
+            .filter_map(|c| r.lang_token(c).ok())
+            .collect();
+        if !only.is_empty() {
+            r.detect = only;
+        }
+        Ok(r)
     }
 
     /// Loads an encoder and a merged decoder (measurement harness: any export); `config_dir` holds `config.json`,
@@ -153,7 +173,7 @@ impl Recognizer {
         };
         let mut suppress = ids(&generation["suppress_tokens"]);
         suppress.push(NO_TIMESTAMPS);
-        let langs = generation["lang_to_id"]
+        let langs: Vec<(String, u32)> = generation["lang_to_id"]
             .as_object()
             .map(|o| {
                 o.iter()
@@ -182,6 +202,7 @@ impl Recognizer {
             encoder: session(encoder, intra_threads)?,
             decoder,
             vocab: Vocab::load(&config_dir.join("vocab.json"))?,
+            detect: langs.iter().map(|(_, t)| *t).collect(),
             langs,
             suppress,
             layers,
@@ -190,8 +211,8 @@ impl Recognizer {
         })
     }
 
-    /// Transcribes 16 kHz mono audio. `language`: ISO code ("pt", "en"), or
-    /// None to detect it on the first window.
+    /// Transcribes 16 kHz mono audio. `language`: ISO code ("pt", "en"), or None to
+    /// detect it, among the package's languages, on the window where the voice starts.
     pub fn transcribe(
         &mut self,
         pcm16k: &[f32],
@@ -217,6 +238,15 @@ impl Recognizer {
             Some(code) => Some(self.lang_token(code)?),
             None => None,
         };
+        let voiced = if lang.is_none() {
+            first_voiced_frame(pcm16k)
+        } else {
+            0
+        };
+        if voiced > 0 {
+            let enc = self.encode(&mel.window(voiced))?;
+            lang = Some(self.detect_language(&enc)?);
+        }
         let mut segments = Vec::new();
         let mut stats = Vec::new();
         let mut seek = 0;
@@ -291,8 +321,7 @@ impl Recognizer {
                 };
                 push(&mut segments, base_ms, end, text);
             }
-            // A window must always move forward (a "<|0.00|><|0.00|>" pair would stall it).
-            seek += advance.max(1).min(window_frames.max(1));
+            seek += next_window(advance, window_frames);
             progress(seek.min(content) as f32 / content as f32);
         }
         let language = lang
@@ -403,9 +432,9 @@ impl Recognizer {
 
     fn detect_language(&mut self, enc: &DynValue) -> Result<u32, SpeechError> {
         let (logits, _, _) = self.step(enc, &[SOT], None)?;
-        self.langs
+        self.detect
             .iter()
-            .map(|(_, t)| *t)
+            .copied()
             .max_by(|a, b| logits[*a as usize].total_cmp(&logits[*b as usize]))
             .ok_or_else(|| model_err("sem lista de idiomas"))
     }
@@ -493,6 +522,27 @@ impl Recognizer {
             logits[..tb].fill(ninf);
         }
     }
+}
+
+/// Frames to move after a window whose timestamps asked for `advance`: at least
+/// [`MIN_ADVANCE_FRAMES`], at most the window.
+fn next_window(advance: usize, window_frames: usize) -> usize {
+    advance.max(MIN_ADVANCE_FRAMES).min(window_frames).max(1)
+}
+
+/// Mel frame where the voice starts: the first 1 s block at [`VOICE_REL`] of the loudest
+/// block and above [`VOICE_FLOOR`]; 0 when none (or when it is the first).
+fn first_voiced_frame(pcm16k: &[f32]) -> usize {
+    const BLOCK: usize = 16_000;
+    let rms: Vec<f32> = pcm16k
+        .chunks(BLOCK)
+        .map(|b| (b.iter().map(|s| s * s).sum::<f32>() / b.len() as f32).sqrt())
+        .collect();
+    let loud = rms.iter().copied().fold(0.0, f32::max);
+    let gate = (loud * VOICE_REL).max(VOICE_FLOOR);
+    rms.iter()
+        .position(|&r| r >= gate)
+        .map_or(0, |b| b * BLOCK / HOP)
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -655,6 +705,62 @@ mod tests {
 
     fn collapse(s: Vec<Segment>) -> Vec<Segment> {
         collapse_segment_loops(s, |s| &s.text)
+    }
+
+    #[test]
+    fn a_window_always_moves_at_least_a_second() {
+        // QA #15: "<|0.00|><|0.00|>" (advance 0) used to move 10 ms per 30 s window.
+        assert_eq!(next_window(0, N_FRAMES), MIN_ADVANCE_FRAMES);
+        assert_eq!(next_window(2, N_FRAMES), MIN_ADVANCE_FRAMES);
+        assert_eq!(
+            next_window(2_480, N_FRAMES),
+            2_480,
+            "a normal advance stays"
+        );
+        assert_eq!(
+            next_window(0, 40),
+            40,
+            "the last, short window ends the audio"
+        );
+        // 4 h of audio: at most one window per second, not one per 10 ms.
+        let (mut seek, mut windows, content) = (0, 0, 4 * 3_600 * 100);
+        while seek < content {
+            seek += next_window(0, N_FRAMES.min(content - seek));
+            windows += 1;
+        }
+        assert_eq!(windows, 4 * 3_600);
+    }
+
+    #[test]
+    fn the_language_is_detected_where_the_voice_starts() {
+        // QA #4: 20 s of microphone noise (−50/−60 dBFS) before the voice (a −15 dBFS tone).
+        let tone = |secs: usize, amp: f32| -> Vec<f32> {
+            (0..secs * 16_000)
+                .map(|i| amp * (i as f32 * 220.0 * std::f32::consts::TAU / 16_000.0).sin())
+                .collect()
+        };
+        let mut rng = 0x9E37_79B9u32;
+        let noise = |secs: usize, amp: f32, rng: &mut u32| -> Vec<f32> {
+            (0..secs * 16_000)
+                .map(|_| {
+                    *rng ^= *rng << 13;
+                    *rng ^= *rng >> 17;
+                    *rng ^= *rng << 5;
+                    amp * (*rng as f32 / u32::MAX as f32 * 2.0 - 1.0)
+                })
+                .collect()
+        };
+        for amp in [0.001f32, 0.003] {
+            let pcm = [noise(20, amp * 1.7, &mut rng), tone(10, 0.25)].concat();
+            assert_eq!(first_voiced_frame(&pcm), 2_000, "noise at {amp}");
+        }
+        assert_eq!(
+            first_voiced_frame(&tone(5, 0.25)),
+            0,
+            "voice from the start"
+        );
+        assert_eq!(first_voiced_frame(&vec![0.0; 16_000 * 5]), 0, "silence");
+        assert_eq!(first_voiced_frame(&[]), 0);
     }
 
     #[test]
