@@ -275,6 +275,8 @@ export interface GameSession {
   standings: Standing[];
   /** Duel only, when both rounds are completed (game::duel_outcome). Incompatible = different CompatKey (SPEC-008). */
   duel?: DuelResult | null;
+  /** Queue sessions only: night scoreboard (SPEC-016 R6). Round.score there = latest scored run, competitive or not. */
+  scoreboard?: NightScore[] | null;
 }
 export type DuelResult =
   | { kind: "result"; winner: number | null; margin: number } // winner = participantId; null = draw
