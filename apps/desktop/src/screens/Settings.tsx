@@ -355,7 +355,8 @@ function LyricsScoring({
         modelo de reconhecimento de fala abaixo.
       </p>
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 font-medium">Modo</legend>
+        <legend className="font-medium">Modo</legend>
+        <p className="mb-2 text-sm text-muted">Exige o teste de vazamento aprovado.</p>
         {(Object.keys(lyricsModeText) as LyricsMode[]).map((m) => (
           <label key={m} className="flex min-h-12 cursor-pointer items-start gap-4">
             <input

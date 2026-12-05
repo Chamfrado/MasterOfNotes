@@ -528,11 +528,17 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           db.active = { roundId: a.roundId };
           // SPEC-018 R6: the mode only applies with active lyrics AND the speech model; otherwise lyricsReason.
           if (db.lyricsScoring === "off") return { competitive: true, reason: null, lyricsMode: "off", lyricsReason: null };
+          // Coordinator rule (2026-12-05): lyrics mode also needs a passed leak check (same rule as player/leak.ts leakCheckState).
+          const st = fromSpec<AppSettings>("get_settings");
+          const leak = st?.leakCheck;
+          const leakPassed = !!leak?.passed && leak.deviceId === st?.inputDeviceId && (st?.videoVolume ?? 1) <= leak.videoVolume + 0.05 + 1e-9;
           const lyricsReason = !activeLyrics(db, a.songId)
             ? "Esta música ainda não tem letra: desta vez vale só a afinação."
             : !db.speechModel
               ? "Instale o modelo de fala em Ajustes para pontuar a letra: desta vez vale só a afinação."
-              : null;
+              : !leakPassed
+                ? "Faça o teste de vazamento (Ajustes) para pontuar pela letra."
+                : null;
           const lyricsMode = lyricsReason ? "off" : db.lyricsScoring;
           db.active = { roundId: a.roundId, lyricsMode, songId: a.songId };
           return { competitive: true, reason: null, lyricsMode, lyricsReason };

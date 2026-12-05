@@ -41,6 +41,7 @@ test("ajustes: modo, aceite do LRCLIB, privacidade, modelo de fala com progresso
   await nav(page, "Ajustes");
   const lyrics = card(page, "Pontuação da letra");
   await expect(lyrics.getByRole("radio", { name: /Desligado/ })).toBeChecked();
+  await expect(lyrics.getByText("Exige o teste de vazamento aprovado.")).toBeVisible();
   await lyrics.getByRole("radio", { name: /Nota combinada/ }).check();
   await expect(lyrics.getByText("Sem o modelo de fala, as músicas continuam valendo só pela afinação.", { exact: false })).toBeVisible();
   await lyrics.getByRole("switch", { name: /Buscar letras na internet/ }).check();
@@ -223,6 +224,24 @@ test("análise da letra falha: grava só afinação, com o motivo no resultado",
   await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("note")).toHaveText(reason);
   await expect(page.getByLabel("72 pontos")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Letra:/ })).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
+
+test("sem o teste de vazamento aprovado: modo letra desligado nesta execução, com o motivo no Player", async ({ page }) => {
+  test.setTimeout(60_000);
+  await installFakeBackend(page, [64], { lyrics: [validated("c3")], lyricsScoring: "combined", speechModel, lyricsStepMs: 50 });
+  const { pageErrors } = await mockTauri(page, fullSpec()); // default settings: no leak check
+  await page.goto("/");
+  await useSyntheticVideo(page);
+  await openSong(page, "Pôr do Sol em Óculos");
+  await page.getByRole("button", { name: "Cantar", exact: true }).click();
+  await page.getByRole("button", { name: "Começar como treino" }).click();
+  await expect(page.getByText("Faça o teste de vazamento (Ajustes) para pontuar pela letra.")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Modo letra", { exact: true })).toHaveCount(0);
+  expect((await ipcCalls(page, "start_performance")).length).toBe(1);
+  await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Analisando a letra…" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /^Letra:/ })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });

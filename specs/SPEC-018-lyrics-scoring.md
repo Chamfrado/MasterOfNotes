@@ -114,3 +114,4 @@ Critérios:
   - **Resultado:** a composição da nota no modo, o cartão "Letra: X de Y palavras (Z%)" expansível (linhas, ouvido, palavras perdidas, linha sem voz) e o `lyricsReason` quando a análise falha. "Ver ranking" abre no modo da execução.
   - **Ranking:** o seletor "Pontuação" (só afinação / afinação com letra / combinada). O padrão é o modo dos Ajustes.
   - **Testes:** fake-backend com os comandos de letra e de modelo de fala, Vitest e `e2e/lyrics.e2e.ts` (5 cenários, com axe).
+- 2026-12-05 — Regra nova do coordenador: o modo letra exige o teste de vazamento aprovado. Sem ele, `lyricsMode` fica off e o `lyricsReason` é "Faça o teste de vazamento (Ajustes) para pontuar pela letra.". Feito na UI (a linha "Exige o teste de vazamento aprovado." em Ajustes), no fake e no E2E (6º cenário).

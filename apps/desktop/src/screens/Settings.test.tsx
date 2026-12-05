@@ -347,6 +347,7 @@ describe("Settings → Pontuação da letra (SPEC-018 R6/R10, SPEC-019 R2)", () 
     wrap(<Settings />);
     const off = await screen.findByRole("radio", { name: /Desligado/ });
     expect(off).toBeChecked(); // default "off" when the key is absent
+    expect(screen.getByText("Exige o teste de vazamento aprovado.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: /Nota combinada/ }));
     expect(ipc.updateSettings).toHaveBeenCalledWith({ lyricsScoring: "combined" });
     expect(screen.getByRole("radio", { name: /Nota combinada/ })).toBeChecked();
