@@ -66,7 +66,7 @@ Critérios:
 | T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | done |
 | T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
 | T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
-| T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
+| T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | review |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
 | T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | review |
 | T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
@@ -98,4 +98,21 @@ Criada em 2026-12-05 (coordenador).
     - A fila aceita até 100 itens `queued`, em uma transação: um erro não deixa job órfão.
   - **Exceção de dono, aprovada pelo coordenador:** `live.rs` (`persist`). Um round de sessão `queue` é concluído quando a música termina, competitiva ou não, com ou sem performance gravada. As outras sessões continuam como na SPEC-008. Testes em `live::tests::queue_rounds_complete_with_the_song`.
 - 2026-12-05, Agente 3: T-016-06 em `review`. Tela Fila (adicionar da biblioteca/YouTube/link com o nome, preparo com progresso, clipe oficial, Tentar de novo, reordenar por botões/teclado, pular, remover, Cantar → Player com o round), volta do Resultado com contagem de 10 s e Cancelar, placar da noite, Encerrar a noite; sessões `queue` no Histórico, na tela da sessão e em Jogar. Fake-backend estendido (jobs, fila, `queue://changed`); Vitest + `e2e/queue.e2e.ts` (com axe).
+- 2026-12-05, Agente 1: T-016-04 em `review`. `jobs.rs` tem:
+  - **Worker:** uma thread de fundo que roda um job por vez e acorda pelo `JobSignal`.
+  - **Retomada ao abrir:** jobs em downloading/preparing voltam para `waiting`, e `downloads/` é apagada.
+  - **Prioridade:** itens `queued` da sessão `queue` ativa, na ordem da fila; depois o resto, por criação.
+  - **Trava:** a trava de análise é compartilhada com a geração manual; o worker espera enquanto ela roda.
+  - **Progresso:** `stage` e `fraction` são gravados no job e emitem `queue://changed`, no máximo a cada 2%.
+  - **R3:** referência + instrumental remuxado como o arquivo final. Sem modelo, o vídeo entra como está e o job fica `no_reference`.
+  - **R4:**
+    - Sem clipe: `needs_original`.
+    - Com clipe: baixa só o áudio e chama `reference_from_clip`.
+    - Confiança ≥ 0,5 e |offset| ≤ 10 s: referência + `set_offset` + `songs.reference_source_url`.
+    - Senão, `no_reference` com a mensagem da R4.
+  - **R8:** um erro vira `failed` com a mensagem pt-BR e entra no log. Os temporários são apagados por job.
+  - **Comandos:** `add_youtube_song` (com `title?`), `list_song_jobs`, `suggest_original_clips`, `choose_original_clip`, `retry_song_job`.
+  - **Testes unitários:** prioridade, retomada, retry, estados, sugestões.
+  - ⏳ **Não executado:** o fluxo de ponta a ponta com o modelo de separação real (R3/R4 com voz, clipe, ±50 ms). Esta máquina não tem modelo nem ONNX Runtime. O caminho sem modelo e os passos isolados (download, decode, remux, `add_to_library`) foram executados com as ferramentas reais.
+  - ❓ **Decisão sem regra na spec:** "Tentar de novo" num job cuja música ficou na biblioteca com voz (por exemplo, instalou o modelo depois) gera **só a referência**. O arquivo fica como está; não é trocado pelo instrumental.
 - 2026-12-05, Agente 3 (interpretação da R5, aceita pelo coordenador): no fim da música aparece o Resultado com a nota; "Voltar para a fila" volta à Fila e só então começa a contagem de 10 s (com "Cancelar"). A sugestão do clipe antes de existir job usa no TS a mesma limpeza da R4 (karaoke/karaokê/playback/instrumental/sem voz) + " clipe oficial".

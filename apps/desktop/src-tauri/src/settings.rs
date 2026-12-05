@@ -82,6 +82,10 @@ pub struct InstalledTools {
     pub yt_dlp_version: String,
     pub ffmpeg_version: String,
     pub accepted_ms: i64,
+    /// SHA-256 of the yt-dlp in use: the pinned one, or what `yt-dlp -U` brought (not verified
+    /// by the app; kept for traceability).
+    #[serde(default)]
+    pub yt_dlp_sha256: Option<String>,
 }
 
 impl Default for AppSettings {

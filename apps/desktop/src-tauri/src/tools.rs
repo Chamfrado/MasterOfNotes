@@ -172,28 +172,83 @@ fn checksum_mismatch() -> AppError {
     )
 }
 
-/// One install/update/remove at a time.
-static TOOLS_BUSY: AtomicBool = AtomicBool::new(false);
+/// Install/update/remove (exclusive) vs. searches and jobs using the tools (shared).
+struct ToolsLock {
+    exclusive: bool,
+    users: usize,
+}
 
+static TOOLS_LOCK: Mutex<ToolsLock> = Mutex::new(ToolsLock {
+    exclusive: false,
+    users: 0,
+});
+
+fn tools_in_use() -> AppError {
+    AppError::new(
+        "busy",
+        "As ferramentas estão em uso por um download, preparo ou busca. Espere terminar e tente de novo.",
+    )
+}
+
+fn tools_changing() -> AppError {
+    AppError::new(
+        "busy",
+        "As ferramentas estão sendo instaladas ou atualizadas. Tente de novo em instantes.",
+    )
+}
+
+/// Held by install/update/remove: refused while a search or job uses the tools (B1).
 struct BusyGuard;
 
 impl BusyGuard {
     fn acquire() -> AppResult<Self> {
-        TOOLS_BUSY
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map(|_| Self)
-            .map_err(|_| {
-                AppError::new(
-                    "busy",
-                    "As ferramentas já estão sendo instaladas ou atualizadas.",
-                )
-            })
+        let mut l = lock(&TOOLS_LOCK);
+        if l.exclusive {
+            return Err(tools_changing());
+        }
+        if l.users > 0 {
+            return Err(tools_in_use());
+        }
+        l.exclusive = true;
+        Ok(Self)
     }
 }
 
 impl Drop for BusyGuard {
     fn drop(&mut self) {
-        TOOLS_BUSY.store(false, Ordering::Release);
+        lock(&TOOLS_LOCK).exclusive = false;
+    }
+}
+
+/// Held while yt-dlp/ffmpeg may run (a search, a job): install/update/remove wait for it.
+pub struct ToolsInUse;
+
+impl ToolsInUse {
+    /// Err `busy` while the tools are being installed, updated or removed.
+    pub fn acquire() -> AppResult<Self> {
+        let mut l = lock(&TOOLS_LOCK);
+        if l.exclusive {
+            return Err(tools_changing());
+        }
+        l.users += 1;
+        Ok(Self)
+    }
+}
+
+impl Drop for ToolsInUse {
+    fn drop(&mut self) {
+        let mut l = lock(&TOOLS_LOCK);
+        l.users = l.users.saturating_sub(1);
+    }
+}
+
+/// B4: a tool still running keeps its exe locked; say so instead of the raw OS text.
+fn tools_io(e: std::io::Error) -> AppError {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        log::warn!("tools folder in use: {e}");
+        tools_in_use()
+    } else {
+        e.into()
     }
 }
 
@@ -286,7 +341,7 @@ fn place(t: &Pinned, downloaded: &Path, staging: &Path) -> AppResult<()> {
 
 fn remove_dir(path: &Path) -> AppResult<()> {
     match std::fs::remove_dir_all(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(tools_io(e)),
         _ => Ok(()),
     }
 }
@@ -294,13 +349,13 @@ fn remove_dir(path: &Path) -> AppResult<()> {
 /// Replaces `dir` with `staging`; on failure the previous tools stay.
 fn swap_in(staging: &Path, dir: &Path) -> AppResult<()> {
     let old = dir.with_extension("old");
-    remove_dir(&old)?;
+    let _ = remove_dir(&old); // best effort: a leftover from an older run
     if dir.exists() {
-        std::fs::rename(dir, &old)?;
+        std::fs::rename(dir, &old).map_err(tools_io)?;
     }
     if let Err(e) = std::fs::rename(staging, dir) {
         let _ = std::fs::rename(&old, dir);
-        return Err(e.into());
+        return Err(tools_io(e));
     }
     let _ = remove_dir(&old);
     Ok(())
@@ -328,6 +383,10 @@ fn finish_install(
         yt_dlp_version: version(ToolName::YtDlp),
         ffmpeg_version: version(ToolName::Ffmpeg),
         accepted_ms: now_ms(),
+        yt_dlp_sha256: pinned
+            .iter()
+            .find(|t| t.name == ToolName::YtDlp)
+            .map(|t| t.sha256.to_owned()),
     };
     write_setting(conn, Some(&installed))?;
     log::info!("youtube tools installed: {installed:?}");
@@ -407,11 +466,18 @@ pub async fn update_yt_dlp(app: AppHandle) -> AppResult<ToolsStatus> {
                 "Não foi possível atualizar o yt-dlp. Verifique a conexão e tente de novo.",
             )
         };
+        // Explicit channel (M2). yt-dlp checks the SHA2-256SUMS of that same release only (no
+        // signature), so the resulting hash is recorded below for traceability.
         let mut cmd = command(&tools.yt_dlp);
-        cmd.args(["--ignore-config", "-U"]);
+        cmd.args([
+            "--ignore-config",
+            "--no-plugin-dirs",
+            "--update-to",
+            "stable",
+        ]);
         run(cmd, Duration::from_secs(180), &cancel, None, read_to_end).map_err(fail)?;
         let mut cmd = command(&tools.yt_dlp);
-        cmd.args(["--ignore-config", "--version"]);
+        cmd.args(["--ignore-config", "--no-plugin-dirs", "--version"]);
         let out = run(cmd, Duration::from_secs(30), &cancel, None, read_to_end).map_err(fail)?;
         let version = String::from_utf8_lossy(&out).trim().to_owned();
         if version.is_empty()
@@ -428,7 +494,10 @@ pub async fn update_yt_dlp(app: AppHandle) -> AppResult<ToolsStatus> {
         let mut current = settings::load(&conn)?
             .youtube_tools
             .ok_or_else(not_installed)?;
+        let sha = song_analysis::sha256_file(&tools.yt_dlp)?;
+        log::info!("yt-dlp updated to {version} (sha256 {sha})");
         current.yt_dlp_version = version;
+        current.yt_dlp_sha256 = Some(sha);
         write_setting(&mut conn, Some(&current))?;
         status(&conn, &tools_dir(&app)?)
     })
@@ -479,8 +548,8 @@ type Feed<'a> = &'a (dyn Fn(&mut ChildStdin) -> std::io::Result<()> + Sync);
 /// Runs `cmd`, handing its stdout to `consume` on this thread (so it may borrow non-Send
 /// callbacks) while `feed` writes stdin on another. The process is killed on `cancel`, on
 /// `timeout`, or when `consume` fails.
-// ponytail: grandchildren (yt-dlp → ffmpeg) are not killed with the child; a Job Object
-// would fix that if a cancelled download ever leaves an ffmpeg behind for long.
+/// The whole process tree (yt-dlp → ffmpeg) lives in a kill-on-close Job Object: killed on
+/// cancel/timeout, and by Windows when this run ends or the app exits.
 pub fn run<T>(
     mut cmd: Command,
     timeout: Duration,
@@ -492,6 +561,7 @@ pub fn run<T>(
         cmd.stdin(Stdio::piped());
     }
     let mut child = cmd.spawn().map_err(ProcError::Io)?;
+    let tree = ProcessTree::new(&child);
     let stdin = child.stdin.take();
     let stderr = child.stderr.take();
     let Some(mut stdout) = child.stdout.take() else {
@@ -520,6 +590,7 @@ pub fn run<T>(
                 };
                 if why != 0 {
                     stop.store(why, Ordering::Release);
+                    tree.kill();
                     let _ = lock(&child).kill();
                     return;
                 }
@@ -529,6 +600,7 @@ pub fn run<T>(
         let consumed = consume(&mut stdout);
         drop(stdout);
         if consumed.is_err() {
+            tree.kill();
             let _ = lock(&child).kill();
         }
         let status = loop {
@@ -553,6 +625,77 @@ pub fn run<T>(
         }
         Ok(value)
     })
+}
+
+/// Kill-on-close Job Object holding one tool process and everything it starts.
+#[cfg(windows)]
+struct ProcessTree(Option<windows_sys::Win32::Foundation::HANDLE>);
+
+#[cfg(windows)]
+impl ProcessTree {
+    fn new(child: &std::process::Child) -> Self {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+            SetInformationJobObject,
+        };
+        // SAFETY: plain Win32 calls on a handle we own; `info` outlives the call. A failure
+        // leaves the child without a job (killed alone, as before), never unsafe.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                log::warn!("CreateJobObjectW failed");
+                return Self(None);
+            }
+            let tree = Self(Some(job));
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const info).cast(),
+                std::mem::size_of_val(&info) as u32,
+            ) != 0
+                && AssignProcessToJobObject(job, child.as_raw_handle()) != 0;
+            if !ok {
+                log::warn!("tool process not placed in a job object");
+            }
+            tree
+        }
+    }
+
+    fn kill(&self) {
+        if let Some(job) = self.0 {
+            // SAFETY: `job` is open until drop.
+            unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(job, 1) };
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        if let Some(job) = self.0.take() {
+            // SAFETY: closing our own handle; kill-on-close ends what is still running.
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(job) };
+        }
+    }
+}
+
+// SAFETY: a job handle may be used from any thread.
+#[cfg(windows)]
+unsafe impl Sync for ProcessTree {}
+
+#[cfg(not(windows))]
+struct ProcessTree;
+
+#[cfg(not(windows))]
+impl ProcessTree {
+    fn new(_: &std::process::Child) -> Self {
+        Self
+    }
+    fn kill(&self) {}
 }
 
 /// Last ~4 KB of a stream, lossy UTF-8.
@@ -595,6 +738,32 @@ fn analysis_failed(what: &str, e: &ProcError) -> AppError {
     }
 }
 
+/// B3: a downloaded file is read as a local file only, by the demuxer of its extension (an
+/// "mp4" that is really an HLS/concat playlist cannot pull in other files or the network).
+/// Only the containers yt-dlp gives us are accepted.
+fn file_input(cmd: &mut Command, media: &Path) -> AppResult<()> {
+    let ext = media
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let demuxer = match ext.as_deref() {
+        Some("mp4" | "m4a" | "mov") => "mp4",
+        Some("webm" | "mkv") => "matroska",
+        _ => {
+            log::warn!("ffmpeg input refused: {}", media.display());
+            return Err(AppError::new(
+                "analysis_failed",
+                "Formato de arquivo não suportado para o preparo.",
+            ));
+        }
+    };
+    cmd.args(["-protocol_whitelist", "file", "-f", demuxer]);
+    let mut url = std::ffi::OsString::from("file:");
+    url.push(media);
+    cmd.arg("-i").arg(url);
+    Ok(())
+}
+
 /// Decodes the audio of `media` to stereo f32 at 44.1 kHz (L, R). Err analysis_failed/cancelled.
 pub fn decode_stereo_44k(
     tools: &Tools,
@@ -602,9 +771,9 @@ pub fn decode_stereo_44k(
     cancel: &AtomicBool,
 ) -> AppResult<(Vec<f32>, Vec<f32>)> {
     let mut cmd = command(&tools.ffmpeg);
-    cmd.args(["-nostdin", "-v", "error", "-i"])
-        .arg(media)
-        .args(["-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1"]);
+    cmd.args(["-nostdin", "-v", "error"]);
+    file_input(&mut cmd, media)?;
+    cmd.args(["-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1"]);
     run(cmd, FFMPEG_TIMEOUT, cancel, None, |out| {
         deinterleave(BufReader::with_capacity(1 << 20, out), MAX_FRAMES)
     })
@@ -658,12 +827,22 @@ pub fn remux_audio(
         return Err(AppError::invalid_input("Áudio inválido para o remux."));
     }
     let mut cmd = command(&tools.ffmpeg);
-    cmd.args(["-nostdin", "-v", "error", "-y", "-i"])
-        .arg(video)
-        .args(["-f", "f32le", "-ar", "44100", "-ac", "2", "-i", "pipe:0"])
-        .args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"])
-        .args(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
-        .arg(out);
+    cmd.args(["-nostdin", "-v", "error", "-y"]);
+    file_input(&mut cmd, video)?;
+    cmd.args([
+        "-protocol_whitelist",
+        "pipe",
+        "-f",
+        "f32le",
+        "-ar",
+        "44100",
+        "-ac",
+        "2",
+    ])
+    .args(["-i", "pipe:0"])
+    .args(["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"])
+    .args(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+    .arg(out);
     let feed = |stdin: &mut ChildStdin| interleave(left, right, stdin);
     run(
         cmd,
@@ -688,6 +867,7 @@ mod tests {
             yt_dlp_version: "2026.10.26".into(),
             ffmpeg_version: "9.1".into(),
             accepted_ms: 1,
+            yt_dlp_sha256: None,
         }
     }
 
@@ -837,8 +1017,67 @@ mod tests {
     fn busy_guard_is_exclusive() {
         let g = BusyGuard::acquire().unwrap();
         assert_eq!(BusyGuard::acquire().err().unwrap().code, "busy");
+        assert!(
+            ToolsInUse::acquire()
+                .err()
+                .unwrap()
+                .message
+                .contains("instaladas")
+        );
         drop(g);
+        // B1: install/update/remove wait for searches and jobs.
+        let (a, b) = (
+            ToolsInUse::acquire().unwrap(),
+            ToolsInUse::acquire().unwrap(),
+        );
+        assert!(
+            BusyGuard::acquire()
+                .err()
+                .unwrap()
+                .message
+                .contains("em uso")
+        );
+        drop(a);
+        assert_eq!(BusyGuard::acquire().err().unwrap().code, "busy");
+        drop(b);
         drop(BusyGuard::acquire().unwrap());
+    }
+
+    /// cmd.exe → ffmpeg (a grandchild, like yt-dlp → ffmpeg): cancel must stop both.
+    #[test]
+    #[ignore = "needs ffmpeg.exe in MON_TOOLS_DIR"]
+    fn cancel_kills_grandchildren() {
+        let dir = PathBuf::from(std::env::var("MON_TOOLS_DIR").expect("MON_TOOLS_DIR"));
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("g.wav");
+        let mut cmd = command(Path::new("cmd.exe"));
+        // cmd.exe reads "/" as a switch: backslashes only.
+        let ffmpeg = dir.join("ffmpeg.exe").to_string_lossy().replace('/', "\\");
+        cmd.arg("/c")
+            .arg(ffmpeg)
+            .args(["-nostdin", "-v", "error", "-re", "-f", "lavfi", "-i"])
+            .args(["sine=duration=60", "-y"])
+            .arg(&out);
+        let cancel = AtomicBool::new(false);
+        let started = Instant::now();
+        let r = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_secs(4));
+                cancel.store(true, Ordering::Relaxed);
+            });
+            run(cmd, Duration::from_secs(120), &cancel, None, read_to_end)
+        });
+        assert!(matches!(r, Err(ProcError::Cancelled)), "{r:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "returned promptly"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        let size = || std::fs::metadata(&out).map_or(0, |m| m.len());
+        let a = size();
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(a > 0, "ffmpeg ran");
+        assert_eq!(size(), a, "ffmpeg stopped writing");
     }
 
     /// Network: downloads the pinned yt-dlp (23 MB) over HTTPS and verifies it.
@@ -940,6 +1179,31 @@ mod tests {
         let (l2, r2) = decode_stereo_44k(&tools, &out, &cancel).unwrap();
         assert!(energy(&l2) < 1e-6, "left replaced by silence");
         assert!(energy(&r2) > 1e-3);
+
+        // B3: an "mp4" that is really a playlist pointing at a local file is not followed.
+        let secret = tmp.path().join("secret.wav");
+        std::fs::copy(&out, &secret).unwrap();
+        let fake = tmp.path().join("fake.mp4");
+        let playlist = format!(
+            "#EXTM3U
+#EXT-X-TARGETDURATION:5
+#EXTINF:5,
+file:{}
+#EXT-X-ENDLIST
+",
+            secret.display()
+        );
+        std::fs::write(&fake, playlist).unwrap();
+        assert_eq!(
+            decode_stereo_44k(&tools, &fake, &cancel).unwrap_err().code,
+            "analysis_failed"
+        );
+        let fake_m3u = tmp.path().join("fake.m3u8");
+        std::fs::copy(&fake, &fake_m3u).unwrap();
+        assert!(
+            decode_stereo_44k(&tools, &fake_m3u, &cancel).is_err(),
+            "unknown extension: file protocol only, no hls"
+        );
 
         // Cancel kills the process.
         cancel.store(true, Ordering::Relaxed);
