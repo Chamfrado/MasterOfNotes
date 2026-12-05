@@ -451,15 +451,43 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     expect(screen.queryByRole("button", { name: "Aplicar" })).not.toBeInTheDocument();
   });
 
-  it("discard restores the previous offset; low confidence is flagged", async () => {
+  it("discard restores the previous offset", async () => {
     vi.mocked(ipc.getReference).mockResolvedValue(ref({ offsetMs: 100 }));
-    vi.mocked(ipc.autoAlignReference).mockResolvedValue({ offsetMs: -250, confidence: 0.3 });
+    vi.mocked(ipc.autoAlignReference).mockResolvedValue({ offsetMs: -250, confidence: 0.7 });
     renderRef();
     await userEvent.click(await screen.findByRole("button", { name: "Alinhar automaticamente" }));
-    expect(await screen.findByText("Confiança baixa: confira pelo vídeo antes de aplicar.")).toBeInTheDocument();
+    expect(await screen.findByText(/confiança 70%/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(screen.getByRole("slider", { name: "Offset das notas" })).toHaveAttribute("aria-valuetext", "+100 ms");
     expect(ipc.setReferenceOffset).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a far-off guess", { offsetMs: 4537, confidence: 0.19 }],
+    ["the backend's 0 (never 'já confere')", { offsetMs: 0, confidence: 0.1 }],
+  ])("low confidence (%s): no preview, no Aplicar, the offset stays; says to adjust by the video", async (_case, proposal) => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ offsetMs: 0 }));
+    vi.mocked(ipc.autoAlignReference).mockResolvedValue(proposal);
+    renderRef();
+    await userEvent.click(await screen.findByRole("button", { name: "Alinhar automaticamente" }));
+    expect(
+      await screen.findByText("Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Offset das notas" })).toHaveAttribute("aria-valuetext", "0 ms");
+    expect(screen.queryByText(/Proposta:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aplicar" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/já confere/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alinhar automaticamente" })).toBeEnabled(); // can try again
+    expect(ipc.setReferenceOffset).not.toHaveBeenCalled();
+  });
+
+  it("YouTube songs (instrumental file, notes already on the video's time): no auto-align, the manual offset stays", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([{ ...song, sourceUrl: "https://www.youtube.com/watch?v=karaokekara" }]);
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ offsetMs: 0 }));
+    renderRef();
+    expect(await screen.findByRole("slider", { name: "Offset das notas" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Ajuste fino do offset" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Alinhar automaticamente" })).not.toBeInTheDocument();
   });
 
   it("says so when the current offset already matches", async () => {

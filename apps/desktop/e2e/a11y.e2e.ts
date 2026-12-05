@@ -299,11 +299,11 @@ const screens: ScreenDef[] = [
     name: "Proposta de alinhamento",
     videoMs: 1000,
     videoAudio: true,
-    spec: { upload_song_audio: { ok: "tok" }, auto_align_reference: { ok: { offsetMs: 1200, confidence: 0.3 } } },
+    spec: { upload_song_audio: { ok: "tok" }, auto_align_reference: { ok: { offsetMs: 1200, confidence: 0.8 } } },
     reach: async (p) => {
       await openReference(p);
       await p.getByRole("button", { name: "Alinhar automaticamente" }).click();
-      await expect(p.getByText("Confiança baixa: confira pelo vídeo antes de aplicar.")).toBeVisible();
+      await expect(p.getByText(/Proposta: \+1200 ms \(confiança 80%\)/)).toBeVisible();
     },
     backTo: libraryVisible,
   },

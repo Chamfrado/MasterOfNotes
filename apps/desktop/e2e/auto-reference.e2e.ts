@@ -261,12 +261,13 @@ test("Gerar: sem voz não salva e a referência anterior continua; Cancelar e sa
   expect(pageErrors).toEqual([]);
 });
 
-test("Alinhar: proposta com prévia, Descartar não salva, confiança baixa avisa, Aplicar salva (revisão + 1)", async ({ page }) => {
+test("Alinhar: proposta com prévia, Descartar não salva, confiança baixa não propõe nada, Aplicar salva (revisão + 1)", async ({ page }) => {
   const { pageErrors } = await openApp(page, {
     references: [{ ...imported, source: "midi" }],
     alignments: [
       { offsetMs: 1200, confidence: 0.92 },
-      { offsetMs: -350, confidence: 0.3 },
+      { offsetMs: 4537, confidence: 0.19 }, // instrumental/karaoke audio: no melody to align to (T-018-15)
+      { offsetMs: -350, confidence: 0.75 },
     ],
   });
   await openReference(page, "Pôr do Sol em Óculos");
@@ -274,14 +275,19 @@ test("Alinhar: proposta com prévia, Descartar não salva, confiança baixa avis
   await page.getByRole("button", { name: "Alinhar automaticamente" }).click();
   await expect(page.getByText(/Proposta: \+1200 ms \(confiança 92%\)\. A prévia já usa esse valor\./)).toBeVisible();
   await expect(slider).toHaveValue("1200");
-  await expect(page.getByText("Confiança baixa: confira pelo vídeo antes de aplicar.")).toHaveCount(0);
   await page.getByRole("button", { name: "Descartar" }).click();
   await expect(slider).toHaveValue("0");
   expect(await ipcCalls(page, "set_reference_offset")).toEqual([]);
 
+  // Low confidence: nothing proposed, nothing previewed, the offset stays.
   await page.getByRole("button", { name: "Alinhar automaticamente" }).click();
-  await expect(page.getByText(/Proposta: -350 ms \(confiança 30%\)/)).toBeVisible();
-  await expect(page.getByText("Confiança baixa: confira pelo vídeo antes de aplicar.")).toBeVisible();
+  await expect(page.getByText("Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo.")).toBeVisible();
+  await expect(page.getByText(/Proposta:/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Aplicar" })).toHaveCount(0);
+  await expect(slider).toHaveValue("0");
+
+  await page.getByRole("button", { name: "Alinhar automaticamente" }).click();
+  await expect(page.getByText(/Proposta: -350 ms \(confiança 75%\)/)).toBeVisible();
   await page.getByRole("button", { name: "Aplicar" }).click();
   await expect(page.getByText("Offset aplicado. Confira e valide de novo.")).toBeVisible();
   for (const badge of ["Referência experimental", "MIDI", "Revisão 3"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
