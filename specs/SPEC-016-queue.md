@@ -125,3 +125,13 @@ Criada em 2026-12-05 (coordenador).
     - `intra_threads` = ¼ dos núcleos lógicos (3 em 6/12).
   - Resultado na máquina comum: 0,03–0,49% de áudio perdido, p99 de 5,8–9,1 ms e preparo a 1,26–1,47× do tempo real.
   - Com a CPU saturada por outros programas: 2,96% de áudio perdido, contra 3,46–5,11% sem preparo.
+- 2026-12-05, Agente 1: T-018-03 (QA independente) corrigido em `jobs.rs` e `youtube.rs`.
+  - **M2:** `choose_original` só aceita os status `waiting`, `needs_original` e `no_reference`.
+    - `ready` é recusado com "já está pronta"; `failed` manda usar "Tentar de novo".
+    - `waiting` continua aceito porque o celular e a fila escolhem o clipe logo depois de adicionar o link (testes do `queue.rs`/`lan.rs`), e ainda não existe referência a rebaixar.
+    - No worker, uma referência ativa `validated` nunca é substituída: o job fica `ready` e a substituição só vai para o log.
+  - **B4:** download com `--match-filter "!is_live & duration <=? 1200"` e `--max-filesize 2G`.
+    - O motivo da recusa vem do `pre_process`, que o yt-dlp imprime antes do filtro: "Vídeo longo demais (máximo de 20 minutos)." ou "Transmissões ao vivo e estreias não são aceitas.".
+    - Conferido com o binário real: acima do limite, sai com código 0 sem arquivo; dentro dele, baixa.
+  - **B5:** o worker relê o job depois de esperar a trava das ferramentas.
+  - **I2:** ao abrir, o `resume` apaga só os `*.part` de `<biblioteca>/YouTube/`.
