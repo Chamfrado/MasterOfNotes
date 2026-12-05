@@ -19,7 +19,8 @@ pub enum GameMode {
     Challenge,
 }
 
-/// Scores are only comparable when every field matches (SPEC-007 R3).
+/// Scores are only comparable when every field matches (SPEC-007 R3, SPEC-018 R9).
+/// `Default` is the neutral key of rankings that do not compare keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompatKey {
@@ -27,6 +28,29 @@ pub struct CompatKey {
     pub reference_revision: i64,
     pub algorithm_version: u32,
     pub difficulty: String,
+    /// `"off"` (pitch only), `"gate"` or `"combined"`: lyrics runs never rank with pitch-only ones.
+    #[serde(default = "lyrics_off")]
+    pub lyrics_mode: String,
+    /// Lyrics modes: (lyrics id, lyrics revision, `LYRICS_ALGORITHM_VERSION`). `None` when off.
+    #[serde(default)]
+    pub lyrics: Option<(i64, i64, u32)>,
+}
+
+fn lyrics_off() -> String {
+    "off".into()
+}
+
+impl Default for CompatKey {
+    fn default() -> Self {
+        Self {
+            reference_id: 0,
+            reference_revision: 0,
+            algorithm_version: 0,
+            difficulty: String::new(),
+            lyrics_mode: lyrics_off(),
+            lyrics: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -279,6 +303,7 @@ mod tests {
             reference_revision: 1,
             algorithm_version: 1,
             difficulty: difficulty.into(),
+            ..CompatKey::default()
         }
     }
 
@@ -450,6 +475,47 @@ mod tests {
         );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].participant_id, Some(1));
+    }
+
+    // SPEC-018 R9: with-lyrics and pitch-only rankings never mix.
+    #[test]
+    fn leaderboard_separates_lyrics_modes_revisions_and_versions() {
+        let lyrics = |mode: &str, l: Option<(i64, i64, u32)>| CompatKey {
+            lyrics_mode: mode.into(),
+            lyrics: l,
+            ..key("normal")
+        };
+        let gate = lyrics("gate", Some((7, 1, 1)));
+        let mut recs = Vec::new();
+        for (i, k) in [
+            key("normal"),
+            gate.clone(),
+            lyrics("combined", Some((7, 1, 1))),
+            lyrics("gate", Some((7, 2, 1))),
+            lyrics("gate", Some((8, 1, 1))),
+            lyrics("gate", Some((7, 1, 2))),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut r = rec(i as i64 + 1, 90.0 - i as f32);
+            r.compat = k;
+            recs.push(r);
+        }
+        let ids = |k: &CompatKey| -> Vec<_> {
+            leaderboard(&recs, k)
+                .iter()
+                .map(|r| r.participant_id)
+                .collect()
+        };
+        assert_eq!(ids(&key("normal")), [Some(1)]);
+        assert_eq!(ids(&gate), [Some(2)]);
+        // Older records (no lyrics fields) read as pitch-only.
+        let old: CompatKey = serde_json::from_str(
+            r#"{"referenceId":1,"referenceRevision":1,"algorithmVersion":1,"difficulty":"normal"}"#,
+        )
+        .unwrap();
+        assert_eq!(old, key("normal"));
     }
 
     #[test]

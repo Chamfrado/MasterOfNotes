@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use game::{CompatKey, GameMode, PerformanceRecord, RoundOrder, Standing};
 use rusqlite::{Connection, OptionalExtension};
+use scoring_engine::LyricsMode;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -424,12 +425,7 @@ pub fn get_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
                 song_id: r.song_id.clone(),
                 score: r.score?,
                 // Standings don't compare keys; every round of a session shares its rules.
-                compat: CompatKey {
-                    reference_id: 0,
-                    reference_revision: 0,
-                    algorithm_version: 0,
-                    difficulty: String::new(),
-                },
+                compat: CompatKey::default(),
                 created_ms: 0,
             })
         })
@@ -509,12 +505,7 @@ pub fn night_scoreboard(conn: &Connection, session_id: i64) -> AppResult<Vec<Nig
                 song_id: String::new(),
                 score: score as f32,
                 // The night scoreboard does not compare keys (competitive or not).
-                compat: CompatKey {
-                    reference_id: 0,
-                    reference_revision: 0,
-                    algorithm_version: 0,
-                    difficulty: String::new(),
-                },
+                compat: CompatKey::default(),
                 created_ms,
             })
         })
@@ -545,7 +536,8 @@ fn duel_result(conn: &Connection, rounds: &[Round]) -> AppResult<Option<DuelResu
         let record = conn
             .query_row(
                 "SELECT participant_id, song_id, score, reference_id, reference_revision,
-                        algorithm_version, difficulty, created_ms
+                        algorithm_version, difficulty, created_ms,
+                        lyrics_mode, lyrics_id, lyrics_revision, lyrics_algorithm_version
                  FROM performances WHERE round_id = ?1 AND competitive = 1
                  ORDER BY id DESC LIMIT 1",
                 [round.id],
@@ -559,6 +551,8 @@ fn duel_result(conn: &Connection, rounds: &[Round]) -> AppResult<Option<DuelResu
                             reference_revision: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
                             algorithm_version: r.get(5)?,
                             difficulty: r.get(6)?,
+                            lyrics_mode: r.get(8)?,
+                            lyrics: lyrics_key(r.get(9)?, r.get(10)?, r.get(11)?),
                         },
                         created_ms: r.get(7)?,
                     })
@@ -646,12 +640,45 @@ pub fn complete_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
 
 // ---------- Leaderboards ----------
 
-/// Compatibility key of the song's active reference for `difficulty`; `None` without reference.
+/// (lyrics id, revision, lyrics algorithm version) of a stored lyrics run; `None` = pitch only.
+fn lyrics_key(
+    id: Option<i64>,
+    revision: Option<i64>,
+    version: Option<u32>,
+) -> Option<(i64, i64, u32)> {
+    Some((id?, revision?, version?))
+}
+
+/// Compatibility key of the song's active reference for `difficulty` and `lyrics_mode`
+/// (lyrics modes: + active lyrics revision + `LYRICS_ALGORITHM_VERSION`, SPEC-018 R9);
+/// `None` without reference (or, for a lyrics mode, without active lyrics).
 pub fn current_compat(
     conn: &Connection,
     song_id: &str,
     difficulty: &str,
+    lyrics_mode: LyricsMode,
 ) -> AppResult<Option<CompatKey>> {
+    let lyrics = if lyrics_mode == LyricsMode::Off {
+        None
+    } else {
+        let active = conn
+            .query_row(
+                "SELECT id, revision FROM song_lyrics WHERE song_id = ?1 AND active = 1",
+                [song_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        scoring_engine::LYRICS_ALGORITHM_VERSION,
+                    ))
+                },
+            )
+            .optional()?;
+        if active.is_none() {
+            return Ok(None);
+        }
+        active
+    };
     Ok(conn
         .query_row(
             "SELECT id, revision FROM melody_references WHERE song_id = ?1 AND active = 1",
@@ -662,6 +689,8 @@ pub fn current_compat(
                     reference_revision: r.get(1)?,
                     algorithm_version: scoring_engine::ALGORITHM_VERSION,
                     difficulty: difficulty.to_owned(),
+                    lyrics_mode: lyrics_mode.as_str().to_owned(),
+                    lyrics,
                 })
             },
         )
@@ -678,18 +707,24 @@ pub fn competitive_records(
         "SELECT p.id, p.participant_id, pa.name, p.score, p.created_ms FROM performances p
          LEFT JOIN participants pa ON pa.id = p.participant_id
          WHERE p.song_id = ?1 AND p.competitive = 1 AND p.reference_id = ?2 AND p.reference_revision = ?3
-           AND p.algorithm_version = ?4 AND p.difficulty = ?5
+           AND p.algorithm_version = ?4 AND p.difficulty = ?5 AND p.lyrics_mode = ?6
+           AND p.lyrics_id IS ?7 AND p.lyrics_revision IS ?8 AND p.lyrics_algorithm_version IS ?9
          ORDER BY p.created_ms, p.id",
     )?;
+    let lyrics = compat.lyrics;
     let rows = stmt
         .query_map(
-            (
+            rusqlite::params![
                 song_id,
                 compat.reference_id,
                 compat.reference_revision,
                 compat.algorithm_version,
                 &compat.difficulty,
-            ),
+                &compat.lyrics_mode,
+                lyrics.map(|l| l.0),
+                lyrics.map(|l| l.1),
+                lyrics.map(|l| l.2),
+            ],
             |r| {
                 Ok((
                     r.get(0)?,
@@ -712,8 +747,10 @@ pub fn leaderboard(
     conn: &Connection,
     song_id: &str,
     difficulty: Difficulty,
+    lyrics_mode: LyricsMode,
 ) -> AppResult<Vec<LeaderboardRow>> {
-    let Some(compat) = current_compat(conn, song_id, difficulty_str(difficulty))? else {
+    let Some(compat) = current_compat(conn, song_id, difficulty_str(difficulty), lyrics_mode)?
+    else {
         return Ok(Vec::new());
     };
     let rows = competitive_records(conn, song_id, &compat)?;
@@ -757,9 +794,11 @@ pub struct PerformanceRow {
     pub algorithm_version: u32,
     pub reference_revision: i64,
     pub difficulty: String,
+    pub lyrics_mode: LyricsMode,
     pub created_ms: i64,
     /// Same CompatKey as the song has today (active reference + revision + current
-    /// algorithm); `false` = "versão anterior".
+    /// algorithm; lyrics modes also the active lyrics revision + lyrics algorithm);
+    /// `false` = "versão anterior".
     pub is_current_key: bool,
 }
 
@@ -788,10 +827,14 @@ pub fn list_performances(
                 COALESCE(p.reference_revision, 0), p.difficulty, p.created_ms,
                 r.id IS NOT NULL AND r.id = p.reference_id AND r.revision = p.reference_revision
                     AND p.algorithm_version = ?3
+                    AND (p.lyrics_mode = 'off' OR (l.id IS NOT NULL AND l.id = p.lyrics_id
+                         AND l.revision = p.lyrics_revision AND p.lyrics_algorithm_version = ?5)),
+                p.lyrics_mode
          FROM performances p
          JOIN songs s ON s.id = p.song_id
          LEFT JOIN participants pa ON pa.id = p.participant_id
          LEFT JOIN melody_references r ON r.song_id = p.song_id AND r.active = 1
+         LEFT JOIN song_lyrics l ON l.song_id = p.song_id AND l.active = 1
          WHERE (?1 IS NULL OR p.song_id = ?1) AND (?2 IS NULL OR p.participant_id = ?2)
          ORDER BY p.created_ms DESC, p.id DESC
          LIMIT ?4",
@@ -803,6 +846,7 @@ pub fn list_performances(
                 args.participant_id,
                 scoring_engine::ALGORITHM_VERSION,
                 args.limit,
+                scoring_engine::LYRICS_ALGORITHM_VERSION,
             ),
             |r| {
                 Ok(PerformanceRow {
@@ -817,6 +861,11 @@ pub fn list_performances(
                     difficulty: r.get(8)?,
                     created_ms: r.get(9)?,
                     is_current_key: r.get(10)?,
+                    lyrics_mode: match r.get::<_, String>(11)?.as_str() {
+                        "gate" => LyricsMode::Gate,
+                        "combined" => LyricsMode::Combined,
+                        _ => LyricsMode::Off,
+                    },
                 })
             },
         )?
@@ -878,8 +927,14 @@ pub mod cmd {
         state: State<'_, AppState>,
         song_id: String,
         difficulty: Difficulty,
+        lyrics_mode: Option<LyricsMode>,
     ) -> AppResult<Vec<LeaderboardRow>> {
-        super::leaderboard(&lock(state.db()?), &song_id, difficulty)
+        super::leaderboard(
+            &lock(state.db()?),
+            &song_id,
+            difficulty,
+            lyrics_mode.unwrap_or_default(),
+        )
     }
 
     #[tauri::command]
@@ -1162,7 +1217,7 @@ mod tests {
         let solo = create_session(&mut e.conn, args(GameMode::Solo, &[], &["s4"])).unwrap();
         assert_eq!((solo.mode.as_str(), solo.scoreboard), ("solo", None));
         assert!(
-            leaderboard(&e.conn, "s3", Difficulty::Normal)
+            leaderboard(&e.conn, "s3", Difficulty::Normal, LyricsMode::Off)
                 .unwrap()
                 .is_empty()
         );
@@ -1317,7 +1372,7 @@ mod tests {
         sing(&e.conn, &solo.rounds[0], 70.0);
         let anon = create_session(&mut e.conn, args(GameMode::Solo, &[], &["s1"])).unwrap();
         sing(&e.conn, &anon.rounds[0], 85.0);
-        let rows = leaderboard(&e.conn, "s1", Difficulty::Normal).unwrap();
+        let rows = leaderboard(&e.conn, "s1", Difficulty::Normal, LyricsMode::Off).unwrap();
         let view: Vec<_> = rows
             .iter()
             .map(|r| (r.rank, r.participant_name.as_str(), r.score))
@@ -1325,7 +1380,7 @@ mod tests {
         assert_eq!(view, [(1, "Anônimo", 85.0), (2, "Ana", 70.0)]);
         assert_ne!(rows[0].performance_id, rows[1].performance_id);
         assert!(
-            leaderboard(&e.conn, "s1", Difficulty::Hard)
+            leaderboard(&e.conn, "s1", Difficulty::Hard, LyricsMode::Off)
                 .unwrap()
                 .is_empty(),
             "other difficulty"
@@ -1338,12 +1393,12 @@ mod tests {
             )
             .unwrap();
         assert!(
-            leaderboard(&e.conn, "s1", Difficulty::Normal)
+            leaderboard(&e.conn, "s1", Difficulty::Normal, LyricsMode::Off)
                 .unwrap()
                 .is_empty()
         );
         assert!(
-            leaderboard(&e.conn, "s4", Difficulty::Normal)
+            leaderboard(&e.conn, "s4", Difficulty::Normal, LyricsMode::Off)
                 .unwrap()
                 .is_empty(),
             "no reference"

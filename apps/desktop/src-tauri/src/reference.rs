@@ -194,6 +194,7 @@ pub fn import(
     library::get_song(conn, song_id)?;
     let (bytes, ext) = read_file(file_path, &["mid", "midi", "json", "txt"])?;
     let mut notice = None;
+    let mut ultrastar_lyrics = None;
     let (parsed, source) = match ext.as_str() {
         "json" => {
             let text = String::from_utf8(bytes).map_err(|_| {
@@ -205,17 +206,17 @@ pub fn import(
         "txt" => {
             let (r, info) = scoring_engine::import_ultrastar(&bytes).map_err(ref_err)?;
             notice = info.duet.then(|| DUET_NOTICE.to_owned());
+            ultrastar_lyrics =
+                Some(scoring_engine::import_ultrastar_lyrics(&bytes).map_err(ref_err)?);
             (Ok(r), "ultrastar")
         }
         _ => (scoring_engine::import_midi(&bytes, midi_track), "midi"),
     };
     let reference = store(conn, song_id, source, &parsed.map_err(ref_err)?, None)?;
-    // T-018-10: the UltraStar file also brings the lyrics. To wire once
-    // `scoring_engine::import_ultrastar_lyrics` (Agent 4, T-018-11) is in main — keep the
-    // "txt" arm's `bytes` and, here, when source == "ultrastar":
-    //   let lines = scoring_engine::import_ultrastar_lyrics(&bytes).map_err(ref_err)?;
-    //   crate::lyrics::store_ultrastar(conn, song_id, lines /* same JSON shape */)?;
-    // (`store_ultrastar` stores nothing for a file without lyrics.)
+    // SPEC-018: the UltraStar file also brings the lyrics (nothing stored without lyrics).
+    if let Some(lines) = ultrastar_lyrics {
+        crate::lyrics::store_ultrastar(conn, song_id, lines)?;
+    }
     Ok(Reference {
         notice,
         ..reference
@@ -465,6 +466,13 @@ mod tests {
             serde_json::to_value(&r).unwrap().get("notice").is_none(),
             "omitted, not null"
         );
+        // SPEC-018: the file's lyrics become the song's active lyrics (source ultrastar).
+        let lyrics = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_value(&lyrics).unwrap()["source"],
+            "ultrastar"
+        );
+        assert!(lyrics.lines[0].text.starts_with("Lá"), "{:?}", lyrics.lines);
 
         let duet = e.file(
             "duet.txt",

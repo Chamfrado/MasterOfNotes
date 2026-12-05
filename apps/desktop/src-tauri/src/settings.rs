@@ -71,14 +71,7 @@ pub struct AppSettings {
     pub speech_model: Option<InstalledSpeechModel>,
 }
 
-// ponytail: local until scoring-engine::lyrics::LyricsMode lands; then pub use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LyricsMode {
-    Off,
-    Gate,
-    Combined,
-}
+pub use scoring_engine::LyricsMode;
 
 /// Written only by `install_speech_model` / `remove_speech_model` (speech_model.rs).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

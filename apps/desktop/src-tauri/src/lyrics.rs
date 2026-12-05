@@ -17,15 +17,8 @@ use crate::error::{AppError, AppResult};
 use crate::library::{self, lock};
 use crate::{reference, settings, tools, youtube};
 
-// ponytail: local until scoring-engine::lyrics::LyricLine lands (same JSON); then pub use.
 /// One lyric line in SONG time (offset already applied). Mirrors `LyricLine` in ipc.ts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LyricLine {
-    pub start_ms: u32,
-    pub end_ms: u32,
-    pub text: String,
-}
+pub use scoring_engine::LyricLine;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -333,7 +326,6 @@ pub fn shift(conn: &Connection, id: i64, delta_ms: i64) -> AppResult<SongLyrics>
 
 /// UltraStar import (SPEC-018, T-018-11): stores the lyrics that came with the `.txt`.
 /// Nothing is stored for a file without lyrics.
-#[allow(dead_code)] // ponytail: wired in reference.rs once scoring_engine::import_ultrastar_lyrics lands.
 pub fn store_ultrastar(
     conn: &mut Connection,
     song_id: &str,
@@ -660,27 +652,9 @@ pub fn offset_lines(lines: Vec<LyricLine>, offset_ms: i32) -> Vec<LyricLine> {
 
 // ---------- pasted text (SPEC-018 R5) ----------
 
-// ponytail: local until scoring-engine::lyrics::normalize lands; then use it.
-/// Lowercase, accents removed (pt/en/es by hand), letters and digits only, split in words.
+/// Same normalization as the lyrics scoring (SPEC-018 R8).
 fn words(text: &str) -> Vec<String> {
-    let folded: String = text
-        .chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            'ñ' => 'n',
-            c if c.is_alphanumeric() => c,
-            '\'' | '’' => '\0',
-            _ => ' ',
-        })
-        .filter(|&c| c != '\0')
-        .collect();
-    folded.split_whitespace().map(str::to_owned).collect()
+    scoring_engine::normalize(text)
 }
 
 /// 1 − Levenshtein / longer length.
