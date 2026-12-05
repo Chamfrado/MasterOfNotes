@@ -63,6 +63,30 @@ pub struct AppSettings {
     pub separation_model: Option<SeparationModel>,
     /// Installed yt-dlp + ffmpeg (SPEC-015). Read-only for `update_settings`.
     pub youtube_tools: Option<InstalledTools>,
+    /// Lyrics scoring mode (SPEC-018 R6). Only takes effect with active lyrics + speech model.
+    pub lyrics_scoring: LyricsMode,
+    /// Consent to look lyrics up on LRCLIB (ADR-0007): only title/artist/duration leave the PC.
+    pub lyrics_online: bool,
+    /// Installed speech recognition model (SPEC-019). Read-only for `update_settings`.
+    pub speech_model: Option<InstalledSpeechModel>,
+}
+
+// ponytail: local until scoring-engine::lyrics::LyricsMode lands; then pub use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LyricsMode {
+    Off,
+    Gate,
+    Combined,
+}
+
+/// Written only by `install_speech_model` / `remove_speech_model` (speech_model.rs).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledSpeechModel {
+    pub id: String,
+    pub name: String,
+    pub accepted_ms: i64,
 }
 
 /// Written only by `install_separation_model` / `remove_separation_model`.
@@ -106,6 +130,9 @@ impl Default for AppSettings {
             update_consent_asked: false,
             separation_model: None,
             youtube_tools: None,
+            lyrics_scoring: LyricsMode::Off,
+            lyrics_online: false,
+            speech_model: None,
         }
     }
 }
@@ -199,6 +226,11 @@ pub fn update(conn: &mut Connection, patch: Map<String, Value>) -> AppResult<App
             "As ferramentas do YouTube são instaladas ou removidas pela tela de Ajustes.",
         ));
     }
+    if patch.contains_key("speechModel") {
+        return Err(AppError::invalid_setting(
+            "O modelo de reconhecimento de fala é instalado ou removido pela tela de Ajustes.",
+        ));
+    }
     write(conn, patch)
 }
 
@@ -289,6 +321,9 @@ mod tests {
             json!({"unknownKey": true}),
             json!({"libraryFolder": "C:/x"}),
             json!({"youtubeTools": null}),
+            json!({"speechModel": null}),
+            json!({"lyricsScoring": "loud"}),
+            json!({"lyricsOnline": "yes"}),
             json!({"videoVolume": 0.3, "reducedMotion": "maybe"}),
         ] {
             let err = update(&mut conn, patch(bad.clone())).unwrap_err();
@@ -308,6 +343,32 @@ mod tests {
         let s = update(&mut conn, patch(json!({"noiseFloorDbfs": null}))).unwrap();
         assert_eq!(s.noise_floor_dbfs, None);
         assert_eq!(load(&conn).unwrap().noise_floor_dbfs, None);
+    }
+
+    #[test]
+    fn lyrics_settings_roundtrip() {
+        let (_d, mut conn) = db();
+        let s = load(&conn).unwrap();
+        assert_eq!(
+            (s.lyrics_scoring, s.lyrics_online, s.speech_model),
+            (LyricsMode::Off, false, None),
+            "defaults: off, no consent, no model"
+        );
+        let s = update(
+            &mut conn,
+            patch(json!({"lyricsScoring": "combined", "lyricsOnline": true})),
+        )
+        .unwrap();
+        assert_eq!(
+            (s.lyrics_scoring, s.lyrics_online),
+            (LyricsMode::Combined, true)
+        );
+        let json = serde_json::to_value(load(&conn).unwrap()).unwrap();
+        assert_eq!(json["lyricsScoring"], "combined");
+        assert!(json["speechModel"].is_null());
+        for mode in ["off", "gate", "combined"] {
+            update(&mut conn, patch(json!({ "lyricsScoring": mode }))).unwrap();
+        }
     }
 
     #[test]

@@ -101,16 +101,18 @@ pub fn stage_db(stage: JobStage) -> &'static str {
         JobStage::Decode => "decode",
         JobStage::Separate => "separate",
         JobStage::Transcribe => "transcribe",
+        JobStage::Lyrics => "lyrics",
         JobStage::Align => "align",
         JobStage::Remux => "remux",
     }
 }
 
-const STAGES: [JobStage; 6] = [
+const STAGES: [JobStage; 7] = [
     JobStage::Download,
     JobStage::Decode,
     JobStage::Separate,
     JobStage::Transcribe,
+    JobStage::Lyrics,
     JobStage::Align,
     JobStage::Remux,
 ];

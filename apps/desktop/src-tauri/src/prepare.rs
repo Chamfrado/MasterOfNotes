@@ -20,6 +20,8 @@ pub enum JobStage {
     Decode,
     Separate,
     Transcribe,
+    /// Lyrics for the song (LRCLIB lookup or recognized from the voice, SPEC-018).
+    Lyrics,
     Align,
     Remux,
 }
