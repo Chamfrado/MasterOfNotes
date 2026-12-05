@@ -36,7 +36,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - **Alinhar automaticamente** não aplica mais um deslocamento errado em músicas sem a voz do cantor. Quando o áudio não tem a melodia (karaokê ou instrumental), o app não propõe nada e mantém o offset atual. Nas músicas do YouTube o botão não aparece, porque as notas já vêm no tempo do vídeo.
 
 ### Privacidade
-- No modo letra, a sua voz fica **só na memória** do computador até o fim da música, para o app reconhecer as palavras, e depois é descartada. Ela **nunca vai para o disco**. Ficam gravados só a nota e o texto reconhecido perto das linhas da letra; o que foi dito nas partes instrumentais não é guardado.
+- No modo letra, a sua voz fica **só na memória** do computador até o fim da música, para o app reconhecer as palavras, e depois é descartada. Ela **nunca vai para o disco**. Ficam gravados só a nota e o texto reconhecido perto das linhas da letra; trechos ouvidos longe de qualquer linha da letra não são guardados.
 
 ### Aviso
 - As letras são obras de terceiros. O app não vem com nenhuma: elas ficam só no seu computador, e o uso é responsabilidade sua.

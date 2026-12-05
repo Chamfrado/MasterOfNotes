@@ -22,7 +22,7 @@ Com a [pontuação pela letra](17-pontuacao-pela-letra.md) ligada, o app precisa
 - durante a música, a sua voz fica **só na memória do computador**, no máximo 20 minutos;
 - no fim da música, o modelo de fala reconhece as palavras **no seu computador**, sem internet;
 - em seguida, a voz é **descartada**. Ela **nunca vai para o disco**, e nenhum arquivo de áudio é criado;
-- ficam guardados só **a nota, o texto reconhecido perto das linhas da letra e as palavras certas**. O que foi dito nas partes instrumentais (um comentário entre as estrofes, por exemplo) **não é guardado**.
+- ficam guardados só **a nota, o texto reconhecido perto das linhas da letra e as palavras certas**. Trechos ouvidos longe de qualquer linha da letra (um comentário no meio de um solo, por exemplo) **não são guardados**.
 
 ## O que fica salvo e onde
 
