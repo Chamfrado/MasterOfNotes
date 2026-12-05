@@ -1,7 +1,8 @@
 // SPEC-010 T-010-06: song details. Edit title/artist, file info, playability, reference shortcut, records.
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
 import { RankingTable, ScoreBadge, difficultyLabel, formatMB, formatScore } from "../components/game";
-import { Badge, Button, Card, ErrorState, Input, LoadingState, Select, errorMessage } from "../components/ui";
+import { Badge, Button, Card, ErrorState, Input, LoadingState, Select, errorMessage, useToast } from "../components/ui";
 import {
   getLeaderboard,
   getSettings,
@@ -84,6 +85,22 @@ function Details({ initial, difficulty }: { initial: Song; difficulty: Difficult
             <dd>{duration ?? "Desconhecida até tocar"}</dd>
             <dt className="text-muted">Tamanho</dt>
             <dd>{formatMB(song.sizeBytes)}</dd>
+            {song.sourceUrl && (
+              <>
+                <dt className="text-muted">Origem</dt>
+                <dd>
+                  <ExternalLink url={song.sourceUrl} />
+                </dd>
+              </>
+            )}
+            {song.referenceSourceUrl && (
+              <>
+                <dt className="text-muted">Clipe da referência</dt>
+                <dd>
+                  <ExternalLink url={song.referenceSourceUrl} />
+                </dd>
+              </>
+            )}
           </dl>
           <section aria-labelledby="play-title" className="flex flex-col gap-2">
             <h3 id="play-title" className="font-semibold">
@@ -109,6 +126,23 @@ function Details({ initial, difficulty }: { initial: Song; difficulty: Difficult
       </div>
       <Performances song={song} />
     </div>
+  );
+}
+
+/** SPEC-015 R7: opens in the system browser (opener), never inside the app. */
+function ExternalLink({ url }: { url: string }) {
+  const toast = useToast();
+  return (
+    <a
+      href={url}
+      onClick={(e) => {
+        e.preventDefault();
+        openUrl(url).catch((err: unknown) => toast(errorMessage(err), "error"));
+      }}
+      className="break-all text-info underline"
+    >
+      {url}
+    </a>
   );
 }
 

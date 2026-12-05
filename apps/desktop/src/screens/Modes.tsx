@@ -34,16 +34,18 @@ export function Modes() {
           <ul className="flex flex-col gap-2">
             {active.map((s) => {
               const left = s.rounds.filter((r) => r.status === "pending").length;
+              const queue = s.mode === "queue";
               return (
                 <li key={s.id}>
                   <Card className="flex flex-wrap items-center justify-between gap-4 py-4">
                     <span>
                       <strong>{s.name ?? modeLabel[s.mode]}</strong>{" "}
                       <span className="text-muted">
-                        · {modeLabel[s.mode]} · {roundsLeft(left)}
+                        · {modeLabel[s.mode]}
+                        {!queue && ` · ${roundsLeft(left)}`}
                       </span>
                     </span>
-                    <Button variant="primary" onClick={() => navigate({ name: "session", id: s.id })}>
+                    <Button variant="primary" onClick={() => navigate(queue ? { name: "queue" } : { name: "session", id: s.id })}>
                       Retomar
                     </Button>
                   </Card>
