@@ -16,6 +16,7 @@ import type {
   KnownSpeechModel,
   KnownTool,
   LanInfo,
+  LeaderboardRow,
   LyricLine,
   LyricsMode,
   LyricsResult,
@@ -86,7 +87,15 @@ interface Db {
   sessions: GameSession[];
   /** Score given to each finished performance, in order. */
   scores: number[];
-  active: { roundId: number | null; captureSongId?: string; lyricsMode?: LyricsMode; songId?: string } | null;
+  active: {
+    roundId: number | null;
+    captureSongId?: string;
+    lyricsMode?: LyricsMode;
+    songId?: string;
+    competitive?: boolean;
+    reason?: string | null;
+    lyricsReason?: string | null;
+  } | null;
   nextId: number;
   /** Every reference ever stored (history, R5); `activeRefs` maps song → its active one. */
   references: MelodyReference[];
@@ -108,6 +117,8 @@ interface Db {
   lyricsScoring: LyricsMode;
   lyricsOnline: boolean;
   speechModel: InstalledSpeechModel | null;
+  /** Competitive lyrics-mode runs: the "com letra" rankings (get_leaderboard with lyricsMode ≠ off). */
+  lyricsRuns: (LeaderboardRow & { songId: string; mode: LyricsMode })[];
 }
 
 export interface FakeOptions {
@@ -184,6 +195,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         lyricsScoring: opts.lyricsScoring ?? "off",
         lyricsOnline: opts.lyricsOnline ?? false,
         speechModel: opts.speechModel ?? null,
+        lyricsRuns: [],
       };
     const fail = (message: string, code = "TEST") => {
       throw { code, message };
@@ -540,9 +552,13 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
               : !db.speechModel
                 ? "O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."
                 : null;
-          const lyricsMode = lyricsReason ? "off" : db.lyricsScoring;
-          db.active = { roundId: a.roundId, lyricsMode, songId: a.songId };
-          return { competitive: true, reason: null, lyricsMode, lyricsReason };
+          const lyricsMode: LyricsMode = lyricsReason ? "off" : db.lyricsScoring;
+          // live.rs R9: a lyrics run with lyrics not validated yet still scores the lyrics, but is training.
+          const unvalidated = !lyricsReason && activeLyrics(db, a.songId)?.status !== "validated";
+          const reason = unvalidated ? "A letra desta música ainda não foi validada: a apresentação é só treino." : null;
+          const started = { competitive: !unvalidated, reason, lyricsMode, lyricsReason: lyricsReason ?? reason };
+          db.active = { roundId: a.roundId, songId: a.songId, ...started };
+          return started;
         }),
       sync_performance: () => null,
       abort_performance: () => tx((db) => void (db.active = null)),
@@ -563,6 +579,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           const pitchScore = db.scores.shift() ?? 50;
           const roundId = db.active?.roundId;
           const lyricsOf = db.active?.songId ? activeLyrics(db, db.active.songId) : null;
+          const started = db.active;
+          const competitive = started?.competitive ?? true;
           db.active = null;
           const lyrics = mode && mode !== "off" && lyricsOf && !opts.lyricsFailure ? lyricsResult(lyricsOf, mode, pitchScore) : null;
           const final = !lyrics ? pitchScore : lyrics.mode === "combined" ? 0.7 * pitchScore + 30 * lyrics.ratio : pitchScore * lyrics.ratio; // ❓ gate approximated per run
@@ -581,14 +599,20 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
             q.score = score;
             setTimeout(() => emit("queue://changed"));
           }
+          const performanceId = db.nextId++;
+          if (lyrics && competitive && started?.songId) {
+            const participantName = db.participants.find((p) => s?.rounds.some((x) => x.id === roundId && x.participantId === p.id))?.name ?? "Anônimo";
+            db.lyricsRuns.push({ songId: started.songId, mode: lyrics.mode, rank: 0, participantName, score, createdMs: Date.UTC(2026, 11, 5, 21), performanceId });
+          }
           return {
-            performanceId: db.nextId++,
-            competitive: true,
+            performanceId,
+            competitive,
+            reason: started?.reason ?? null,
             result: { score, pitch: pitchScore / 100, rhythm: pitchScore / 100, sustain: pitchScore / 100, coverage: 1, notesTotal: 10, notesHit: 10, algorithmVersion: 1, lyrics },
             exploratory: null,
             personalBest: null,
             songRecord: null,
-            lyricsReason: mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : null,
+            lyricsReason: mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : (started?.lyricsReason ?? null),
           };
         });
       },
@@ -705,6 +729,14 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         }),
 
       // ---------- SPEC-018/019: lyrics and speech model ----------
+      // R9: "com letra" rankings come from the runs above; "só afinação" keeps the static spec reply.
+      get_leaderboard: ({ songId, lyricsMode }) => {
+        if (!lyricsMode || lyricsMode === "off") return fromSpec<LeaderboardRow[]>("get_leaderboard") ?? [];
+        return load()
+          .lyricsRuns.filter((r) => r.songId === songId && r.mode === lyricsMode)
+          .sort((a, b) => b.score - a.score)
+          .map(({ songId: _s, mode: _m, ...r }, i) => ({ ...r, rank: i + 1 }));
+      },
       get_lyrics: ({ songId }) =>
         load()
           .lyrics.filter((l) => l.songId === songId)

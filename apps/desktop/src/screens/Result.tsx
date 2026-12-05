@@ -107,7 +107,7 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
           )}
         </>
       )}
-      {outcome.lyricsReason && (
+      {outcome.lyricsReason && outcome.lyricsReason !== outcome.reason && ( // the training notice already says it
         // SPEC-018 R7: the lyrics analysis failed; the run was saved as pitch only.
         <p role="note" className="max-w-2xl rounded-md border border-warning/50 px-4 py-3">
           {outcome.lyricsReason}

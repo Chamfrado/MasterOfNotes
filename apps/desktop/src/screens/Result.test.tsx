@@ -155,6 +155,14 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
     expect(screen.getByText("Você não estava cantando nesta linha.")).toBeInTheDocument();
   });
 
+  it("unvalidated lyrics: training with the lyrics card; the shared reason is said once", async () => {
+    const reason = "A letra desta música ainda não foi validada: a apresentação é só treino.";
+    renderResult({ ...withLyrics(lyricsResult(), 78.5), competitive: false, reason, lyricsReason: reason });
+    expect(await screen.findAllByText(reason)).toHaveLength(1);
+    expect(screen.getByText("Treino — fora do ranking")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Letra: 6 de 8 palavras (75%)" })).toBeInTheDocument();
+  });
+
   it("analysis failed: saved as pitch only, with the reason", () => {
     renderResult(scored({ competitive: true, lyricsReason: "Não deu para analisar a letra; valeu só a afinação." }));
     expect(screen.getByRole("note")).toHaveTextContent("Não deu para analisar a letra; valeu só a afinação.");
