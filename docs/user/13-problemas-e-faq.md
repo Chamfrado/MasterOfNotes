@@ -80,7 +80,15 @@ Sim: crie a referência com [Gravar cantando](05-referencia-melodica.md#gravar-c
 
 ### Importei um UltraStar e as notas estão adiantadas ou atrasadas
 
-É o esperado: o arquivo segue o tempo da gravação original, e não o do seu vídeo. Use **Alinhar automaticamente** e confira sobre o vídeo antes de aplicar. Veja [Alinhar automaticamente](05-referencia-melodica.md#alinhar-automaticamente).
+É o esperado: o arquivo segue o tempo da gravação original, e não o do seu vídeo. Use **Alinhar automaticamente** e confira sobre o vídeo antes de aplicar. Veja [Alinhar automaticamente](05-referencia-melodica.md#alinhar-automaticamente). Nas músicas do YouTube, que não têm esse botão, ajuste o offset à mão, como em [Alinhar com o vídeo](05-referencia-melodica.md#alinhar-com-o-vídeo).
+
+### "Não foi possível alinhar com segurança"
+
+O áudio do vídeo não tem a melodia da música (é um karaokê ou um instrumental), então o app não tem com o que comparar as notas. Ele não propõe nenhum offset e não muda o atual. Ajuste à mão, conferindo as notas sobre o vídeo. Veja [Quando não dá para alinhar](05-referencia-melodica.md#alinhar-automaticamente).
+
+### Não acho o botão Alinhar automaticamente
+
+Ele não aparece nas músicas do YouTube: as notas delas já vêm no tempo do vídeo. Para um ajuste fino, use o controle **Offset das notas** e clique em **Salvar offset**.
 
 ### O UltraStar é de dueto. Dá para cantar as duas partes?
 

@@ -32,6 +32,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - **Esta versão atualiza o banco de dados do app.** Antes, ele guarda uma cópia de segurança (`masterofnotes.db.bak-v4`). Depois de atualizar, versões anteriores não abrem mais o banco.
 - O app passa a usar a internet também para buscar letras no LRCLIB (só com **Buscar letras na internet** ligado, que vem desligado) e para baixar o modelo de fala (quando você clica em **Instalar modelo de fala**). Na busca de letra, **só o título, o artista e a duração** da música saem do computador.
 
+### Corrigido
+- **Alinhar automaticamente** não aplica mais um deslocamento errado em músicas sem a voz do cantor. Quando o áudio não tem a melodia (karaokê ou instrumental), o app não propõe nada e mantém o offset atual. Nas músicas do YouTube o botão não aparece, porque as notas já vêm no tempo do vídeo.
+
 ### Privacidade
 - No modo letra, a sua voz fica **só na memória** do computador até o fim da música, para o app reconhecer as palavras, e depois é descartada. Ela **nunca vai para o disco**. Ficam gravados só a nota e o texto reconhecido em cada linha.
 
