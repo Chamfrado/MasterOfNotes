@@ -31,6 +31,8 @@ export interface AppSettings {
   leakCheck: LeakCheck | null;
   /** Installed third-party separation model (SPEC-012). Read-only via updateSettings. */
   separationModel?: InstalledSeparationModel | null;
+  /** yt-dlp + ffmpeg installed by the app (SPEC-015). Read-only via updateSettings. */
+  youtubeTools?: InstalledTools | null;
 }
 export interface LeakCheck {
   deviceId: string | null;
@@ -57,6 +59,10 @@ export interface Song {
   playable: Playable;
   available: boolean;
   referenceStatus: ReferenceStatus;
+  /** Normalized YouTube watch URL when the song came from a link (SPEC-015). */
+  sourceUrl?: string | null;
+  /** Official clip whose voice gave the reference of a karaoke video (SPEC-016 R4). */
+  referenceSourceUrl?: string | null;
 }
 export interface ScanSummary {
   found: number;
@@ -259,7 +265,7 @@ export interface Standing {
 }
 export interface GameSession {
   id: number;
-  mode: GameMode;
+  mode: GameMode | "queue"; // "queue" sessions are created by getQueue only (SPEC-016)
   name: string | null;
   status: "active" | "completed" | "abandoned";
   config: { minRounds?: number; targetScore?: number; difficulty: Difficulty; seed: number };
@@ -379,3 +385,138 @@ export const autoAlignReference = (referenceId: number, audioToken: string) =>
   invoke<AlignProposal>("auto_align_reference", { referenceId, audioToken });
 
 // Updates (SPEC-009) use @tauri-apps/plugin-updater directly; no custom commands.
+
+// ---------- YouTube tools and songs from links (SPEC-015, ADR-0005) ----------
+export type ToolName = "ytDlp" | "ffmpeg";
+export interface KnownTool {
+  name: ToolName;
+  version: string;
+  sizeBytes: number;
+  sourceUrl: string; // official download page shown before the user accepts
+  license: string; // short pt-BR summary
+}
+export interface InstalledTools {
+  ytDlpVersion: string;
+  ffmpegVersion: string;
+  acceptedMs: number;
+}
+export interface ToolsStatus {
+  known: KnownTool[];
+  installed: InstalledTools | null;
+}
+export interface ToolsProgress {
+  tool: ToolName;
+  fraction: number; // 0..1 of that tool's download
+}
+export const getToolsStatus = () => invoke<ToolsStatus>("get_tools_status");
+/** Downloads yt-dlp and ffmpeg from the official sources, checks the pinned SHA-256, saves settings.youtubeTools. Requires acceptTerms = true. */
+export const installTools = (acceptTerms: boolean, onProgress: (p: ToolsProgress) => void) => {
+  const ch = new Channel<ToolsProgress>();
+  ch.onmessage = onProgress;
+  return invoke<ToolsStatus>("install_tools", { acceptTerms, onProgress: ch });
+};
+/** Runs yt-dlp's own verified self-update (YouTube changes often break older versions). */
+export const updateYtDlp = () => invoke<ToolsStatus>("update_yt_dlp");
+export const removeTools = () => invoke<void>("remove_tools");
+
+export interface YoutubeResult {
+  videoId: string;
+  url: string; // normalized watch URL
+  title: string;
+  channel: string | null;
+  durationS: number | null;
+  /** Title says karaoke/playback/instrumental: the UI asks for the official clip right away (SPEC-016 R4). */
+  looksKaraoke: boolean;
+}
+export const searchYoutube = (query: string) => invoke<YoutubeResult[]>("search_youtube", { query });
+
+// ---------- Preparation jobs (SPEC-016) ----------
+export type JobStatus = "waiting" | "downloading" | "needsOriginal" | "preparing" | "ready" | "noReference" | "failed";
+export type JobStage = "download" | "decode" | "separate" | "transcribe" | "align" | "remux";
+export interface SongJob {
+  id: number;
+  sourceUrl: string;
+  originalUrl: string | null;
+  title: string;
+  status: JobStatus;
+  stage: JobStage | null;
+  fraction: number; // 0..1 within the stage
+  songId: string | null; // set once the file is in the library
+  message: string | null; // pt-BR: why there is no reference / why it failed
+}
+/** Saves a YouTube link in the library (no queue): creates the job, or returns the existing one for that video. */
+export const addYoutubeSong = (url: string, originalUrl: string | null) =>
+  invoke<SongJob>("add_youtube_song", { url, originalUrl });
+export const listSongJobs = () => invoke<SongJob[]>("list_song_jobs");
+/** Candidates for the official clip of a karaoke video, searched by the job's title. */
+export const suggestOriginalClips = (jobId: number) => invoke<YoutubeResult[]>("suggest_original_clips", { jobId });
+/** Picks (or replaces) the official clip of a karaoke job; the job is prepared again. */
+export const chooseOriginalClip = (jobId: number, url: string) => invoke<SongJob>("choose_original_clip", { jobId, url });
+export const retrySongJob = (jobId: number) => invoke<SongJob>("retry_song_job", { jobId });
+/** Jobs or queue changed (payload-less: refetch). */
+export const onQueueChanged = (cb: () => void): Promise<UnlistenFn> => listen("queue://changed", () => cb());
+
+// ---------- Karaoke queue and night scoreboard (SPEC-016) ----------
+export type QueueItemStatus = "queued" | "playing" | "done" | "skipped";
+export interface QueueItem {
+  id: number;
+  position: number;
+  singerName: string;
+  participantId: number | null;
+  songId: string | null;
+  title: string;
+  status: QueueItemStatus;
+  job: SongJob | null; // YouTube item still being prepared (or failed)
+  /** The song file exists and can be played now (with or without a reference). */
+  playable: boolean;
+  referenceStatus: ReferenceStatus;
+  roundId: number | null;
+  score: number | null; // latest scored run of this item (any reference status)
+}
+export interface NightScore {
+  rank: number;
+  participantId: number;
+  name: string;
+  best: number;
+  runs: number;
+}
+export interface QueueState {
+  sessionId: number;
+  items: QueueItem[];
+  /** Best scored run per person in this session, competitive or not (SPEC-016 R6). */
+  scoreboard: NightScore[];
+}
+export interface AddToQueue {
+  singer: string;
+  songId?: string; // a library song
+  url?: string; // a YouTube link (creates or reuses the job)
+  originalUrl?: string | null; // official clip, for a karaoke video
+}
+export interface QueueStart {
+  sessionId: number;
+  roundId: number;
+  songId: string;
+  participantId: number;
+}
+/** The active queue session (created on first use). */
+export const getQueue = () => invoke<QueueState>("get_queue");
+export const addToQueue = (args: AddToQueue) => invoke<QueueState>("add_to_queue", { args });
+export const removeQueueItem = (id: number) => invoke<QueueState>("remove_queue_item", { id });
+export const moveQueueItem = (id: number, toPosition: number) => invoke<QueueState>("move_queue_item", { id, toPosition });
+export const skipQueueItem = (id: number) => invoke<QueueState>("skip_queue_item", { id });
+/** Creates the round + participant; the UI then opens the Player with them (startPerformance). */
+export const startQueueItem = (id: number) => invoke<QueueStart>("start_queue_item", { id });
+/** Completes the session (scoreboard kept in history) and starts an empty one on the next getQueue. */
+export const endQueue = () => invoke<void>("end_queue");
+
+// ---------- Phone access over the local network (SPEC-017, ADR-0006) ----------
+export interface LanInfo {
+  url: string; // http://<lan-ip>:<port>/?t=<token>
+  qrSvg: string; // SVG markup of the QR for `url`
+  port: number;
+}
+/** Off by default; the token changes on every start and on regenerate (phones must scan again). */
+export const getLanStatus = () => invoke<LanInfo | null>("get_lan_status");
+export const startLanServer = () => invoke<LanInfo>("start_lan_server");
+export const stopLanServer = () => invoke<void>("stop_lan_server");
+export const regenerateLanCode = () => invoke<LanInfo>("regenerate_lan_code");

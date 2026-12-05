@@ -13,12 +13,12 @@ Imutáveis, salvo ADR aprovada pelo coordenador (Agente 0). Todo agente, humano 
 | 07 | **Explicit Contracts** | Interfaces compartilhadas (`docs/architecture/contracts.md`, `ipc.ts`) mudam só via coordenador. |
 | 08 | **Performance Matters** | Nada pesado na thread de UI nem no callback de áudio. Varredura, hashing e DSP fora da thread principal. |
 | 09 | **Secure by Default** | Menor privilégio nas capabilities Tauri; escopo de asset protocol só para a pasta escolhida; validar toda entrada do IPC. |
-| 10 | **Offline First** | Tudo funciona sem internet. A rede só é usada para checar atualização, com consentimento. |
+| 10 | **Offline First** | Tudo funciona sem internet. A rede só é usada para checar atualização, com consentimento; e, por ação do usuário, para buscar e baixar músicas do YouTube e instalar as ferramentas ([ADR-0005](adr/ADR-0005-youtube.md)). O acesso pelo celular usa só a rede local ([ADR-0006](adr/ADR-0006-lan-access.md)). |
 | 11 | **Versioned Data** | Migrações SQLite numeradas; formato de referência versionado; `ALGORITHM_VERSION` gravado em cada performance. |
 | 12 | **Reproducibility** | Lockfiles versionados (`pnpm-lock.yaml`, `Cargo.lock`); scoring determinístico; fixtures versionadas. |
 | 13 | **Observable Failures** | Erros chegam ao usuário com mensagem compreensível e ao log com contexto. Sem coletar dado sensível. |
 | 14 | **Protect User Data** | Migração/atualização nunca apaga dado do usuário sem consentimento. Áudio do microfone não é gravado. |
-| 15 | **No Silent Scope Expansion** | Serviço externo ou sistema complexo fora do escopo exige ADR. |
+| 15 | **No Silent Scope Expansion** | Serviço externo ou sistema complexo fora do escopo exige ADR (ex.: ADR-0005 YouTube, ADR-0006 rede local). |
 | 16 | **Accessibility and UX** | Todo fluxo operável por teclado, contraste AA, `prefers-reduced-motion` respeitado. |
 | 17 | **Real Evidence** | Relatórios separam: executado ✅, pendente ⏳, suposição ❓. Nunca declarar teste que não rodou. |
 | 18 | **Controlled Integration** | Ninguém sobrescreve arquivo de outro dono. Integração em `main` só pelo coordenador, com testes verdes. |

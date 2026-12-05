@@ -20,6 +20,9 @@ Status de tarefa: `todo` · `doing` · `review` (entregue, aguardando coordenado
 | [SPEC-012](SPEC-012-auto-reference.md) | Referência automática e alinhamento automático | Agente 2 | — |
 | [SPEC-013](SPEC-013-ultrastar.md) | Importar referência UltraStar (.txt) | Agente 2 | — |
 | [SPEC-014](SPEC-014-stabilization.md) | Estabilização (segurança, dependências, Ponytail, arquitetura, docs) | Agente 0 | AC-016 |
+| [SPEC-015](SPEC-015-youtube.md) | Ferramentas do YouTube e músicas por link (v0.2.0) | Agente 1 | — |
+| [SPEC-016](SPEC-016-queue.md) | Fila com preparo automático e placar da noite (v0.2.0) | Agente 1/4 | — |
+| [SPEC-017](SPEC-017-mobile.md) | Adicionar músicas pelo celular, rede local (v0.2.0) | Agente 4 | — |
 
 ## Matriz de rastreabilidade (AC → spec → teste → evidência)
 

@@ -1,0 +1,75 @@
+# SPEC-016 — Fila de karaokê com preparo automático e placar da noite
+
+Decisões: [ADR-0005](../docs/adr/ADR-0005-youtube.md) (itens 4 e 5). Contrato: [contracts.md §2.5–2.8, §3, §4](../docs/architecture/contracts.md) + `ipc.ts` ("Preparation jobs", "Karaoke queue").
+
+## SPEC
+- **R1. Jobs de preparo.** Cada vídeo do YouTube tem **um** job (`song_jobs`, único por `source_url`). Etapas:
+  - `waiting` → `downloading` → `preparing` → `ready`;
+  - ou então `needs_original`, `no_reference` ou `failed`, sempre com `message` em pt-BR.
+
+  O progresso de cada etapa (`stage` + `fraction`) é emitido como `queue://changed`.
+- **R2. Ordem de trabalho.**
+  - **Um job por vez,** compartilhando a trava de análise com a geração manual (SPEC-012 R4): enquanto uma roda, a outra espera ou recebe `busy`.
+  - **Prioridade:** primeiro os jobs usados por itens da fila ativa, na ordem da fila; depois os demais, por criação.
+  - **Fechar o app:** um job no meio volta para `waiting` ao abrir, e os temporários são apagados.
+- **R3. Vídeo com voz** (nível da voz ≥ `NO_VOICE_DB`):
+  - Grava a referência extraída como em SPEC-012 R2/R3: `extracted`/`experimental`, com `voice_level_db`; o aviso de voz fraca vale igual.
+  - Gera o **instrumental**: estéreo 44,1 kHz, L − v e R − v, com a voz estimada no centro. O ffmpeg faz o remux com o vídeo baixado, e o resultado é o arquivo final da biblioteca. O original com voz **não** é guardado.
+  - **Sem modelo de separação instalado:** o vídeo vai para a biblioteca como está, `no_reference` ("Instale o modelo de separação em Ajustes para preparar a referência").
+- **R4. Vídeo de karaokê** (voz abaixo de `NO_VOICE_DB`):
+  - O vídeo vai para a biblioteca como está e o job fica `needs_original`, até alguém escolher o **videoclipe oficial**.
+  - **Onde escolher:** no PC, na fila e na Biblioteca; no celular, na fila (SPEC-017).
+  - **Sugestões:** `suggestOriginalClips` busca `"<título sem karaoke/karaokê/playback/instrumental/sem voz> clipe oficial"`, até 5. Também dá para colar um link.
+  - **Já ao adicionar:** se o resultado já tinha `looksKaraoke`, a UI pede o clipe na hora; a escolha é opcional.
+  - **Com o clipe escolhido:** o app baixa só o áudio, separa, transcreve e alinha as notas ao áudio do karaokê (`align_offset_ms`).
+    - Com confiança ≥ 0,5: referência `extracted`/`experimental` com esse offset; `songs.reference_source_url` = clipe; `ready`.
+    - Abaixo disso: `no_reference` ("O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."), e dá para escolher outro clipe.
+  - O áudio do clipe é temporário e apagado no fim.
+- **R5. Fila.** Uma sessão `queue` ativa de cada vez, criada no primeiro `getQueue`.
+  - Cada item tem quem canta (nome, 1 a 40 caracteres, sem espaços nas pontas) e uma música da biblioteca **ou** um link (job). A fila tem até 100 itens `queued`.
+  - **Host (PC):** remove, reordena, pula e toca.
+  - **"Cantar":** cria ou acha o participante pelo nome (`participants`, sem diferenciar maiúsculas), cria o round da sessão e abre o Player com `roundId` + `participantId`.
+  - **Fim da música:** o round é concluído pelo fluxo que já existe, o item fica `done`, a tela volta para a fila e conta 10 s até a próxima música tocável, com "Cancelar".
+  - **Item ainda não pronto** (job em andamento): não pode tocar. Item tocável **sem referência**: toca como treino, sem nota.
+- **R6. Placar da noite.**
+  - É a **melhor nota de cada pessoa** na sessão `queue`, contando qualquer performance pontuada (`score`) ligada a rounds da sessão, **competitiva ou não**. Ordem: melhor nota decrescente, depois quem chegou antes. Mostra o número de músicas.
+  - **O ranking oficial da música não muda:** continua só com performances competitivas, isto é, referência validada (SPEC-007/012).
+  - "Encerrar a noite" conclui a sessão; o placar fica no Histórico.
+- **R7. Desempenho (Lei 08).**
+  - O preparo roda em thread de fundo, com no máximo metade dos núcleos no ONNX (`intra_threads`).
+  - Com um preparo rodando, a captura e a pontuação ao vivo precisam continuar dentro das metas de `docs/testing/performance.md`. **Medir antes da release.**
+- **R8. Falhas (Lei 13).** Toda falha vira `failed`/`no_reference` com mensagem clara e opção "Tentar de novo" (`retrySongJob`), e é registrada no log com contexto. Nada que falhou deixa arquivo pela metade na biblioteca.
+
+Critérios:
+- **Vídeo com voz:** quando o job termina, então a biblioteca tem o arquivo com a voz removida, a referência está ativa (`extracted`/`experimental`) e o job fica `ready`.
+- **Karaokê sem clipe:** então a música é tocável e o job fica `needs_original`; quando um clipe compatível é escolhido, a referência fica alinhada a ±50 ms (teste sintético com offset conhecido).
+- **Karaokê em outro tom:** então o resultado é `no_reference` com a mensagem de R4.
+- **Fila com A (pronta) e B (preparando):** o worker prepara B enquanto A toca.
+- **Placar:** dadas duas performances da Ana (60 e 80, uma não competitiva) e uma do Beto (70), então o placar é Ana 80 (2 músicas) e Beto 70 (1).
+- **Ranking oficial:** dada uma performance não competitiva, então ela não aparece no ranking oficial da música.
+
+## PLAN
+- **Agente 2:**
+  - `crates/song-analysis`: `instrumental()` puro, `intra_threads` no `Separator::load`;
+  - `src-tauri/src/prepare.rs`: separar a mistura estéreo → referência + instrumental, ou "sem voz"; referência a partir do clipe + alinhamento. Só PCM em memória, sem rede e sem banco;
+  - medição da R7.
+- **Agente 1:** `src-tauri/src/jobs.rs` (tabela `song_jobs`, worker, comandos dos jobs, evento), usando `youtube.rs`/`tools.rs` (SPEC-015) e `prepare.rs`.
+- **Agente 4:**
+  - `src-tauri/src/queue.rs` (comandos da fila, sessão `queue`, participante, round);
+  - placar em `crates/game` (`night_scoreboard`, puro);
+  - `sessions.rs` aceita sessões `queue` no Histórico.
+- **Agente 3:** tela Fila, passo do clipe oficial, contagem para a próxima, placar; fake-backend e E2E.
+
+## TASKS
+| ID | Tarefa | Dono | Status |
+|---|---|---|---|
+| T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | todo |
+| T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | todo |
+| T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
+| T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | todo |
+| T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | todo |
+| T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | todo |
+| T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | todo |
+
+## STATUS
+Criada em 2026-12-05 (coordenador).

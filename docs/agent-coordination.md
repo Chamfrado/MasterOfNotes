@@ -3,17 +3,17 @@
 ## Mecanismo (verificado em 2026-11-19)
 
 - Agent Teams oficial: não exposto nesta instalação. Usado o equivalente disponível: **sessões Claude Code locais com mensageria cross-session** (`ListAgents` / `SendMessage`). Cada mensagem chega à outra sessão como um novo turno; não há contexto compartilhado — **tudo que importa fica no repositório**.
-- Coordenador (Agente 0): sessão `masterofnotes-a2`.
+- Coordenador (Agente 0): sessão `masterofnotes-2f` (ciclo v0.2.0, 2026-12-05).
 
 | Agente | Sessão | Worktree | Branch base |
 |---|---|---|---|
-| 1 — Desktop/infra | `masterofnotes-b6` | `.worktrees/agent-1` | `agent-1/work` |
-| 2 — Áudio/pontuação | `masterofnotes-c3` | `.worktrees/agent-2` | `agent-2/work` |
-| 3 — UX/UI | `masterofnotes-47` | `.worktrees/agent-3` | `agent-3/work` |
-| 4 — Modos/QA | `masterofnotes-d4` | `.worktrees/agent-4` | `agent-4/work` |
+| 1 — Desktop/infra | `masterofnotes-98` | `.worktrees/agent-1` | `agent-1/work` |
+| 2 — Áudio/pontuação | `masterofnotes-05` | `.worktrees/agent-2` | `agent-2/work` |
+| 3 — UX/UI | `masterofnotes-c5` | `.worktrees/agent-3` | `agent-3/work` |
+| 4 — Modos/QA | `masterofnotes-0f` | `.worktrees/agent-4` | `agent-4/work` |
 | 5 — Documentação do usuário | `masterofnotes-cc` | `.worktrees/agent-5` | `agent-5/work` |
 
-Nenhuma worktree ativa em 2026-11-23 (todas integradas e removidas, regra 7). A coluna Worktree diz onde o coordenador a recria ao atribuir uma tarefa; os nomes de sessão são de 2026-11-19 e podem ter mudado.
+Sessões do ciclo v0.2.0 (2026-12-05). A coluna Worktree diz onde o coordenador a cria ao atribuir uma tarefa; os nomes de sessão podem mudar entre ciclos.
 
 Se uma sessão for perdida: abra uma nova sessão Claude Code na raiz do repositório, leia `AGENTS.md`, este arquivo e o roadmap, e avise o coordenador do novo nome de sessão.
 

@@ -12,6 +12,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_init.sql"),
     include_str!("../migrations/002_ultrastar_source.sql"),
     include_str!("../migrations/003_reference_voice_level.sql"),
+    include_str!("../migrations/004_youtube_queue.sql"),
 ];
 
 pub fn open(path: &Path) -> AppResult<Connection> {
@@ -343,7 +344,7 @@ mod tests {
         drop(open_with(&path, &MIGRATIONS[..2]).unwrap());
         let before = dump(&Connection::open(&path).unwrap());
 
-        let conn = open(&path).unwrap();
+        let conn = open_with(&path, &MIGRATIONS[..3]).unwrap();
         assert_eq!(version(&conn), 3);
         // Same rows; references gain one trailing NULL column.
         let expected: Vec<String> = before
@@ -361,10 +362,86 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("masterofnotes.db");
         v013_database(&path);
-        let conn = open(&path).unwrap();
+        let conn = open_with(&path, &MIGRATIONS[..3]).unwrap();
         assert_eq!((version(&conn), dump(&conn)), (3, expected));
         assert!(dir.path().join("masterofnotes.db.bak-v1").exists());
         assert!(!dir.path().join("masterofnotes.db.bak-v2").exists());
+    }
+
+    #[test]
+    fn migration_004_keeps_017_data_and_adds_the_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        v013_database(&path);
+        drop(open_with(&path, &MIGRATIONS[..3]).unwrap());
+        let before = dump(&Connection::open(&path).unwrap());
+
+        let conn = open(&path).unwrap();
+        assert_eq!(version(&conn), 4);
+        // Same rows, ids included; songs gain two trailing NULL columns.
+        let expected: Vec<String> = before
+            .iter()
+            .map(|l| match l.strip_prefix("songs: ") {
+                Some(row) => format!("songs: {}, Null, Null]", &row[..row.len() - 1]),
+                None => l.clone(),
+            })
+            .collect();
+        assert_eq!(dump(&conn), expected);
+        let bak = Connection::open(dir.path().join("masterofnotes.db.bak-v3")).unwrap();
+        assert_eq!((version(&bak), dump(&bak)), (3, before));
+
+        // Rebuilt game_sessions: 'queue' accepted, CHECK kept, FK from rounds kept.
+        let session = |mode: &str| {
+            conn.execute(
+                "INSERT INTO game_sessions (mode, status, started_ms) VALUES (?1, 'active', 1)",
+                [mode],
+            )
+        };
+        assert!(session("bogus").is_err(), "CHECK kept");
+        session("queue").unwrap();
+        let queue_session = conn.last_insert_rowid();
+        assert!(
+            conn.execute(
+                "INSERT INTO rounds (session_id, position, song_id, status) VALUES (999, 0, 'a1', 'pending')",
+                [],
+            )
+            .is_err(),
+            "FK from rounds to the rebuilt table kept"
+        );
+
+        // Jobs and queue items: one job per video, an item needs a song or a job, unique source_url.
+        conn.execute(
+            "INSERT INTO song_jobs (source_url, title, status, created_ms, updated_ms)
+             VALUES ('https://www.youtube.com/watch?v=abcdefghijk', 'X', 'waiting', 1, 1)",
+            [],
+        )
+        .unwrap();
+        let job = conn.last_insert_rowid();
+        assert!(
+            conn.execute(
+                "INSERT INTO song_jobs (source_url, title, status, created_ms, updated_ms)
+                 VALUES ('https://www.youtube.com/watch?v=abcdefghijk', 'Y', 'waiting', 1, 1)",
+                [],
+            )
+            .is_err()
+        );
+        let item = |song: Option<&str>, job: Option<i64>| {
+            conn.execute(
+                "INSERT INTO queue_items (session_id, position, song_id, job_id, singer_name, status, created_ms)
+                 VALUES (?1, 0, ?2, ?3, 'Ana', 'queued', 1)",
+                (queue_session, song, job),
+            )
+        };
+        assert!(item(None, None).is_err(), "song or job required");
+        item(None, Some(job)).unwrap();
+        item(Some("a1"), None).unwrap();
+        conn.execute("UPDATE songs SET source_url = 'u' WHERE id = 'a1'", [])
+            .unwrap();
+        assert!(
+            conn.execute("UPDATE songs SET source_url = 'u' WHERE id = 'b2'", [])
+                .is_err(),
+            "one song per video"
+        );
     }
 
     #[test]

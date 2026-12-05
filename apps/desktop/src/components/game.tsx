@@ -1,5 +1,5 @@
 // Karaoke-specific components (SPEC-010 T-010-02). Pure presentation: data comes from ipc.ts types.
-import type { Difficulty, FeedbackLabel, GameMode, GameSession, LeaderboardRow, LiveFeedback, MicFrame, Standing } from "../lib/ipc";
+import type { Difficulty, FeedbackLabel, GameSession, LeaderboardRow, LiveFeedback, MicFrame, Standing } from "../lib/ipc";
 import { Badge, type Tone } from "./ui";
 
 const fmt1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -156,7 +156,7 @@ export function RankingTable({ rows, caption, highlightId }: { rows: Leaderboard
 }
 
 // ---------- Game modes / StandingsTable (SPEC-008) ----------
-export const modeLabel: Record<GameMode, string> = { solo: "Solo", party: "Festa", duel: "Duelo", challenge: "Desafio" };
+export const modeLabel: Record<GameSession["mode"], string> = { solo: "Solo", party: "Festa", duel: "Duelo", challenge: "Desafio", queue: "Fila" };
 export const difficultyLabel: Record<Difficulty, string> = { easy: "Fácil", normal: "Normal", hard: "Difícil" };
 export const difficultyOptions = Object.entries(difficultyLabel).map(([value, label]) => ({ value, label }));
 export const sessionStatusLabel: Record<GameSession["status"], string> = { active: "Em andamento", completed: "Encerrada", abandoned: "Abandonada" };

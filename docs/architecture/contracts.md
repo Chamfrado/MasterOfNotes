@@ -9,11 +9,12 @@
 | `AGENTS.md`, `CLAUDE.md`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `docs/**`, `specs/**`, `Cargo.toml` (raiz), `package.json` (raiz), `pnpm-workspace.yaml` | Agente 0 | Outros agentes atualizam apenas a seção STATUS da própria spec. |
 | `apps/desktop/src/lib/ipc.ts` | Agente 0 | Contrato TS do IPC. Tipos espelham structs Rust (`serde(rename_all="camelCase")`). |
 | `apps/desktop/src-tauri/**` (exceto `performance.rs`), `.github/tauri-release.conf.json` | Agente 1 | Inclui `tauri.conf.json`, `capabilities/`, `migrations/`, `scripts/` (DLL do ONNX Runtime, avisos de licença), `Cargo.toml` do app e os módulos `src/*.rs`. |
-| `apps/desktop/src-tauri/src/performance.rs` | Agente 2 | Sessão ao vivo (âncora, sync, scorer). Registrada no `lib.rs` pelo Agente 1. |
+| `apps/desktop/src-tauri/src/performance.rs`, `apps/desktop/src-tauri/src/prepare.rs` | Agente 2 | Sessão ao vivo (âncora, sync, scorer) e preparo de música (SPEC-016). Registrados no `lib.rs` pelo Agente 1. |
+| `apps/desktop/src-tauri/src/queue.rs`, `apps/desktop/src-tauri/src/lan.rs`, `apps/desktop/src-tauri/src/sessions.rs` | Agente 4 | Fila, placar da noite, servidor da rede local (SPEC-016/017). Ciclo v0.2.0: cada agente adiciona só as próprias linhas no `lib.rs` (`mod`, `.manage`, `invoke_handler`) e no `Cargo.toml` do app; o coordenador resolve os conflitos no merge. |
 | `crates/audio-engine/**`, `crates/scoring-engine/**`, `crates/song-analysis/**`, `tests/fixtures/references/**` | Agente 2 | |
 | `apps/desktop/src/**` (exceto `lib/ipc.ts` e `**/*.e2e.*`), `apps/desktop/index.html`, `apps/desktop/vite.config.ts`, estilos, `apps/desktop/package.json` | Agente 3 | Agente 4 pede dependências de teste ao Agente 3. |
 | `docs/user/**` (guia do usuário + mídia), `apps/desktop/e2e/docs/**` (scripts de captura de screenshots, GIFs e vídeos) | Agente 5 | Pode importar `e2e/fixtures.ts`/`tauri-mock.ts`/`fake-backend.ts` (só leitura; mudanças via Agente 4). Dependências JS via Agente 3. |
-| `crates/game/**`, `apps/desktop/e2e/**`, `apps/desktop/playwright.config.ts`, `.github/workflows/**`, `docs/testing/evidence/**` | Agente 4 | |
+| `crates/game/**`, `apps/desktop/e2e/**`, `apps/desktop/playwright.config.ts`, `.github/workflows/**`, `docs/testing/evidence/**` | Agente 4 | Ciclo v0.2.0: o Agente 3 escreve o fake-backend e os E2E das telas novas (Fila, YouTube, celular). |
 
 ## 2. APIs dos crates (Rust)
 
@@ -118,6 +119,10 @@ pub fn plan_rounds(participants: &[i64], songs: &[String], order: RoundOrder, se
 pub fn duel_outcome(a: &PerformanceRecord, b: &PerformanceRecord) -> Result<DuelOutcome, GameError>; // erro se CompatKey difere
 /// Filtra pela CompatKey; o chamador já filtrou competitive=1. Empate: mais antigo primeiro. Top 50.
 pub fn leaderboard(records: &[PerformanceRecord], compat: &CompatKey) -> Vec<LeaderboardRow>;
+/// Placar da noite (SPEC-016 R6): melhor nota por participante, competitiva ou não; ordem: melhor nota desc,
+/// depois a primeira performance mais antiga. Ignora registros sem participante. `rank` começa em 1; empate = mesmo rank.
+pub struct NightScore { pub participant_id: i64, pub best: f32, pub runs: u32, pub rank: u32 }
+pub fn night_scoreboard(records: &[PerformanceRecord]) -> Vec<NightScore>;
 ```
 
 ### 2.4 `src-tauri/src/performance.rs` (Agente 2) — sessão ao vivo, sem acesso ao banco
@@ -175,9 +180,72 @@ Settings: `separationModel: { id, name, acceptedMs } | null` (somente leitura vi
 Referência gerada: `source = 'extracted'`, `status = 'experimental'`, ativa (a anterior vai para o histórico), como no import.
 **Erros (AppError.code) da SPEC-012:** `terms_not_accepted`, `model_unknown` (SHA-256 fora da lista), `model_not_installed`, `audio_invalid` (bytes vazios, não múltiplos de 4 ou > 20 min), `audio_token_invalid` (token velho ou de outra música), `busy` (já há uma geração), **`cancelled`** (o usuário cancelou: a promessa de `generate_reference` **rejeita** com esse código, sem salvar nada), `not_found` (inclui alinhar com uma referência inexistente), `analysis_failed` (AnalysisError::Model/Input: modelo ou runtime ONNX indisponível ou com falha; mensagem pt-BR do crate). "Sem voz" **não** é erro: é `AutoReferenceOutcome { reference: null, reason }`.
 
-## 3. Esquema SQLite (migrações 001 a 003)
+**Adições v0.2.0 (SPEC-016, Agente 2):**
+```rust
+impl Separator {
+    /// Como `load`, limitando as threads do ONNX (preparo em segundo plano: no máximo metade dos núcleos).
+    pub fn load_with_threads(model_path: &Path, model: &KnownModel, intra_threads: usize) -> Result<Self, AnalysisError>;
+}
+/// Instrumental estéreo: L − v e R − v (voz estimada no centro), mesmo tamanho da entrada; sem clipping (|x| ≤ 1).
+pub fn instrumental(left: &[f32], right: &[f32], vocals: &[f32]) -> (Vec<f32>, Vec<f32>);
+```
 
-Dono da implementação: Agente 1 (`src-tauri/migrations/001_init.sql`). Mudanças de esquema = nova migração, nunca editar migração já integrada.
+### 2.6 `src-tauri`: ferramentas e YouTube (Agente 1, SPEC-015)
+
+```rust
+// tools.rs
+pub struct Tools { pub yt_dlp: PathBuf, pub ffmpeg: PathBuf }
+pub fn installed(app: &AppHandle) -> AppResult<Tools>;   // Err tools_not_installed
+/// ffmpeg → f32le estéreo 44,1 kHz por pipe (nada gravado). Err analysis_failed/cancelled.
+pub fn decode_stereo_44k(tools: &Tools, media: &Path, cancel: &AtomicBool) -> AppResult<(Vec<f32>, Vec<f32>)>;
+/// Copia o vídeo de `video` e troca o áudio por L/R (AAC) em `out`.
+pub fn remux_audio(tools: &Tools, video: &Path, left: &[f32], right: &[f32], out: &Path) -> AppResult<()>;
+// youtube.rs
+pub fn normalize_url(input: &str) -> AppResult<String>;   // SPEC-015 R4; Err invalid_input
+pub fn looks_karaoke(title: &str) -> bool;
+pub fn search(tools: &Tools, query: &str, limit: usize) -> AppResult<Vec<YoutubeResult>>;
+pub struct VideoMeta { pub video_id: String, pub title: String, pub artist: Option<String>, pub duration_s: Option<f64> }
+pub fn download_video(tools: &Tools, url: &str, dir: &Path, progress: &mut dyn FnMut(f32), cancel: &AtomicBool) -> AppResult<(PathBuf, VideoMeta)>;
+pub fn download_audio(tools: &Tools, url: &str, dir: &Path, progress: &mut dyn FnMut(f32), cancel: &AtomicBool) -> AppResult<PathBuf>;
+/// Move o arquivo para <biblioteca>/YouTube/<nome saneado>, faz o upsert (id blake3) com source_url. Idempotente com o watcher.
+pub fn add_to_library(conn: &mut Connection, library_root: &Path, file: &Path, meta: &VideoMeta, source_url: &str) -> AppResult<Song>;
+```
+Códigos de erro: `tools_not_installed`, `terms_not_accepted`, `tool_checksum_mismatch`, `download_failed` (mensagem sugere "Atualizar yt-dlp" quando cabe), `no_library_folder`, `invalid_input`, `cancelled`.
+
+### 2.7 `src-tauri/src/prepare.rs` (Agente 2, SPEC-016) — só PCM em memória, sem rede e sem banco
+
+```rust
+#[serde(rename_all = "camelCase")] pub enum JobStage { Download, Decode, Separate, Transcribe, Align, Remux }
+pub enum Prepared {
+    Voice { notes: Vec<Note>, voice_level_db: f32, left: Vec<f32>, right: Vec<f32> /* instrumental 44,1 kHz */ },
+    NoVoice { voice_level_db: f32 },
+}
+/// Separa a mistura estéreo (44,1 kHz): voz → notas + instrumental; abaixo de NO_VOICE_DB → NoVoice.
+pub fn prepare_song(model_path: &Path, model: &KnownModel, left: &[f32], right: &[f32], progress: &mut dyn FnMut(JobStage, f32), cancel: &AtomicBool) -> Result<Prepared, AnalysisError>;
+pub struct ClipReference { pub notes: Vec<Note>, pub offset_ms: i32, pub confidence: f32, pub voice_level_db: f32 }
+/// Referência de um karaokê a partir do áudio do clipe oficial, alinhada ao áudio do karaokê (mono 44,1 kHz). None = clipe sem voz.
+pub fn reference_from_clip(model_path: &Path, model: &KnownModel, clip_mono: &[f32], karaoke_mono: &[f32], progress: &mut dyn FnMut(JobStage, f32), cancel: &AtomicBool) -> Result<Option<ClipReference>, AnalysisError>;
+```
+O limiar de confiança 0,5 e o mínimo de notas ficam no `jobs.rs` (usa `analysis::store_generated` + `reference::set_offset`).
+
+### 2.8 `src-tauri`: jobs (Agente 1) e fila (Agente 4), SPEC-016
+
+```rust
+// jobs.rs — worker único em thread de fundo; usa a trava de análise do AnalysisState (um preparo/geração por vez)
+pub fn create_job(conn: &Connection, source_url: &str /* normalizada */, title: &str, original_url: Option<&str>) -> AppResult<SongJob>; // existente → devolve
+pub fn get_job(conn: &Connection, id: i64) -> AppResult<SongJob>;
+pub fn choose_original(conn: &Connection, id: i64, url: &str) -> AppResult<SongJob>;   // volta para waiting
+pub fn suggest_original_clips(tools: &Tools, title: &str) -> AppResult<Vec<YoutubeResult>>;
+pub fn wake(app: &AppHandle);   // acorda o worker (novo job, escolha de clipe, retry)
+// queue.rs
+pub fn queue_state(conn: &Connection) -> AppResult<QueueState>;   // cria a sessão 'queue' ativa se não houver
+pub fn add(app: &AppHandle, conn: &mut Connection, args: AddToQueue) -> AppResult<QueueState>; // valida nome/limite; link → jobs::create_job + wake
+```
+Os dois emitem `queue://changed` a cada mudança. O `lan.rs` usa só estas funções e as de `youtube.rs`.
+
+## 3. Esquema SQLite (migrações 001 a 004)
+
+Dono da implementação: Agente 1 (`src-tauri/migrations/`). Mudanças de esquema = nova migração, nunca editar migração já integrada. A migração 004 (fila e YouTube) foi escrita pelo coordenador na Fase 0 da v0.2.0: [004_youtube_queue.sql](../../apps/desktop/src-tauri/migrations/004_youtube_queue.sql).
 
 ```sql
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);           -- value = JSON
@@ -248,6 +316,11 @@ CREATE TABLE performances (
 CREATE INDEX perf_leaderboard ON performances(song_id, reference_id, reference_revision, algorithm_version, difficulty, score DESC) WHERE competitive = 1;
 ```
 
+**Migração 004 (v0.2.0):**
+- `songs` ganha `source_url TEXT` (único quando não nulo) e `reference_source_url TEXT`;
+- `game_sessions.mode` aceita `'queue'`;
+- tabelas novas `song_jobs` e `queue_items`, como no arquivo. Status no banco em snake_case (`needs_original`, `no_reference`); no IPC em camelCase (`needsOriginal`, `noReference`).
+
 Áudio do microfone **nunca** é persistido (Lei 14).
 
 ## 4. IPC (Tauri commands e eventos)
@@ -258,4 +331,21 @@ Regras:
 - Nome do comando Rust = nome snake_case da função em `ipc.ts`.
 - Structs com `#[serde(rename_all = "camelCase")]`.
 - Streams de alta frequência usam `tauri::ipc::Channel<T>`, não eventos globais.
-- Eventos globais: `library://changed` (payload `LibraryChange`); `audio://error` (payload `AppError`): emitido quando o dispositivo falha durante o medidor ou a performance; o stream já está parado.
+- Eventos globais: `library://changed` (payload `LibraryChange`); `audio://error` (payload `AppError`): emitido quando o dispositivo falha durante o medidor ou a performance; o stream já está parado. `queue://changed` (sem payload, a UI busca de novo): jobs ou fila mudaram (SPEC-016).
+
+## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
+
+Toda rota `/api/*` exige `Authorization: Bearer <token>` e origem de IP privado. Respostas JSON em camelCase; erro = `{ code, message }` (pt-BR), como o `AppError`.
+
+| Método e rota | Corpo | Resposta |
+|---|---|---|
+| `GET /` | — | `mobile.html` (sem token: a página lê `?t=`) |
+| `GET /assets/<arquivo>` | — | arquivo do bundle |
+| `GET /api/state` | — | `QueueState & { youtubeAvailable: boolean }` |
+| `GET /api/library?q=` | — | `{ id, title, artist, referenceStatus }[]` (até 50, busca local) |
+| `GET /api/search?q=` | — | `YoutubeResult[]` |
+| `GET /api/jobs/<id>/suggestions` | — | `YoutubeResult[]` (clipe oficial) |
+| `POST /api/queue` | `AddToQueue` | `201 QueueState` |
+| `POST /api/jobs/<id>/original` | `{ url }` | `SongJob` |
+
+Códigos HTTP: 400 entrada inválida, 401 token, 403 origem, 404, 413 corpo > 4 KB, 429 limite (SPEC-017 R5), 503 ferramentas ausentes (para a busca no YouTube).
