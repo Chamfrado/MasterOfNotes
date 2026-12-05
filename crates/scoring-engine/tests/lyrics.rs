@@ -299,3 +299,25 @@ fn ultrastar_lyrics_keep_words_and_lines() {
         ]
     );
 }
+
+#[test]
+fn a_chorus_line_sung_three_times_scores_all_three() {
+    // QA A1: the recognizer's segments reach scoring uncollapsed, so a real chorus ×3
+    // (heard ×3) gives the singer every word of the 3 lines.
+    let chorus = "Eu vou cantar até o sol nascer";
+    let expected: Vec<LyricLine> = heard(&[chorus; 3])
+        .into_iter()
+        .map(|s| LyricLine {
+            start_ms: s.start_ms,
+            end_ms: s.end_ms,
+            text: s.text,
+        })
+        .collect();
+    let l = score_lyrics(&expected, &heard(&[chorus; 3]), &voiced(0.9));
+    assert_eq!((l.words_hit, l.words_total, l.ratio), (21, 21, 1.0));
+    assert!(
+        l.lines
+            .iter()
+            .all(|r| r.words_hit == 7 && r.missed.is_empty())
+    );
+}

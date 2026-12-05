@@ -958,6 +958,9 @@ pub fn recognize_and_store(
             )
         }
     })?;
+    // QA A1: a hallucinated loop ("Obrigado." ×16 over music) becomes one line here only;
+    // the singer's scoring keeps every segment (a real chorus ×3 must score 3 lines).
+    let segments = speech::collapse_segment_loops(segments, |s| &s.text);
     let lines = lines_from_segments(&segments);
     if lines.is_empty() {
         return Ok(None);
@@ -2284,6 +2287,34 @@ mod tests {
         .unwrap_err();
         assert_eq!(e.code, "analysis_failed");
         assert_eq!(files(dir.path()), before);
+    }
+
+    #[test]
+    fn a_hallucinated_loop_becomes_one_auto_line() {
+        // QA A1: the same one-word segment ×16, every 2 s over music, between real lines.
+        let (_dir, conn) = db();
+        let db = Mutex::new(conn);
+        let mut segs = vec![(0, 1_500, "E aí, tudo bem?")];
+        segs.extend((1..=16).map(|k| (2_000 * k, 2_000 * k + 800, "Obrigado.")));
+        segs.push((40_000, 41_500, "até amanhã"));
+        let got = recognize_and_store(
+            &db,
+            "s1",
+            vec![0.0; 4410],
+            &mut fake(Some("pt"), segs),
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            got.lines,
+            vec![
+                line(0, 1_500, "E aí, tudo bem?"),
+                line(2_000, 2_800, "Obrigado."),
+                line(40_000, 41_500, "até amanhã"),
+            ]
+        );
     }
 
     /// T-018-16 with the real model: a synthetic sung /a/ at 44.1 kHz (no third-party audio)
