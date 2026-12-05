@@ -36,10 +36,10 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-019-01 | Spike: protótipo + medição + escolha do modelo (`docs/testing/speech-model.md`) | Agente 2 | review |
-| T-019-02 | `crates/speech` (reamostrador, mel, decoder, idioma, timestamps) + testes | Agente 2 | review |
-| T-019-03 | Instalação do modelo pelo app (download, SHA, progresso, remover; comandos) | Agente 1 | review |
-| T-019-04 | Medição de desempenho (fim da música + fila preparando) | Agente 2 | todo |
+| T-019-01 | Spike: protótipo + medição + escolha do modelo (`docs/testing/speech-model.md`) | Agente 2 | done |
+| T-019-02 | `crates/speech` (reamostrador, mel, decoder, idioma, timestamps) + testes | Agente 2 | done |
+| T-019-03 | Instalação do modelo pelo app (download, SHA, progresso, remover; comandos) | Agente 1 | done |
+| T-019-04 | Medição de desempenho (fim da música + fila preparando) | Agente 2 | done |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador). T-019-01 iniciada pelo Agente 2.
@@ -59,3 +59,4 @@ Critérios:
   - Teste `#[ignore]` `tests/acapella.rs`, já com a regra de acerto nova.
   - Com o noise gate do buffer ao vivo (QA #8, agora `audio_engine::NoiseGate`): 92–99%.
   - QA #4: o idioma é detectado na primeira janela com voz, só entre os idiomas do pacote. QA #15: avanço mínimo de 1 s por janela.
+- 2026-12-05 — Coordenador: revisado e integrado, todas as tarefas `done`. Modelo final: base mix, com os idiomas pt e en no pacote.

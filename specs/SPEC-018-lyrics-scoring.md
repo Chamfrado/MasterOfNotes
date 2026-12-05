@@ -93,13 +93,13 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-018-10 | `lyrics.rs`: CRUD, prioridade, LRCLIB (busca, LRC, offset), legendas (yt-dlp + VTT), colar/alinhar, comandos; etapa `Lyrics` no job | Agente 1 | review |
-| T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | review |
-| T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | review |
-| T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | review |
-| T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | review |
-| T-018-16 | R4: comando `generate_lyrics` + letra pela voz no job quando não há outra fonte (lacuna achada pelo Agente 5) | Agente 1 | doing |
-| T-018-15 | Integração + E2E real + anti-trapaça real | Coordenador | todo |
+| T-018-10 | `lyrics.rs`: CRUD, prioridade, LRCLIB (busca, LRC, offset), legendas (yt-dlp + VTT), colar/alinhar, comandos; etapa `Lyrics` no job | Agente 1 | done |
+| T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | done |
+| T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | done |
+| T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | done |
+| T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | done |
+| T-018-16 | R4: comando `generate_lyrics` + letra pela voz no job quando não há outra fonte (lacuna achada pelo Agente 5) | Agente 1 | done |
+| T-018-15 | Integração + E2E real + anti-trapaça real | Coordenador | done |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador). Migração 005 e `ipc.ts` já em `main`.
@@ -278,3 +278,7 @@ Critérios:
   - **Sem teste automático:**
     - o N6 precisa de microfone para montar um `Running`, e foi conferido por leitura;
     - a interpolação de (b) pode tirar a última palavra de uma linha quando um único segmento cobre a linha e uma pausa longa depois dela. Isso ainda não foi medido com canto real.
+- 2026-12-05 — Coordenador: integração fechada para a v0.3.0.
+  - QA independente feito, com re-revisão: os 18 achados estão corrigidos ou aceitos, e os N1–N7 foram corrigidos ([qa-v0.3.0.md](../docs/testing/evidence/qa-v0.3.0.md)).
+  - E2E real: o cenário 4b não foi refeito, por decisão do proprietário ([e2e-v0.3.0-lyrics.md](../docs/testing/evidence/e2e-v0.3.0-lyrics.md)).
+  - Todas as tarefas estão `done`.

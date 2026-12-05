@@ -2,9 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamento: SemVer.
 
-## [Unreleased]
-
-<!-- Rascunho da 0.3.0 (Agente 5, T-018-14). O coordenador confere e troca o título pela versão e data na release. -->
+## [0.3.0] - 2026-12-05
 
 ### Adicionado
 - **Pontuação pela letra (opcional):** além da afinação, o app pode conferir se você cantou **as palavras certas**. Cantar "lalalá" na nota certa deixa de pontuar. Há dois modos, em **Ajustes → Pontuação da letra**:
