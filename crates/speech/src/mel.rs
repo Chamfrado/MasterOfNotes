@@ -18,7 +18,7 @@ pub const N_SAMPLES: usize = N_FRAMES * HOP;
 /// Log-mel of `audio` (16 kHz mono) followed by 30 s of silence, as
 /// `whisper.transcribe` computes it. Layout `[N_MELS][frames]`; `frames` =
 /// `audio.len() / HOP + N_FRAMES`.
-pub struct LogMel {
+pub(crate) struct LogMel {
     pub data: Vec<f32>,
     pub frames: usize,
 }
@@ -86,7 +86,7 @@ impl LogMel {
 
 /// librosa `filters.mel(sr=16000, n_fft=400, n_mels=80)` (Slaney scale and
 /// norm): what whisper's `mel_filters.npz` holds. Layout `[N_MELS][201]`.
-pub fn mel_filters() -> Vec<f32> {
+pub(crate) fn mel_filters() -> Vec<f32> {
     fn hz_to_mel(f: f64) -> f64 {
         let (f_sp, min_log_hz) = (200.0 / 3.0, 1000.0);
         let logstep = 6.4f64.ln() / 27.0;

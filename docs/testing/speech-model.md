@@ -6,7 +6,7 @@ Máquina: i5-11400H (6 núcleos / 12 threads), 32 GB, Windows 11. ONNX Runtime 1
 
 ## Situação
 
-**Decisão provisória: whisper-base multilíngue com encoder quantizado + decoder fp32 ("base mix").** Ela atende à meta de tempo de R4 com folga e dá o mesmo acerto que o fp32 nos testes feitos até aqui.
+**Decisão provisória, aprovada pelo coordenador em 2026-12-05: whisper-base multilíngue com encoder quantizado + decoder fp32 ("base mix").** Ela atende à meta de tempo de R4 com folga e dá o mesmo acerto que o fp32 nos testes feitos até aqui. O pico ~330 MB maior que o do base quantizado (1,97 GB contra 1,64 GB com a separação) foi aceito em troca de ficar dentro dos 30 s. Está em `known_speech_models()`, com id `e627386c…8824` = SHA-256 das linhas `nome:sha256\n` dos 5 arquivos, ordenadas por nome.
 
 ⏳ **Falta a medição que decide de verdade:** o acerto de palavras em **voz cantada real** (pt e en), tanto limpa quanto separada pelo nosso `Separator`. Ela está bloqueada:
 - o ccMixter recusa download por script (HTTP 403);
@@ -114,9 +114,15 @@ O teste real do coordenador (T-018-15) precisa cobrir esse caso.
 
 ## Outros achados
 
-- **O gate de compressão derruba refrões legítimos.** Em 3 min de JFK em laço, 8 de 9 janelas tiveram razão de compressão de 2,52 e foram descartadas, embora o texto estivesse certo. Uma letra de karaokê repete o refrão da mesma forma.
-  - Proposta para a T-019-02: descartar só laços de verdade, ou seja, a mesma palavra ou n-grama curto repetido. Exemplos: razão > 4, ou mais de 8 repetições seguidas do mesmo token.
-  - Isso preserva refrões e ainda pega "la la la" (razão 9–28).
+- **O gate de compressão da OpenAI (2,4) derruba refrões legítimos.** Em 3 min de JFK em laço, 8 de 9 janelas tiveram razão de compressão de 2,52 e foram descartadas, embora o texto estivesse certo. Uma letra de karaokê repete o refrão da mesma forma.
+- **Gates adotados na T-019-02** ✅ (aprovados pelo coordenador):
+  - **Janela:** razão de compressão > 4. Os laços medidos ficaram entre 9 e 32; refrões e JFK, em 2,52.
+  - **Segmento:** descartado se uma unidade de 1–4 palavras se repete 5 vezes seguidas. Isso pega "Lá, lá, lá, lá, lá, lá", que tem razão 1,71 e passava no base quantizado.
+  - **Com o modelo real (base mix):**
+    - 3 min de JFK em laço: as 9 janelas são mantidas, acerto 100% (358/358);
+    - "la"/"a" sintéticos em pt/en: 0 segmentos, também no base quantizado.
+  - **Testes unitários com os textos medidos:** `choruses_and_repeated_lines_pass_the_repetition_gates` e `decoder_loops_on_la_and_vowels_are_dropped`.
+  - **Limite conhecido:** 4 repetições passam de propósito ("I love you" ×4 é letra). A alucinação "and with you" ×4 do base quantizado sobre a voz-guia vazando passa, mas esse caso é barrado pelo teste de vazamento: o modo letra só vale com ele aprovado (decisão do coordenador).
 - **O gate de `no_speech`** pegou todas as frases inventadas sobre "a"/"la" e não derrubou nenhuma janela de fala real.
 - **A detecção de idioma** precisa de voz na primeira janela. Para letra, o idioma vem da letra esperada (pt/en) e é passado forçado; a detecção só vale como reserva.
 

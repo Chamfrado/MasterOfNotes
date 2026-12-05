@@ -44,3 +44,4 @@ Critérios:
 ## STATUS
 - 2026-12-05 — Criada (coordenador). T-019-01 iniciada pelo Agente 2.
 - 2026-12-05 — T-019-01 (Agente 2): protótipo em `crates/speech` (branch `agent-2/work`); decisão provisória **base mix** (encoder q + decoder fp32), ~22 s para 4 min com a fila preparando ([speech-model.md](../docs/testing/speech-model.md)). Pendente: acerto em voz cantada real (download bloqueado; com o proprietário).
+- 2026-12-05 — T-019-01: base mix aprovado como provisório (coordenador); escolha final base × small após o teste com voz cantada. T-019-02 iniciada (Agente 2): `load(dir, model, threads)`, `known_speech_models()` com id = SHA-256 da lista de arquivos, `Resampler16k` em fluxo, gates de repetição (compressão > 4 + laço de n-grama) com teste para cada lado. Pendente: teste `#[ignore]` com acapella real.

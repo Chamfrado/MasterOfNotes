@@ -4,8 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# SPIKE T-019-01: offline speech recognition (Whisper, ONNX) for lyrics scoring.
-# Base for T-019-02; API not frozen.
+# Offline speech recognition (Whisper, ONNX) for lyrics scoring (SPEC-019).
 
 [dependencies]
 # Same pinned ort as song-analysis; the process-wide environment comes from there.
@@ -18,6 +17,7 @@ thiserror = "2"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
+sha2 = "0.10"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "wav", "pcm", "vorbis", "ogg"] }
 
 [target.'cfg(windows)'.dev-dependencies]

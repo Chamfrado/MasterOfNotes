@@ -4376,6 +4376,7 @@ dependencies = [
  "ort",
  "rustfft",
  "serde_json",
+ "sha2 0.10.9",
  "song-analysis",
  "symphonia",
  "thiserror 2.0.21",

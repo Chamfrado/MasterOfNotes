@@ -11,7 +11,7 @@ use ort::value::{DynValue, Tensor};
 
 use crate::mel::{HOP, LogMel, N_FRAMES, N_MELS, SAMPLE_RATE};
 use crate::tokenizer::Vocab;
-use crate::{Segment, SpeechError, Transcript};
+use crate::{KnownSpeechModel, Segment, SpeechError, Transcript};
 
 const EOT: u32 = 50_257;
 const SOT: u32 = 50_258;
@@ -25,11 +25,17 @@ const MAX_INITIAL_TS: u32 = 50;
 const SAMPLE_LEN: usize = 224;
 /// Mel frames per timestamp step (0.02 s).
 const INPUT_STRIDE: usize = 2;
-/// OpenAI's gates: a window is silence when both hold; text that compresses
-/// better than this is a repetition loop.
+/// OpenAI's silence gate: a window is silence when both hold.
 const NO_SPEECH_THRESHOLD: f32 = 0.6;
 const LOGPROB_THRESHOLD: f32 = -1.0;
-const COMPRESSION_THRESHOLD: f32 = 2.4;
+/// Repetition gates (docs/testing/speech-model.md). OpenAI's 2.4 dropped
+/// correct choruses (2.52); decoder loops ("la la la…", "Oooo…") measured 9–32.
+const COMPRESSION_THRESHOLD: f32 = 4.0;
+/// A unit of 1–4 words repeated back to back this many times is a decoder loop
+/// ("Lá, lá, lá, lá, lá, lá", "and with you and with you…"); a sung line repeated
+/// as a chorus is longer than 4 words.
+const LOOP_MAX_WORDS: usize = 4;
+const LOOP_REPEATS: usize = 5;
 
 /// One decoded 30 s window, kept or not (spike diagnostics).
 #[derive(Debug, Clone)]
@@ -76,22 +82,41 @@ fn session(path: &Path, intra_threads: usize) -> Result<Session, SpeechError> {
         .map_err(model_err)
 }
 
-/// Decoder threads. SPIKE: env `SPIKE_DECODER_THREADS` overrides (measuring whether
-/// intra-op threads help one-token steps once spinning is off).
-fn decoder_threads(intra_threads: usize) -> usize {
-    std::env::var("SPIKE_DECODER_THREADS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(intra_threads)
-}
-
 fn json(path: &Path) -> Result<serde_json::Value, SpeechError> {
     let text = std::fs::read_to_string(path).map_err(model_err)?;
     serde_json::from_str(&text).map_err(model_err)
 }
 
 impl Recognizer {
-    /// Loads an encoder and a merged decoder; `config_dir` holds `config.json`,
+    /// Loads an installed model: `dir` holds `model.files` (checked against their
+    /// SHA-256 at install, not here). `intra_threads`: ONNX intra-op threads
+    /// (`prepare::intra_threads()`); idle workers sleep (no spinning).
+    pub fn load(
+        dir: &Path,
+        model: &KnownSpeechModel,
+        intra_threads: usize,
+    ) -> Result<Self, SpeechError> {
+        if !crate::known_speech_models()
+            .iter()
+            .any(|k| k.id == model.id)
+        {
+            return Err(SpeechError::Model(format!(
+                "\"{}\" não é um modelo conhecido.",
+                model.name
+            )));
+        }
+        let file = |prefix: &str| {
+            model
+                .files
+                .iter()
+                .find(|f| f.0.starts_with(prefix) && f.0.ends_with(".onnx"))
+                .map(|f| dir.join(f.0))
+                .ok_or_else(|| model_err(format!("o pacote não tem {prefix}")))
+        };
+        Self::load_files(&file("encoder")?, &file("decoder")?, dir, intra_threads)
+    }
+
+    /// Loads an encoder and a merged decoder (measurement harness: any export); `config_dir` holds `config.json`,
     /// `generation_config.json` and `vocab.json` of the same export.
     pub fn load_files(
         encoder: &Path,
@@ -136,8 +161,8 @@ impl Recognizer {
                     .collect()
             })
             .unwrap_or_default();
-        let decoder = session(decoder, decoder_threads(intra_threads))?;
-        let want = format!("past_key_values.{}.encoder.value", layers - 1);
+        let decoder = session(decoder, intra_threads)?;
+        let want = format!("past_key_values.{}.encoder.value", layers.saturating_sub(1));
         if !decoder.inputs().iter().any(|i| i.name() == want)
             || !decoder
                 .inputs()
@@ -240,7 +265,7 @@ impl Recognizer {
                 let mut last = 0;
                 for &end in &bounds {
                     let part = &tokens[last..end];
-                    if kept && part.len() >= 2 {
+                    if kept && part.len() >= 2 && !is_loop(&self.vocab.decode(part)) {
                         push(
                             &mut segments,
                             ts_ms(part[0]),
@@ -253,7 +278,7 @@ impl Recognizer {
                 if !single_ending {
                     advance = (tokens[last - 1] - TS_BEGIN) as usize * INPUT_STRIDE;
                 }
-            } else if kept {
+            } else if kept && !is_loop(&text) {
                 let tss: Vec<u32> = tokens.iter().copied().filter(|&t| is_ts(t)).collect();
                 let end = match tss.last() {
                     Some(&t) if t > TS_BEGIN => ts_ms(t),
@@ -465,6 +490,22 @@ impl Recognizer {
     }
 }
 
+/// A run of [`LOOP_REPEATS`] identical 1–[`LOOP_MAX_WORDS`]-word units, back to back.
+fn is_loop(text: &str) -> bool {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    (1..=LOOP_MAX_WORDS).any(|n| {
+        (0..words.len()).any(|i| {
+            let unit = &words[i..(i + n).min(words.len())];
+            unit.len() == n
+                && (1..LOOP_REPEATS).all(|k| words.get(i + k * n..i + (k + 1) * n) == Some(unit))
+        })
+    })
+}
+
 fn push(segments: &mut Vec<Segment>, start_ms: u32, end_ms: u32, text: String) {
     let text = text.trim().to_owned();
     if !text.is_empty() {
@@ -494,7 +535,7 @@ fn softmax_at(x: &[f32], i: usize) -> f32 {
 }
 
 /// len(text) / len(zlib(text)), OpenAI's repetition measure.
-pub fn compression_ratio(text: &str) -> f32 {
+fn compression_ratio(text: &str) -> f32 {
     if text.is_empty() {
         return 0.0;
     }
@@ -508,3 +549,45 @@ pub fn compression_ratio(text: &str) -> f32 {
 }
 
 const _: () = assert!(SAMPLE_RATE == 16_000);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Window-level and segment-level repetition gates together.
+    fn dropped(text: &str) -> bool {
+        compression_ratio(text) > COMPRESSION_THRESHOLD || is_loop(text)
+    }
+
+    #[test]
+    fn choruses_and_repeated_lines_pass_the_repetition_gates() {
+        // A 30 s window of 3 min JFK in a loop (base, docs/testing/speech-model.md):
+        // ratio 2.52, dropped by OpenAI's 2.4.
+        let jfk = "And so my fellow Americans ask not what your country can do for you, \
+                   ask what you can do for your country. ";
+        let window = format!("{jfk}{jfk}And so my fellow Americans ask not what your country");
+        assert!(compression_ratio(&window) > 2.4);
+        assert!(!dropped(&window));
+        // A chorus sung twice, and short words repeated a few times.
+        let chorus = "Eu vou cantar até o sol nascer, eu vou cantar só pra você. ";
+        assert!(!dropped(&chorus.repeat(3)));
+        assert!(!dropped("oh, oh, oh, meu amor, volta pra mim"));
+        assert!(!dropped("baby, baby, baby, oh"));
+    }
+
+    #[test]
+    fn decoder_loops_on_la_and_vowels_are_dropped() {
+        // Raw windows of synthetic "la"/"a" sung on a melody (same doc). Not here on
+        // purpose: 4 repeats ("and with you" ×4, base q on a leaked guide vocal) pass, as
+        // "I love you" ×4 must; the leaked guide is stopped by the leak check (SPEC-018).
+        for text in [
+            "Lá, lá, lá, lá, lá, lá",
+            &"La, la, ".repeat(40),
+            &"Má ".repeat(40),
+            &format!("O{}", "o".repeat(150)),
+            &"Ma, ma, ".repeat(11),
+        ] {
+            assert!(dropped(text), "{text}");
+        }
+    }
+}
