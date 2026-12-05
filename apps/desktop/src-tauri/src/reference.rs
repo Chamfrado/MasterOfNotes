@@ -206,16 +206,24 @@ pub fn import(
         "txt" => {
             let (r, info) = scoring_engine::import_ultrastar(&bytes).map_err(ref_err)?;
             notice = info.duet.then(|| DUET_NOTICE.to_owned());
-            ultrastar_lyrics =
-                Some(scoring_engine::import_ultrastar_lyrics(&bytes).map_err(ref_err)?);
+            ultrastar_lyrics = Some((
+                scoring_engine::import_ultrastar_lyrics(&bytes).map_err(ref_err)?,
+                crate::lyrics::ultrastar_language(&bytes),
+            ));
             (Ok(r), "ultrastar")
         }
         _ => (scoring_engine::import_midi(&bytes, midi_track), "midi"),
     };
     let reference = store(conn, song_id, source, &parsed.map_err(ref_err)?, None)?;
     // SPEC-018: the UltraStar file also brings the lyrics (nothing stored without lyrics).
-    if let Some(lines) = ultrastar_lyrics {
-        crate::lyrics::store_ultrastar(conn, song_id, lines)?;
+    // The reference is already saved: a lyrics failure is logged, never the import's error.
+    if let Some((lines, language)) = ultrastar_lyrics
+        && let Err(e) = crate::lyrics::store_ultrastar(conn, song_id, lines, language)
+    {
+        log::warn!(
+            "UltraStar lyrics of song {song_id} not stored: {}",
+            e.message
+        );
     }
     Ok(Reference {
         notice,
@@ -293,6 +301,23 @@ pub fn set_offset(conn: &Connection, id: i64, offset_ms: i32) -> AppResult<Refer
         "UPDATE melody_references SET offset_ms = ?2, revision = revision + 1, status = 'experimental', updated_ms = ?3 WHERE id = ?1",
         (id, offset_ms, now_ms()),
     )?;
+    // SPEC-018: UltraStar lyrics share the file's timing, so they follow the offset.
+    if current.source == "ultrastar" {
+        let delta = i64::from(offset_ms) - i64::from(current.offset_ms);
+        let shifted = crate::lyrics::active(conn, &current.song_id).and_then(|l| match l {
+            Some(l) if l.source == crate::lyrics::LyricsSource::Ultrastar => {
+                crate::lyrics::shift(conn, l.id, delta).map(drop)
+            }
+            _ => Ok(()),
+        });
+        if let Err(e) = shifted {
+            log::warn!(
+                "UltraStar lyrics of song {} kept their timing: {}",
+                current.song_id,
+                e.message
+            );
+        }
+    }
     get_active_by_id(conn, id)
 }
 
@@ -321,21 +346,31 @@ pub async fn list_midi_tracks(file_path: String) -> AppResult<Vec<MidiTrackInfo>
 
 #[tauri::command]
 pub async fn import_reference(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     song_id: String,
     file_path: String,
     midi_track: Option<usize>,
 ) -> AppResult<Reference> {
-    import(&mut lock(state.db()?), &song_id, &file_path, midi_track)
+    let r = import(&mut lock(state.db()?), &song_id, &file_path, midi_track)?;
+    if r.source == "ultrastar" {
+        crate::lyrics::emit_changed(&app, &r.song_id);
+    }
+    Ok(r)
 }
 
 #[tauri::command]
 pub async fn set_reference_offset(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     reference_id: i64,
     offset_ms: i32,
 ) -> AppResult<Reference> {
-    set_offset(&lock(state.db()?), reference_id, offset_ms)
+    let r = set_offset(&lock(state.db()?), reference_id, offset_ms)?;
+    if r.source == "ultrastar" {
+        crate::lyrics::emit_changed(&app, &r.song_id);
+    }
+    Ok(r)
 }
 
 #[tauri::command]
@@ -440,6 +475,54 @@ mod tests {
         assert_eq!(r.source, "midi");
         assert_eq!(r.notes.len(), 2);
         assert_eq!((r.notes[1].start_ms, r.notes[1].midi), (1000, 62.0));
+    }
+
+    /// QA #5: UltraStar lyrics follow the offset of their reference (revision + 1,
+    /// experimental again); other lyrics and other references leave them alone.
+    #[test]
+    fn ultrastar_lyrics_follow_the_reference_offset() {
+        let mut e = env();
+        let f = e.file(
+            "song.txt",
+            "#BPM:300\n#GAP:1000\n#LANGUAGE:Portuguese\n: 0 4 0 la\n: 12 4 2 lá\nE\n".as_bytes(),
+        );
+        let r = import(&mut e.conn, &e.song, &f, None).unwrap();
+        let before = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
+        assert_eq!(before.language.as_deref(), Some("pt"), "#LANGUAGE read");
+        crate::lyrics::validate(&e.conn, before.id).unwrap();
+        set_offset(&e.conn, r.id, 500).unwrap();
+        set_offset(&e.conn, r.id, 300).unwrap();
+        let after = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
+        assert_eq!(after.id, before.id);
+        assert_eq!(after.lines[0].start_ms, before.lines[0].start_ms + 300);
+        assert_eq!(
+            (after.revision, after.status),
+            (
+                before.revision + 2,
+                crate::lyrics::LyricsStatus::Experimental
+            )
+        );
+        // Manual lyrics on top: the offset no longer moves them.
+        let manual = crate::lyrics::save_text(&mut e.conn, &e.song, "outra", None).unwrap();
+        set_offset(&e.conn, r.id, 0).unwrap();
+        let kept = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
+        assert_eq!((kept.id, kept.lines.clone()), (manual.id, manual.lines));
+    }
+
+    /// QA #16: lyrics that cannot be stored never fail the import of the reference.
+    #[test]
+    fn ultrastar_lyrics_failure_keeps_the_import() {
+        let mut e = env();
+        // 2001 lyric lines: over the lyrics limit, fine as a melody.
+        let mut txt = String::from("#BPM:300\n");
+        for k in 0..2001 {
+            txt.push_str(&format!(": {} 1 0 la\n- {}\n", k * 4, k * 4 + 2));
+        }
+        txt.push_str("E\n");
+        let f = e.file("long.txt", txt.as_bytes());
+        let r = import(&mut e.conn, &e.song, &f, None).unwrap();
+        assert_eq!(r.source, "ultrastar");
+        assert!(crate::lyrics::active(&e.conn, &e.song).unwrap().is_none());
     }
 
     #[test]

@@ -183,6 +183,44 @@ fn clean_lines(mut lines: Vec<LyricLine>) -> AppResult<Vec<LyricLine>> {
     Ok(lines)
 }
 
+/// pt/en/es guessed from the expected text by counting function words (metadata for the
+/// recognizer's language, never a prompt: ADR-0007 holds). None when unclear: the winner
+/// needs ≥ 3 hits and more than twice the runner-up.
+// ponytail: function-word count, a real language-id model if pt/en/es stops being enough.
+fn guess_language(lines: &[LyricLine]) -> Option<&'static str> {
+    const LANGS: [&str; 3] = ["pt", "en", "es"];
+    let mut hits = [0usize; 3];
+    for w in lines
+        .iter()
+        .flat_map(|l| scoring_engine::normalize(&l.text))
+    {
+        let lang = match w.as_str() {
+            "o" | "os" | "um" | "uma" | "eu" | "voce" | "nao" | "do" | "da" | "dos" | "das"
+            | "na" | "em" | "com" | "meu" | "minha" | "isso" | "esse" | "essa" | "pra" | "ao"
+            | "e" | "ele" | "ela" | "sou" | "estou" | "tem" | "vai" => 0,
+            "the" | "and" | "you" | "i" | "to" | "of" | "is" | "it" | "in" | "my" | "your"
+            | "we" | "that" | "this" | "with" | "for" | "on" | "be" | "are" | "dont" | "im" => 1,
+            "el" | "los" | "las" | "una" | "y" | "yo" | "es" | "en" | "con" | "mi" | "del"
+            | "al" | "pero" | "muy" | "lo" | "le" | "su" | "soy" | "estoy" | "hay" | "ya"
+            | "cuando" => 2,
+            _ => continue,
+        };
+        hits[lang] += 1;
+    }
+    let mut order = [0, 1, 2];
+    order.sort_by_key(|&i| std::cmp::Reverse(hits[i]));
+    let (best, second) = (hits[order[0]], hits[order[1]]);
+    (best >= 3 && best > 2 * second).then(|| LANGS[order[0]])
+}
+
+/// The given language (trimmed, lowercase), else the one guessed from the text.
+fn language_or_guess(language: Option<String>, lines: &[LyricLine]) -> Option<String> {
+    language
+        .map(|l| l.trim().to_ascii_lowercase())
+        .filter(|l| !l.is_empty() && l.len() <= 16)
+        .or_else(|| guess_language(lines).map(str::to_owned))
+}
+
 /// Stores a new version and activates it by priority (ADR-0007 §1): it becomes active when
 /// there is no active lyrics, or it ranks at least as high as the active one; an active
 /// VALIDATED version is only replaced by a manual one (never demoted by a lookup).
@@ -201,9 +239,7 @@ pub fn store(
     if lines.is_empty() {
         return Err(AppError::invalid_input("A letra está vazia."));
     }
-    let language = language
-        .map(|l| l.trim().to_ascii_lowercase())
-        .filter(|l| !l.is_empty() && l.len() <= 16);
+    let language = language_or_guess(language.map(str::to_owned), &lines);
     let tx = conn.transaction()?;
     let exists: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM songs WHERE id = ?1)",
@@ -259,9 +295,7 @@ fn update_lines(
     }
     let current = get(conn, id)?;
     let language = match language {
-        Some(l) => l
-            .map(|l| l.trim().to_ascii_lowercase())
-            .filter(|l| !l.is_empty()),
+        Some(l) => language_or_guess(l.map(str::to_owned), &lines),
         None => current.language,
     };
     conn.execute(
@@ -326,11 +360,13 @@ pub fn shift(conn: &Connection, id: i64, delta_ms: i64) -> AppResult<SongLyrics>
 }
 
 /// UltraStar import (SPEC-018, T-018-11): stores the lyrics that came with the `.txt`.
-/// Nothing is stored for a file without lyrics.
+/// Nothing is stored for a file without lyrics. `language` from [`ultrastar_language`];
+/// None → guessed from the text.
 pub fn store_ultrastar(
     conn: &mut Connection,
     song_id: &str,
     lines: Vec<LyricLine>,
+    language: Option<&str>,
 ) -> AppResult<Option<SongLyrics>> {
     if lines.iter().all(|l| l.text.trim().is_empty()) {
         return Ok(None);
@@ -339,13 +375,35 @@ pub fn store_ultrastar(
         conn,
         song_id,
         LyricsSource::Ultrastar,
-        None,
+        language,
         lines,
         LyricsStatus::Experimental,
         None,
         Some("UltraStar"),
     )
     .map(Some)
+}
+
+/// The UltraStar `#LANGUAGE:` header (an English or native language name) → pt/en/es.
+/// Read as lossy UTF-8: a CP1252 "Português" still starts with "portugu".
+pub fn ultrastar_language(bytes: &[u8]) -> Option<&'static str> {
+    let text = String::from_utf8_lossy(bytes);
+    let value = text.lines().find_map(|l| {
+        let (key, value) = l.trim().split_once(':')?;
+        key.eq_ignore_ascii_case("#LANGUAGE")
+            .then(|| value.trim().to_lowercase())
+    })?;
+    [
+        ("portugu", "pt"),
+        ("brazil", "pt"),
+        ("engl", "en"),
+        ("ingl", "en"),
+        ("span", "es"),
+        ("espa", "es"),
+    ]
+    .iter()
+    .find(|(name, _)| value.starts_with(name))
+    .map(|&(_, code)| code)
 }
 
 // ---------- LRC ----------
@@ -385,14 +443,19 @@ fn parse_clock(tag: &str) -> Option<i64> {
     Some((h * 3600 + m * 60 + s) * 1000 + frac_ms)
 }
 
-/// Drops "<mm:ss.xx>" word timestamps (enhanced LRC).
+/// Drops "<mm:ss.xx>" word timestamps (enhanced LRC). Linear: a stamp is short, so the
+/// closing '>' is only looked for in the next few bytes.
 fn strip_word_stamps(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find('<') {
         out.push_str(&rest[..i]);
-        match rest[i..].find('>') {
-            Some(j) if parse_clock(&rest[i + 1..i + j]).is_some() => rest = &rest[i + j + 1..],
+        let close = rest.as_bytes()[i + 1..]
+            .iter()
+            .take(16)
+            .position(|&b| b == b'>');
+        match close {
+            Some(j) if parse_clock(&rest[i + 1..i + 1 + j]).is_some() => rest = &rest[i + j + 2..],
             _ => {
                 out.push('<');
                 rest = &rest[i + 1..];
@@ -403,12 +466,21 @@ fn strip_word_stamps(text: &str) -> String {
     out
 }
 
+/// Bounds for untrusted LRC (an LRCLIB record): time tags per line and in total.
+const MAX_TAGS_PER_LINE: usize = 64;
+const MAX_STAMPS: usize = 4 * MAX_LINES;
+/// `[offset:]` is clamped to ±24 h.
+const MAX_LRC_OFFSET_MS: i64 = MAX_TIME_MS as i64;
+
 /// LRC → lines: several time tags per line, `[offset:±ms]` (positive = lyrics earlier),
 /// metadata tags and empty lines ignored. A line ends at the next time tag (an empty timed
 /// line ends the previous one), at most 10 s later; the last one lasts 5 s.
+/// Hostile input stays bounded: each text is cut to `MAX_LINE_CHARS` and stored once,
+/// at most `MAX_TAGS_PER_LINE` tags per line and `MAX_STAMPS` overall.
 pub fn parse_lrc(text: &str) -> Vec<LyricLine> {
     let mut offset = 0i64;
-    let mut stamps: Vec<(i64, String)> = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
+    let mut stamps: Vec<(i64, usize)> = Vec::new();
     for raw in text.lines() {
         let mut rest = raw.trim();
         let mut times = Vec::new();
@@ -416,34 +488,53 @@ pub fn parse_lrc(text: &str) -> Vec<LyricLine> {
             let Some(end) = r.find(']') else { break };
             let tag = &r[..end];
             if let Some(t) = parse_clock(tag) {
-                times.push(t);
+                if times.len() < MAX_TAGS_PER_LINE {
+                    times.push(t);
+                }
             } else if let Some(v) = tag.strip_prefix("offset:") {
-                offset = v.trim().trim_start_matches('+').parse().unwrap_or(0);
+                offset = v
+                    .trim()
+                    .trim_start_matches('+')
+                    .parse::<i64>()
+                    .unwrap_or(0)
+                    .clamp(-MAX_LRC_OFFSET_MS, MAX_LRC_OFFSET_MS);
             }
             rest = &r[end + 1..];
         }
-        let text = strip_word_stamps(rest).trim().to_owned();
-        for t in times {
-            stamps.push((t, text.clone()));
+        if times.is_empty() {
+            continue;
+        }
+        times.truncate(MAX_STAMPS.saturating_sub(stamps.len()));
+        let text: String = strip_word_stamps(rest)
+            .trim()
+            .chars()
+            .take(MAX_LINE_CHARS)
+            .collect();
+        stamps.extend(times.into_iter().map(|t| (t, texts.len())));
+        texts.push(text);
+        if stamps.len() >= MAX_STAMPS {
+            break;
         }
     }
     stamps.sort_by_key(|s| s.0);
+    let mut times: Vec<i64> = stamps.iter().map(|s| s.0).collect();
+    times.dedup();
     let mut lines = Vec::new();
-    for (i, (t, text)) in stamps.iter().enumerate() {
-        if text.is_empty() {
+    for &(t, i) in &stamps {
+        if texts[i].is_empty() {
             continue;
         }
         let start = (t - offset).max(0);
-        let end = stamps[i + 1..]
-            .iter()
-            .find(|s| s.0 > *t)
-            .map_or(start + 5000, |s| s.0 - offset)
+        let next = times.partition_point(|&x| x <= t);
+        let end = times
+            .get(next)
+            .map_or(start + 5000, |n| n - offset)
             .min(start + i64::from(MAX_LINE_MS));
         if end > start && start < i64::from(MAX_TIME_MS) {
             lines.push(LyricLine {
                 start_ms: start as u32,
                 end_ms: end as u32,
-                text: text.clone(),
+                text: texts[i].clone(),
             });
         }
     }
@@ -514,10 +605,10 @@ pub fn parse_vtt(text: &str) -> Vec<LyricLine> {
         if clean.is_empty() || clean == last_text {
             continue;
         }
-        if end > start && start >= 0 {
+        if end > start && start >= 0 && start < i64::from(MAX_TIME_MS) {
             lines.push(LyricLine {
                 start_ms: start as u32,
-                end_ms: end as u32,
+                end_ms: end.min(start + i64::from(MAX_LINE_MS)) as u32,
                 text: clean.clone(),
             });
         }
@@ -1603,18 +1694,140 @@ mod tests {
     fn ultrastar_lyrics_only_when_present() {
         let (_d, mut conn) = db();
         assert!(
-            store_ultrastar(&mut conn, "s1", vec![line(0, 100, " ")])
+            store_ultrastar(&mut conn, "s1", vec![line(0, 100, " ")], None)
                 .unwrap()
                 .is_none()
         );
-        assert!(store_ultrastar(&mut conn, "s1", vec![]).unwrap().is_none());
-        let l = store_ultrastar(&mut conn, "s1", vec![line(0, 900, "sílaba")])
+        assert!(
+            store_ultrastar(&mut conn, "s1", vec![], None)
+                .unwrap()
+                .is_none()
+        );
+        let l = store_ultrastar(&mut conn, "s1", vec![line(0, 900, "sílaba")], Some("es"))
             .unwrap()
             .unwrap();
         assert_eq!(
-            (l.source, l.status, l.active),
-            (LyricsSource::Ultrastar, LyricsStatus::Experimental, true)
+            (l.source, l.status, l.active, l.language.as_deref()),
+            (
+                LyricsSource::Ultrastar,
+                LyricsStatus::Experimental,
+                true,
+                Some("es")
+            )
         );
+    }
+
+    /// QA #4: the `#LANGUAGE` header, English or native name, CP1252 included.
+    #[test]
+    fn ultrastar_language_header() {
+        assert_eq!(
+            ultrastar_language(b"#TITLE:x\n#LANGUAGE:English\n"),
+            Some("en")
+        );
+        assert_eq!(ultrastar_language(b"#language: Spanish\r\n"), Some("es"));
+        assert_eq!(ultrastar_language(b"#LANGUAGE:Portugu\xEAs\n"), Some("pt"));
+        assert_eq!(
+            ultrastar_language("#LANGUAGE:Español\n".as_bytes()),
+            Some("es")
+        );
+        assert_eq!(ultrastar_language(b"#LANGUAGE:German\n"), None);
+        assert_eq!(ultrastar_language(b"#BPM:300\n: 0 4 0 la\n"), None);
+    }
+
+    /// QA #4: lyrics stored without a language get one guessed from the text (invented lines).
+    #[test]
+    fn language_guessed_from_the_text() {
+        let guess = |t: &str| guess_language(&[line(0, 1000, t)]);
+        assert_eq!(
+            guess("eu não sei o que fazer com você na minha casa"),
+            Some("pt")
+        );
+        assert_eq!(
+            guess("I know that you are the one for me in my dreams"),
+            Some("en")
+        );
+        assert_eq!(
+            guess("yo no sé qué hacer con el corazón y la luna"),
+            Some("es")
+        );
+        assert_eq!(guess("la la la oh oh"), None, "no function words");
+        assert_eq!(guess("the casa eu"), None, "too few hits");
+        let (_d, mut conn) = db();
+        let l = store(
+            &mut conn,
+            "s1",
+            LyricsSource::Lrclib,
+            None,
+            vec![
+                line(0, 900, "eu vou com você"),
+                line(1000, 1900, "o mar e o céu"),
+            ],
+            LyricsStatus::Experimental,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(l.language.as_deref(), Some("pt"));
+        let l = store(
+            &mut conn,
+            "s1",
+            LyricsSource::Lrclib,
+            Some("EN"),
+            vec![
+                line(0, 900, "eu vou com você"),
+                line(1000, 1900, "o mar e o céu"),
+            ],
+            LyricsStatus::Experimental,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(l.language.as_deref(), Some("en"), "a given language wins");
+    }
+
+    /// QA #1: a planted LRC (thousands of tags on a huge text line) stays small and fast.
+    #[test]
+    fn hostile_lrc_is_bounded() {
+        let tags = "[0:0]".repeat(4000);
+        let filler = "x".repeat(40_000);
+        let mut text = String::new();
+        while text.len() < 200_000 {
+            text.push_str(&format!("{tags}{filler}\n"));
+        }
+        text.push_str(&"[0:01]y\n".repeat(30_000)); // 30k equal stamps
+        text.push_str(&format!("[0:02]{}\n", "<".repeat(20_000)));
+        assert!(text.len() <= LRCLIB_MAX_BYTES);
+        let t0 = std::time::Instant::now();
+        let lines = parse_lrc(&text);
+        let took = t0.elapsed();
+        assert!(took < std::time::Duration::from_secs(1), "took {took:?}");
+        assert!(lines.len() <= MAX_STAMPS, "{} lines", lines.len());
+        assert!(
+            lines
+                .iter()
+                .all(|l| l.text.chars().count() <= MAX_LINE_CHARS)
+        );
+        // A huge text line: word-stamp stripping stays linear.
+        let t0 = std::time::Instant::now();
+        let l = parse_lrc(&format!("[0:02]{}>\n", "<".repeat(400_000)));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(l[0].text.chars().count(), MAX_LINE_CHARS);
+        assert_eq!(
+            parse_lrc("[00:01.00]a <00:01.50>b <c> <<00:02.00>d")[0].text,
+            "a b <c> <d"
+        );
+    }
+
+    /// QA #13/#14: extreme offsets and cue times neither overflow nor wrap around.
+    #[test]
+    fn extreme_times_do_not_wrap() {
+        let l = parse_lrc("[offset:-9223372036854775808]\n[00:01.00]a\n");
+        assert!(l.is_empty(), "pushed beyond 24 h: dropped");
+        let l = parse_lrc("[offset:9223372036854775807]\n[00:01.00]a\n");
+        assert_eq!((l[0].start_ms, l[0].text.as_str()), (0, "a"));
+        let vtt = "WEBVTT\n\n999999:00:00.000 --> 999999:00:05.000\nlonge\n\n\
+                   00:01.000 --> 00:59.000\nperto\n";
+        assert_eq!(parse_vtt(vtt), vec![line(1000, 11_000, "perto")]);
     }
 
     /// Synthetic LRC (invented text).

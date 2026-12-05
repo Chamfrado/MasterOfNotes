@@ -188,3 +188,21 @@ Critérios:
   - **Durante o reconhecimento:** o `finish_lyrics` liga a flag `preempt` (RAII) antes de pegar o reconhecedor, e o reconhecimento do job usa como cancelamento "cancel do job OU preempt". Preemptado, a etapa da letra é abandonada (só log, sem nova tentativa); o "Gerar da voz" continua disponível.
   - **Teste:** com um `Transcriber` falso que gira até ser cancelado, o `finish_lyrics` pega o lock na hora. Sem o preempt, o mesmo teste falha mostrando os 10 s de espera.
   - **Achado no caminho:** se o reconhecedor entrasse em pânico, o vigia do cancelamento prendia o job para sempre. Agora ele termina por um guard de drop.
+- 2026-12-05, Agente 1: correções da QA independente da v0.3.0 (branch `agent-1/qa-fixes`).
+  - **#1 (LRC hostil):**
+    - o `parse_lrc` guarda cada texto uma vez, já cortado em `MAX_LINE_CHARS`;
+    - aceita no máximo 64 carimbos por linha e `4 × MAX_LINES` no total;
+    - acha o próximo carimbo por ordenação + dedup + busca binária;
+    - os carimbos de palavra (`<mm:ss>`) saem em tempo linear (o `>` só é procurado nos 16 bytes seguintes).
+    - Teste: ~500 KB, com linhas de 4.000 tags + 40 KB de texto, 30 mil carimbos iguais e 20 mil `<`. Roda em < 1 s, com a saída limitada.
+  - **#4 (idioma):**
+    - toda letra gravada sem idioma (LRCLIB, UltraStar, colada) recebe pt/en/es inferido pelas palavras funcionais do texto;
+    - a inferência só vale com ≥ 3 acertos e mais que o dobro do 2º idioma; senão fica `null`;
+    - é metadado, não prompt (ADR-0007);
+    - o UltraStar lê o `#LANGUAGE` (nome em inglês ou nativo, CP1252 incluído) e tem precedência sobre a inferência.
+  - **#5:** o `set_offset` de uma referência UltraStar desloca junto a letra ativa `ultrastar` da música pela diferença de offset (revisão + 1, volta a `experimental`). Os comandos de importar e de offset emitem `lyrics://changed`. Uma letra de outra fonte não se move.
+  - **#6:** com `lyrics_busy()` (cantor no modo letra ou análise do fim), o job **pula** o reconhecimento pela voz (só log), sem esperar. A música B fica tocável na hora. A preempção durante o reconhecimento continua.
+  - **#13:** o `[offset:]` do LRC é limitado a ±24 h.
+  - **#14:** uma cue VTT depois de 24 h é descartada antes do `as u32`, e o fim é limitado a 10 s após o início.
+  - **#16:** se a gravação da letra do UltraStar falhar, o erro vai para o log e o import devolve a referência.
+  - **Fora dos meus arquivos:** só o teste do pulo em `live.rs`, que substituiu `background_recognition_waits_for_the_singer`.

@@ -2110,60 +2110,50 @@ mod tests {
         assert_eq!(auto, 0);
     }
 
-    /// T-018-16b: while the singer needs the recognizer, the job does not even start.
+    /// T-018-16b + QA #6: while the singer needs the recognizer, the job skips the
+    /// recognition at once (no wait: the song is playable right away).
     #[test]
-    fn background_recognition_waits_for_the_singer() {
+    fn background_recognition_skips_while_the_singer_sings() {
         let (_d, conn, _) = lyrics_env("validated");
         let db = Mutex::new(conn);
         let live = LiveState::default();
         live.preempt_flag().store(true, Ordering::SeqCst); // end-of-song analysis running
-        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        std::thread::scope(|s| {
-            let job = s.spawn(|| {
-                let calls = calls.clone();
-                let load = move |_: &str| -> Result<Box<dyn Transcriber>, String> {
-                    calls.fetch_add(1, Ordering::SeqCst);
-                    Ok(Box::new(fake(Some("sol do mar"))))
-                };
-                crate::jobs::recognize_yielding(
-                    &live,
-                    &load,
-                    "m1",
-                    &db,
-                    "s1",
-                    vec![0.1; 44_100],
-                    &mut |_| {},
-                    &AtomicBool::new(false),
-                )
-            });
-            std::thread::sleep(std::time::Duration::from_millis(600));
-            assert_eq!(
-                calls.load(Ordering::SeqCst),
-                0,
-                "not started while the singer is first"
-            );
-            live.preempt_flag().store(false, Ordering::SeqCst);
-            let got = job.join().unwrap().unwrap();
-            assert!(got.is_some(), "then it runs and stores");
-        });
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-
-        // A job cancelled while waiting gives up with `cancelled`.
-        live.preempt_flag().store(true, Ordering::SeqCst);
-        let load =
-            |_: &str| -> Result<Box<dyn Transcriber>, String> { Ok(Box::new(fake(Some("x")))) };
-        let e = crate::jobs::recognize_yielding(
+        let calls = std::cell::Cell::new(0);
+        let load = |_: &str| -> Result<Box<dyn Transcriber>, String> {
+            calls.set(calls.get() + 1);
+            Ok(Box::new(fake(Some("sol do mar"))))
+        };
+        let t0 = std::time::Instant::now();
+        let got = crate::jobs::recognize_yielding(
             &live,
             &load,
             "m1",
             &db,
             "s1",
-            vec![0.0; 4410],
+            vec![0.1; 44_100],
             &mut |_| {},
-            &AtomicBool::new(true),
+            &AtomicBool::new(false),
+        );
+        assert!(matches!(got, Ok(None)), "skipped: {got:?}");
+        assert!(
+            t0.elapsed() < std::time::Duration::from_millis(100),
+            "no wait"
+        );
+        assert_eq!(calls.get(), 0, "the model is not even loaded");
+        // The singer done: the next job recognizes and stores.
+        live.preempt_flag().store(false, Ordering::SeqCst);
+        let got = crate::jobs::recognize_yielding(
+            &live,
+            &load,
+            "m1",
+            &db,
+            "s1",
+            vec![0.1; 44_100],
+            &mut |_| {},
+            &AtomicBool::new(false),
         )
-        .unwrap_err();
-        assert_eq!(e.code, "cancelled");
+        .unwrap();
+        assert!(got.is_some() && calls.get() == 1);
     }
 
     #[test]
