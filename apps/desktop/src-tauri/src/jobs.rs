@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::lock;
+use crate::prepare::JobStage;
 use crate::youtube::normalize_url;
 
 /// Mirrors `JobStatus` in ipc.ts. The database stores the snake_case form (`as_db`).
@@ -68,12 +69,35 @@ pub struct SongJob {
     pub original_url: Option<String>,
     pub title: String,
     pub status: JobStatus,
-    // ponytail: plain string ("download", "decode", ...) until prepare.rs (Agent 2) brings
-    // `JobStage` into main; then this becomes `Option<crate::prepare::JobStage>`.
-    pub stage: Option<String>,
+    pub stage: Option<JobStage>,
     pub fraction: f64,
     pub song_id: Option<String>,
     pub message: Option<String>,
+}
+
+/// Name stored in `song_jobs.stage` (same as the IPC name).
+pub fn stage_db(stage: JobStage) -> &'static str {
+    match stage {
+        JobStage::Download => "download",
+        JobStage::Decode => "decode",
+        JobStage::Separate => "separate",
+        JobStage::Transcribe => "transcribe",
+        JobStage::Align => "align",
+        JobStage::Remux => "remux",
+    }
+}
+
+const STAGES: [JobStage; 6] = [
+    JobStage::Download,
+    JobStage::Decode,
+    JobStage::Separate,
+    JobStage::Transcribe,
+    JobStage::Align,
+    JobStage::Remux,
+];
+
+fn stage_from_db(s: &str) -> Option<JobStage> {
+    STAGES.into_iter().find(|x| stage_db(*x) == s)
 }
 
 const JOB_SELECT: &str = "SELECT id, source_url, original_url, title, status, stage, fraction,
@@ -93,7 +117,9 @@ fn job_row(r: &rusqlite::Row) -> rusqlite::Result<SongJob> {
                 format!("unknown job status {status}").into(),
             )
         })?,
-        stage: r.get(5)?,
+        stage: r
+            .get::<_, Option<String>>(5)?
+            .and_then(|s| stage_from_db(&s)),
         fraction: r.get(6)?,
         song_id: r.get(7)?,
         message: r.get(8)?,
@@ -432,6 +458,19 @@ mod tests {
         ] {
             assert!(json.get(key).is_some(), "{key}");
         }
+    }
+
+    #[test]
+    fn stage_names_match_ipc() {
+        for s in STAGES {
+            assert_eq!(serde_json::to_value(s).unwrap(), stage_db(s));
+            assert_eq!(stage_from_db(stage_db(s)), Some(s));
+        }
+        let (_d, conn) = db();
+        let j = create_job(&conn, URL, "t", None).unwrap();
+        conn.execute("UPDATE song_jobs SET stage = 'align' WHERE id = ?1", [j.id])
+            .unwrap();
+        assert_eq!(get_job(&conn, j.id).unwrap().stage, Some(JobStage::Align));
     }
 
     #[test]
