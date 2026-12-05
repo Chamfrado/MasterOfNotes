@@ -32,7 +32,8 @@ use crate::youtube;
 /// First free port of this range (SPEC-017 R2).
 pub const PORTS: RangeInclusive<u16> = 41420..=41429;
 /// Connections served at once, one short thread each (a slow YouTube search holds only
-/// one); more are closed right away.
+/// one); more are closed right away. ponytail: global cap, so one LAN client can hold all
+/// slots for up to IO_TIMEOUT at a time; add a per-IP cap if that ever matters.
 const MAX_CONNECTIONS: usize = 16;
 /// Request line + headers, read into a fixed buffer: 431 beyond it.
 const MAX_HEAD: usize = 8 * 1024;
@@ -550,11 +551,11 @@ fn asset<R: Runtime>(shared: &Shared<R>, name: &str, page: bool) -> Reply {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/'))
         && !name.contains("..")
         && !name.contains("//");
-    if !safe {
+    let resolver = shared.app.asset_resolver();
+    if !safe || !bundled(resolver.iter().map(|(k, _)| k), name) {
         return Reply::not_found();
     }
-    match shared.app.asset_resolver().get(format!("/{name}")) {
-        Some(a) if spa_fallback(name, &a.mime_type) => Reply::not_found(),
+    match resolver.get(format!("/{name}")) {
         Some(a) => Reply {
             status: 200,
             content_type: a.mime_type,
@@ -565,10 +566,11 @@ fn asset<R: Runtime>(shared: &Shared<R>, name: &str, page: bool) -> Reply {
     }
 }
 
-/// Tauri's resolver answers an unknown path with index.html (SPA routing): only an `.html`
-/// name may come back as HTML, anything else is a missing asset (SPEC-017 R6).
-fn spa_fallback(name: &str, mime: &str) -> bool {
-    mime.starts_with("text/html") && !name.ends_with(".html")
+/// Exact bundle names only: for an unknown path Tauri's resolver returns index.html, typed
+/// by the requested extension (`/assets/x.js` came back 200 `text/javascript` with HTML,
+/// SPEC-017 R6, T-018-02 I1). The iterator borrows the embedded bytes, nothing is unpacked.
+fn bundled<K: AsRef<str>>(mut keys: impl Iterator<Item = K>, name: &str) -> bool {
+    keys.any(|k| k.as_ref().trim_start_matches('/') == name)
 }
 
 /// `/api/jobs/<id><suffix>` → the id text. Never sliced by hand: prefix and suffix share
@@ -1177,13 +1179,14 @@ mod tests {
         );
     }
 
-    /// I1: an unknown asset resolved to index.html by Tauri is a 404, not HTML.
+    /// I1: only exact bundle names are served (Tauri falls back to index.html otherwise).
     #[test]
-    fn spa_fallback_is_not_an_asset() {
-        assert!(spa_fallback("assets/nao-existe.js", "text/html"));
-        assert!(spa_fallback("assets/x.css", "text/html; charset=utf-8"));
-        assert!(!spa_fallback("mobile.html", "text/html"));
-        assert!(!spa_fallback("assets/app.js", "text/javascript"));
+    fn only_bundled_assets() {
+        let keys = ["/index.html", "/mobile.html", "/assets/app-1a2b.js"];
+        assert!(bundled(keys.iter(), "assets/app-1a2b.js"));
+        assert!(bundled(keys.iter(), "mobile.html"));
+        assert!(!bundled(keys.iter(), "assets/nao-existe.js"));
+        assert!(!bundled(keys.iter(), "assets/app-1a2b"));
     }
 
     fn parse(raw: &[u8]) -> Result<Req, Option<u16>> {
