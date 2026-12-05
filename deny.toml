@@ -1,8 +1,9 @@
 # `cargo deny check advisories licenses` (CI, dependency-audit.md actions 2-3): a new RustSec
 # advisory or a dependency under a license not listed here fails the build. Only the shipped
-# (Windows) graph is checked.
+# (Windows) graph is checked: dev-dependencies (test-only decoders such as symphonia) are not shipped.
 [graph]
 targets = ["x86_64-pc-windows-msvc"]
+exclude-dev = true
 
 [advisories]
 # Unmaintained crates are reported only when we depend on them directly.
@@ -28,6 +29,7 @@ exceptions = [
   { name = "game", allow = ["LicenseRef-Proprietary"] },
   { name = "scoring-engine", allow = ["LicenseRef-Proprietary"] },
   { name = "song-analysis", allow = ["LicenseRef-Proprietary"] },
+  { name = "speech", allow = ["LicenseRef-Proprietary"] },
   # MPL-2.0 only by name (dependency-audit.md §2), all unmodified and pulled in by tauri.
   { name = "option-ext", allow = ["MPL-2.0"] },
   { name = "cssparser", allow = ["MPL-2.0"] },
