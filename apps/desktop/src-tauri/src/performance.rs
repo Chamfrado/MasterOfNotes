@@ -1559,6 +1559,68 @@ mod tests {
         );
     }
 
+    /// Silent singer, only the speakers reach the mic, lyrics mode on: the highest
+    /// voiced fraction of any lyric line (two notes each) as the real analysis
+    /// sees it, and the leak check verdict of the same audio.
+    fn leak_lyrics(src: Source, level: f64) -> (f32, bool) {
+        let notes = leak_song();
+        let audio = speakers(&notes, src, level);
+        let mut s = leak_session(&notes, false);
+        s.lyrics = Some(VoiceTap {
+            voice: LyricsVoice::default(),
+            resampler: None,
+            anchor: None,
+            next: 0,
+        });
+        let voice = run_audio(s, &audio).voice.expect("lyrics voice");
+        let worst = notes
+            .chunks(2)
+            .map(|p| voice.voiced_fraction(p[0].0, p[1].0 + p[1].1))
+            .fold(0.0f32, f32::max);
+        let passed = run_audio(leak_session(&notes, true), &audio)
+            .leak
+            .is_some_and(|v| v.passed);
+        (worst, passed)
+    }
+
+    /// Evidence for SPEC-018 R8 "voz ativa ≥ 0,3": the recognizer reads a leaking
+    /// guide vocal (docs/testing/speech-model.md), so the voiced-frame gate is what
+    /// keeps a silent singer at 0. Invariant: whenever the leak check passes, no
+    /// line reaches the gate. Manual (slow audio synthesis):
+    /// `cargo test -p master-of-notes lyrics_voiced_gate_evidence -- --ignored --nocapture`
+    #[test]
+    #[ignore = "slow evidence sweep"]
+    fn lyrics_voiced_gate_evidence() {
+        eprintln!(
+            "| Fonte | Nível (dBFS RMS) | Maior fração vozeada por linha | Teste de vazamento passou |"
+        );
+        eprintln!("|---|---|---|---|");
+        for src in [
+            Source::GuideVocal,
+            Source::MelodyInstrument,
+            Source::ChordsOnly,
+        ] {
+            for level in [-20.0, -30.0, -40.0, -45.0, -50.0, -55.0, -120.0] {
+                let (worst, passed) = leak_lyrics(src, level);
+                eprintln!("| {src:?} | {level} | {worst:.3} | {passed} |");
+                if passed {
+                    assert!(worst < 0.3, "{src:?} at {level}: passed, voiced {worst}");
+                }
+            }
+        }
+    }
+
+    /// Fast guard of the sweep above: a guide vocal the analysis sees as voice fails
+    /// the leak check (so the run is never competitive), and one quiet enough to
+    /// pass gives no line any voiced frame.
+    #[test]
+    fn leaking_guide_vocal_is_voiced_only_when_the_leak_check_fails() {
+        let (loud, loud_passed) = leak_lyrics(Source::GuideVocal, -40.0);
+        assert!(loud >= 0.3 && !loud_passed, "{loud} {loud_passed}");
+        let (quiet, quiet_passed) = leak_lyrics(Source::GuideVocal, -55.0);
+        assert!(quiet < 0.3 && quiet_passed, "{quiet} {quiet_passed}");
+    }
+
     #[test]
     fn leak_check_needs_8s_and_3_notes_and_no_seek() {
         let notes = leak_song();
