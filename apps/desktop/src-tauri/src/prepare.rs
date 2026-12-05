@@ -34,6 +34,9 @@ pub enum Prepared {
         voice_level_db: f32,
         left: Vec<f32>,
         right: Vec<f32>,
+        /// The separated voice, mono 44.1 kHz: the job recognizes the lyrics in it
+        /// (SPEC-018 R4) before dropping it. Never written anywhere.
+        vocals: Vec<f32>,
     },
     /// Voice below [`NO_VOICE_DB`]: a karaoke video (R4).
     NoVoice { voice_level_db: f32 },
@@ -64,7 +67,7 @@ pub fn prepare_song(
     }
     let mono: Vec<f32> = left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect();
     let vocals = separate(model_path, model, &mono, progress, cancel)?;
-    from_vocals(&vocals, &mono, left, right, progress, cancel)
+    from_vocals(vocals, &mono, left, right, progress, cancel)
 }
 
 /// A karaoke's reference from the official clip's audio, aligned to the karaoke's audio
@@ -123,27 +126,28 @@ fn check(cancel: &AtomicBool) -> Result<(), AnalysisError> {
 }
 
 fn from_vocals(
-    vocals: &[f32],
+    vocals: Vec<f32>,
     mono: &[f32],
     left: &[f32],
     right: &[f32],
     progress: &mut dyn FnMut(JobStage, f32),
     cancel: &AtomicBool,
 ) -> Result<Prepared, AnalysisError> {
-    let voice_level_db = song_analysis::voice_level_db(vocals, mono);
+    let voice_level_db = song_analysis::voice_level_db(&vocals, mono);
     if !has_voice(voice_level_db) {
         return Ok(Prepared::NoVoice { voice_level_db });
     }
     progress(JobStage::Transcribe, 0.0);
-    let notes = song_analysis::transcribe(vocals, SAMPLE_RATE);
+    let notes = song_analysis::transcribe(&vocals, SAMPLE_RATE);
     check(cancel)?;
-    let (left, right) = song_analysis::instrumental(left, right, vocals);
+    let (left, right) = song_analysis::instrumental(left, right, &vocals);
     progress(JobStage::Transcribe, 1.0);
     Ok(Prepared::Voice {
         notes,
         voice_level_db,
         left,
         right,
+        vocals,
     })
 }
 
@@ -297,7 +301,7 @@ mod tests {
         let mut stages = Vec::new();
         let cancel = AtomicBool::new(false);
         let p = from_vocals(
-            &voice,
+            voice.clone(),
             &mono,
             &left,
             &right,
@@ -310,6 +314,7 @@ mod tests {
             voice_level_db,
             left: l,
             right: r,
+            ..
         } = p
         else {
             panic!("voice expected")
@@ -329,7 +334,7 @@ mod tests {
         );
 
         cancel.store(true, Ordering::SeqCst);
-        let r = from_vocals(&voice, &mono, &left, &right, &mut |_, _| {}, &cancel);
+        let r = from_vocals(voice.clone(), &mono, &left, &right, &mut |_, _| {}, &cancel);
         assert!(matches!(r, Err(AnalysisError::Cancelled)));
     }
 
@@ -338,7 +343,7 @@ mod tests {
         let (acc, _) = song(4.0);
         let residue: Vec<f32> = acc.iter().map(|a| a * 0.01).collect(); // −40 dB
         let (cancel, mut progress) = quiet();
-        let p = from_vocals(&residue, &acc, &acc, &acc, &mut progress, &cancel).unwrap();
+        let p = from_vocals(residue.clone(), &acc, &acc, &acc, &mut progress, &cancel).unwrap();
         assert!(
             matches!(p, Prepared::NoVoice { voice_level_db } if voice_level_db < NO_VOICE_DB),
             "{p:?}"

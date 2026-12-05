@@ -19,8 +19,10 @@ use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, lock};
+use crate::live::{self, LiveState};
 use crate::reference::{self, Reference};
 use crate::settings::{self, SeparationModel};
+use crate::{lyrics, speech_model};
 
 /// The WebView decodes the video to mono 44.1 kHz f32 (SPEC-012 R6).
 const SAMPLE_RATE: u32 = 44_100;
@@ -465,6 +467,108 @@ pub async fn generate_reference(
             out.elapsed_ms
         );
         Ok(out)
+    })
+    .await
+}
+
+/// Mirrors `AutoLyricsStage` in ipc.ts.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoLyricsStage {
+    Separating,
+    Recognizing,
+    Saving,
+}
+
+/// Mirrors `AutoLyricsProgress` in ipc.ts.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoLyricsProgress {
+    pub stage: AutoLyricsStage,
+    pub fraction: f32,
+}
+
+/// SPEC-018 R4 (T-018-16): lyrics recognized in the song's own voice, from an
+/// `upload_song_audio` token (memory only). Same slot and cancel as `generate_reference`;
+/// the recognizer is the app's single cached one (live.rs). Ok(None) = no voice / no text.
+#[tauri::command]
+pub async fn generate_lyrics(
+    app: AppHandle,
+    song_id: String,
+    audio_token: String,
+    on_progress: Channel<AutoLyricsProgress>,
+) -> AppResult<Option<lyrics::SongLyrics>> {
+    blocking(move || {
+        let analysis = app.state::<AnalysisState>();
+        let _guard = analysis.acquire(CANCELLED_JOB_WAIT)?;
+        let progress = |stage, fraction| {
+            let _ = on_progress.send(AutoLyricsProgress { stage, fraction }); // UI gone: keep going
+        };
+        let mix = analysis.get(&audio_token, &song_id)?;
+        let (_, speech) = speech_model::installed_dir(&app)?.ok_or_else(|| {
+            AppError::new(
+                "speech_model_not_installed",
+                "Instale o modelo de reconhecimento de fala em Ajustes → Pontuação pela letra.",
+            )
+        })?;
+        let (path, model) = installed_model(&app)?.ok_or_else(|| {
+            AppError::new(
+                "model_not_installed",
+                "Instale o modelo de separação em Ajustes → Referência automática.",
+            )
+        })?;
+
+        progress(AutoLyricsStage::Separating, 0.0);
+        let mut separator =
+            Separator::load_with_threads(&path, model, crate::prepare::intra_threads())
+                .map_err(analysis_err)?;
+        let vocals = separator
+            .vocals(
+                &mix,
+                SAMPLE_RATE,
+                &mut |f| progress(AutoLyricsStage::Separating, f),
+                &analysis.cancel,
+            )
+            .map_err(analysis_err)?;
+        drop(separator);
+        let level = song_analysis::voice_level_db(&vocals, &mix);
+        drop(mix);
+        if no_voice(level) {
+            log::info!("auto lyrics: no voice ({level:.1} dB)");
+            return Ok(None);
+        }
+
+        progress(AutoLyricsStage::Recognizing, 0.0);
+        let state = app.state::<AppState>();
+        let db = state.db()?;
+        let live = app.state::<LiveState>();
+        let found = live::with_recognizer(
+            &live,
+            &|id| live::load_recognizer(&app, id),
+            &speech.id,
+            |recognizer| {
+                lyrics::recognize_and_store(
+                    db,
+                    &song_id,
+                    vocals,
+                    recognizer,
+                    &mut |f| progress(AutoLyricsStage::Recognizing, f),
+                    &analysis.cancel,
+                )
+            },
+        )
+        .map_err(|e| {
+            log::warn!("speech model {} not loaded: {e}", speech.id);
+            AppError::new(
+                "analysis_failed",
+                "Não foi possível carregar o modelo de reconhecimento de fala.",
+            )
+        })??;
+        progress(AutoLyricsStage::Saving, 1.0);
+        if let Some(l) = &found {
+            lyrics::emit_changed(&app, &l.song_id);
+        }
+        Ok(found)
     })
     .await
 }
