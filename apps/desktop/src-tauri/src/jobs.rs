@@ -18,10 +18,11 @@ use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, LibraryChange, Song, lock};
+use crate::live::{self, LiveState};
 use crate::prepare::{self, JobStage, Prepared};
 use crate::tools::{self, Tools, installed};
 use crate::youtube::{self, VideoMeta, YoutubeResult, normalize_url};
-use crate::{lyrics, reference, settings};
+use crate::{lyrics, reference, settings, speech_model};
 
 /// Mirrors `JobStatus` in ipc.ts. The database stores the snake_case form (`as_db`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -578,6 +579,9 @@ struct Ctx<'a> {
     // ponytail: no per-job cancel in the contract; closing the app ends the processes.
     cancel: AtomicBool,
     last: Cell<(Option<JobStage>, f32)>,
+    /// Separated voice (mono 44.1 kHz) kept by a `Voice` preparation for the lyrics step
+    /// (SPEC-018 R4); taken and dropped there. Memory only.
+    vocals: Cell<Option<Vec<f32>>>,
 }
 
 impl Ctx<'_> {
@@ -672,6 +676,7 @@ fn run_job(app: &AppHandle, db: &Mutex<Connection>, downloads: &Path, job: &Song
         id: job.id,
         cancel: AtomicBool::new(false),
         last: Cell::new((None, 0.0)),
+        vocals: Cell::new(None),
     };
     let tmp = downloads.join(job.id.to_string());
     // B1: install/update/remove of the tools waits for this job, and this job for them.
@@ -766,37 +771,77 @@ fn done(status: JobStatus, message: Option<&str>) -> Outcome {
 
 /// SPEC-018 R2: with the consent on, a song without lyrics gets them from LRCLIB after the
 /// preparation. Never fails the job (logged only).
+/// R4 (T-018-16): when LRCLIB gave nothing, the lyrics are recognized in the voice the
+/// preparation separated (still in memory), with the installed speech model.
 fn lyrics_step(ctx: &Ctx, job_id: i64) {
-    let lookup = || -> AppResult<()> {
-        let conn = lock(ctx.db);
-        if !settings::load(&conn)?.lyrics_online {
+    // Taken here: whatever happens below, the voice is dropped at the end of this step.
+    let vocals = ctx.vocals.take();
+    let step = || -> AppResult<()> {
+        let (song_id, song, online) = {
+            let conn = lock(ctx.db);
+            let Some(song_id) = get_job(&conn, job_id)?.song_id else {
+                return Ok(());
+            };
+            if lyrics::active(&conn, &song_id)?.is_some() {
+                return Ok(()); // the song has lyrics already: nothing to do
+            }
+            let song = library::get_song(&conn, &song_id)?;
+            (song_id, song, settings::load(&conn)?.lyrics_online)
+        };
+        let speech = match &vocals {
+            Some(_) => speech_model::installed_dir(ctx.app)?.map(|(_, m)| m),
+            None => None,
+        };
+        if !online && speech.is_none() {
             return Ok(());
         }
-        let Some(song_id) = get_job(&conn, job_id)?.song_id else {
+        ctx.status(JobStatus::Preparing, Some(JobStage::Lyrics), None)?;
+        if online {
+            let client = tools::http_client()?;
+            let found = tauri::async_runtime::block_on(lyrics::find_and_store(
+                &client,
+                lyrics::LRCLIB,
+                ctx.db,
+                &song_id,
+                &song.title,
+                song.artist.as_deref(),
+            ));
+            match found {
+                Ok(Some(_)) => {
+                    lyrics::emit_changed(ctx.app, &song_id);
+                    return Ok(());
+                }
+                Ok(None) => {}
+                Err(e) => log::info!("job {job_id}: no lyrics from LRCLIB ({e})"),
+            }
+        }
+        let (Some(vocals), Some(speech)) = (vocals, speech) else {
             return Ok(());
         };
-        if lyrics::active(&conn, &song_id)?.is_some() {
-            return Ok(());
-        }
-        let song = library::get_song(&conn, &song_id)?;
-        drop(conn);
-        ctx.status(JobStatus::Preparing, Some(JobStage::Lyrics), None)?;
-        let client = tools::http_client()?;
-        let found = tauri::async_runtime::block_on(lyrics::find_and_store(
-            &client,
-            lyrics::LRCLIB,
-            ctx.db,
-            &song_id,
-            &song.title,
-            song.artist.as_deref(),
-        ))?;
+        let live = ctx.app.state::<LiveState>();
+        let found = live::with_recognizer(
+            &live,
+            &|id| live::load_recognizer(ctx.app, id),
+            &speech.id,
+            |recognizer| {
+                lyrics::recognize_and_store(
+                    ctx.db,
+                    &song_id,
+                    vocals,
+                    recognizer,
+                    &mut |f| ctx.progress(JobStage::Lyrics, f),
+                    &ctx.cancel,
+                )
+            },
+        )
+        .map_err(|e| AppError::new("analysis_failed", e))??;
         if found.is_some() {
             lyrics::emit_changed(ctx.app, &song_id);
         }
         Ok(())
     };
-    if let Err(e) = lookup() {
-        log::info!("job {job_id}: no lyrics from LRCLIB ({e})");
+    if let Err(e) = step() {
+        log::info!("job {job_id}: no lyrics ({e})");
     }
 }
 
@@ -869,8 +914,12 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
                     Prepared::Voice {
                         notes,
                         voice_level_db,
+                        vocals,
                         ..
-                    } => ctx.store_reference(&song, notes, voice_level_db, None),
+                    } => {
+                        ctx.vocals.set(Some(vocals));
+                        ctx.store_reference(&song, notes, voice_level_db, None)
+                    }
                     Prepared::NoVoice { .. } => {
                         Ok(done(JobStatus::NeedsOriginal, Some(MSG_NEEDS_ORIGINAL)))
                     }
@@ -906,8 +955,10 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
                     voice_level_db,
                     left,
                     right,
+                    vocals,
                 } => {
                     drop((l, r));
+                    ctx.vocals.set(Some(vocals));
                     ctx.progress(JobStage::Remux, 0.0);
                     let out = tmp.join("instrumental.mp4");
                     tools::remux_audio(&tools, &video, &left, &right, &out)?;

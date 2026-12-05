@@ -142,6 +142,18 @@ pub trait Transcriber: Send {
         progress: &mut dyn FnMut(f32),
         cancel: &AtomicBool,
     ) -> Result<Vec<Segment>, TranscribeError>;
+
+    /// `transcribe` + the language used or detected (lyrics from the voice, SPEC-018 R4).
+    fn transcribe_detecting(
+        &mut self,
+        pcm16k: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32),
+        cancel: &AtomicBool,
+    ) -> Result<(Option<String>, Vec<Segment>), TranscribeError> {
+        self.transcribe(pcm16k, language, progress, cancel)
+            .map(|s| (language.map(str::to_owned), s))
+    }
 }
 
 impl Transcriber for speech::Recognizer {
@@ -152,18 +164,31 @@ impl Transcriber for speech::Recognizer {
         progress: &mut dyn FnMut(f32),
         cancel: &AtomicBool,
     ) -> Result<Vec<Segment>, TranscribeError> {
+        self.transcribe_detecting(pcm16k, language, progress, cancel)
+            .map(|(_, s)| s)
+    }
+
+    fn transcribe_detecting(
+        &mut self,
+        pcm16k: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32),
+        cancel: &AtomicBool,
+    ) -> Result<(Option<String>, Vec<Segment>), TranscribeError> {
         // Whisper knows primary language codes only ("pt-br" → "pt").
         let language = language.and_then(|l| l.split(['-', '_']).next());
         speech::Recognizer::transcribe(self, pcm16k, language, progress, cancel)
             .map(|t| {
-                t.segments
+                let segments = t
+                    .segments
                     .into_iter()
                     .map(|s| Segment {
                         start_ms: s.start_ms,
                         end_ms: s.end_ms,
                         text: s.text,
                     })
-                    .collect()
+                    .collect();
+                (Some(t.language).filter(|l| !l.is_empty()), segments)
             })
             .map_err(|e| match e {
                 speech::SpeechError::Cancelled => TranscribeError::Cancelled,
@@ -174,7 +199,10 @@ impl Transcriber for speech::Recognizer {
 
 /// Loads the installed speech model `model_id` (ONNX intra-op threads as the song
 /// preparation, idle workers sleep). Err = log message.
-fn load_recognizer(app: &AppHandle, model_id: &str) -> Result<Box<dyn Transcriber>, String> {
+pub(crate) fn load_recognizer(
+    app: &AppHandle,
+    model_id: &str,
+) -> Result<Box<dyn Transcriber>, String> {
     let (dir, installed) = speech_model::installed_dir(app)
         .map_err(|e| e.to_string())?
         .ok_or("speech model not installed")?;
@@ -761,7 +789,27 @@ pub fn analyze_lyrics(
 }
 
 /// Loads the recognizer of a speech model id (Err = log message).
-type LoadRecognizer<'a> = &'a dyn Fn(&str) -> Result<Box<dyn Transcriber>, String>;
+pub(crate) type LoadRecognizer<'a> = &'a dyn Fn(&str) -> Result<Box<dyn Transcriber>, String>;
+
+/// Runs `f` on the cached recognizer of `model_id`, loading it when needed (one model in
+/// memory; the lock is held while `f` runs). The single cache of the app: the end of a song
+/// and the lyrics from the voice (T-018-16) share it. Err = log message of a failed load.
+pub(crate) fn with_recognizer<T>(
+    live: &LiveState,
+    load: LoadRecognizer,
+    model_id: &str,
+    f: impl FnOnce(&mut dyn Transcriber) -> T,
+) -> Result<T, String> {
+    let mut slot = lock(&live.recognizer);
+    if slot.as_ref().is_none_or(|(id, _)| id != model_id) {
+        *slot = None; // one model in memory at a time
+        *slot = Some((model_id.to_owned(), load(model_id)?));
+    }
+    match slot.as_mut() {
+        Some((_, recognizer)) => Ok(f(recognizer.as_mut())),
+        None => Err("speech model not loaded".into()),
+    }
+}
 
 /// The end-of-song lyrics analysis of a finished run, into `summary` (result, transcript
 /// or `lyrics_reason`). `load(model id)` loads the recognizer when it is not cached.
@@ -778,31 +826,23 @@ fn finish_lyrics(
     else {
         return;
     };
-    let mut slot = lock(&live.recognizer);
-    if slot.as_ref().is_none_or(|(id, _)| id != &run.model_id) {
-        *slot = None; // one model in memory at a time
-        match load(&run.model_id) {
-            Ok(r) => *slot = Some((run.model_id.clone(), r)),
-            Err(e) => {
-                log::warn!("speech model {} not loaded: {e}", run.model_id);
-                summary.lyrics_reason = Some(REASON_LYRICS_FAILED.to_owned());
-                return;
-            }
+    let analyzed = with_recognizer(live, load, &run.model_id, |recognizer| {
+        analyze_lyrics(
+            run,
+            voice,
+            result,
+            recognizer,
+            progress,
+            &live.cancel_lyrics,
+        )
+    });
+    match analyzed {
+        Ok(Ok(t)) => summary.lyrics_transcript = Some(t),
+        Ok(Err(reason)) => summary.lyrics_reason = Some(reason.to_owned()),
+        Err(e) => {
+            log::warn!("speech model {} not loaded: {e}", run.model_id);
+            summary.lyrics_reason = Some(REASON_LYRICS_FAILED.to_owned());
         }
-    }
-    let Some((_, recognizer)) = slot.as_mut() else {
-        return;
-    };
-    match analyze_lyrics(
-        run,
-        voice,
-        result,
-        recognizer.as_mut(),
-        progress,
-        &live.cancel_lyrics,
-    ) {
-        Ok(t) => summary.lyrics_transcript = Some(t),
-        Err(reason) => summary.lyrics_reason = Some(reason.to_owned()),
     }
 }
 
@@ -1891,6 +1931,50 @@ mod tests {
         );
         assert!(sum.voice.is_none() && sum.result.as_ref().unwrap().lyrics.is_none());
         assert_eq!(sum.lyrics_reason.as_deref(), Some(REASON_LYRICS_FAILED));
+    }
+
+    /// T-018-16: the lyrics from the voice share this cache (one model in memory).
+    #[test]
+    fn with_recognizer_shares_one_cached_model() {
+        let live = LiveState::default();
+        let loads = std::cell::Cell::new(Vec::new());
+        let load = |id: &str| -> Result<Box<dyn Transcriber>, String> {
+            let mut l = loads.take();
+            l.push(id.to_owned());
+            loads.set(l);
+            if id == "bad" {
+                return Err("no such model".into());
+            }
+            Ok(Box::new(fake(Some("sol"))))
+        };
+        let heard = |r: &mut dyn Transcriber| {
+            r.transcribe_detecting(
+                &[0.0; 160],
+                Some("pt-BR"),
+                &mut |_| {},
+                &AtomicBool::new(false),
+            )
+            .unwrap()
+        };
+        for _ in 0..2 {
+            let (lang, segs) = with_recognizer(&live, &load, "m1", heard).unwrap();
+            assert_eq!(
+                (lang.as_deref(), segs.len()),
+                (Some("pt-BR"), 1),
+                "default: the hint"
+            );
+        }
+        with_recognizer(&live, &load, "m2", heard).unwrap();
+        assert!(with_recognizer(&live, &load, "bad", heard).is_err());
+        assert!(
+            lock(&live.recognizer).is_none(),
+            "a failed load leaves nothing cached"
+        );
+        assert_eq!(
+            loads.take(),
+            vec!["m1", "m2", "bad"],
+            "loaded once per model change"
+        );
     }
 
     #[test]

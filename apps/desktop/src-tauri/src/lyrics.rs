@@ -15,6 +15,7 @@ use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, lock};
+use crate::live::{TranscribeError, Transcriber};
 use crate::{reference, settings, tools, youtube};
 
 /// One lyric line in SONG time (offset already applied). Mirrors `LyricLine` in ipc.ts.
@@ -910,6 +911,68 @@ fn reference_spans(conn: &Connection, song_id: &str) -> AppResult<Vec<(i64, i64)
     Ok(reference::active(conn, song_id)?
         .map(|r| note_spans(&r))
         .unwrap_or_default())
+}
+
+// ---------- from the voice (SPEC-018 R4, T-018-16) ----------
+
+/// Sample rate of the separated voice (song analysis).
+const VOICE_RATE: u32 = 44_100;
+
+/// Recognized segments → lyric lines. The voice is the song's own, so buffer time = song time.
+fn lines_from_segments(segments: &[scoring_engine::Segment]) -> Vec<LyricLine> {
+    segments
+        .iter()
+        .filter(|s| s.end_ms > s.start_ms && !words(&s.text).is_empty())
+        .map(|s| LyricLine {
+            start_ms: s.start_ms,
+            end_ms: s.end_ms,
+            text: s.text.trim().to_owned(),
+        })
+        .collect()
+}
+
+/// SPEC-018 R4: recognizes the lyrics in the separated voice (mono 44.1 kHz, taken by value)
+/// and stores them as `auto`, experimental, with the detected language; by the `store` rule
+/// they become active only when no other source exists. The voice and its 16 kHz copy are
+/// dropped before anything is saved, and nothing is ever written to disk (ADR-0007 §4).
+/// Ok(None) = no text recognized.
+pub fn recognize_and_store(
+    db: &Mutex<Connection>,
+    song_id: &str,
+    vocals: Vec<f32>,
+    recognizer: &mut dyn Transcriber,
+    progress: &mut dyn FnMut(f32),
+    cancel: &AtomicBool,
+) -> AppResult<Option<SongLyrics>> {
+    let pcm = speech::resample_to_16k(&vocals, VOICE_RATE);
+    drop(vocals);
+    let heard = recognizer.transcribe_detecting(&pcm, None, progress, cancel);
+    drop(pcm);
+    let (language, segments) = heard.map_err(|e| match e {
+        TranscribeError::Cancelled => AppError::new("cancelled", "Geração cancelada."),
+        TranscribeError::Failed(why) => {
+            log::warn!("lyrics from the voice failed: {why}");
+            AppError::new(
+                "analysis_failed",
+                "Não foi possível reconhecer a letra na voz desta música.",
+            )
+        }
+    })?;
+    let lines = lines_from_segments(&segments);
+    if lines.is_empty() {
+        return Ok(None);
+    }
+    store(
+        &mut lock(db),
+        song_id,
+        LyricsSource::Auto,
+        language.as_deref(),
+        lines,
+        LyricsStatus::Experimental,
+        None,
+        Some("Reconhecida da voz"),
+    )
+    .map(Some)
 }
 
 // ---------- LRCLIB (SPEC-018 R2) ----------
@@ -2038,6 +2101,256 @@ mod tests {
                 .code,
             "invalid_input"
         );
+    }
+
+    /// Test double of the speech recognizer (Law 03: tests only): fixed segments, records
+    /// what it heard.
+    /// (language, segments as (start, end, text)) or Err = the recognizer fails.
+    type FakeOut = Result<(Option<&'static str>, Vec<(u32, u32, &'static str)>), bool>;
+
+    struct FakeTranscriber {
+        out: FakeOut,
+        heard: usize,
+    }
+
+    impl Transcriber for FakeTranscriber {
+        fn transcribe(
+            &mut self,
+            pcm16k: &[f32],
+            language: Option<&str>,
+            progress: &mut dyn FnMut(f32),
+            cancel: &AtomicBool,
+        ) -> Result<Vec<scoring_engine::Segment>, TranscribeError> {
+            self.transcribe_detecting(pcm16k, language, progress, cancel)
+                .map(|(_, s)| s)
+        }
+
+        fn transcribe_detecting(
+            &mut self,
+            pcm16k: &[f32],
+            language: Option<&str>,
+            progress: &mut dyn FnMut(f32),
+            cancel: &AtomicBool,
+        ) -> Result<(Option<String>, Vec<scoring_engine::Segment>), TranscribeError> {
+            assert_eq!(language, None, "never a hint: the language is detected");
+            self.heard = pcm16k.len();
+            progress(1.0);
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(TranscribeError::Cancelled);
+            }
+            match &self.out {
+                Ok((lang, segs)) => Ok((
+                    lang.map(str::to_owned),
+                    segs.iter()
+                        .map(|&(s, e, t)| scoring_engine::Segment {
+                            start_ms: s,
+                            end_ms: e,
+                            text: t.into(),
+                        })
+                        .collect(),
+                )),
+                Err(_) => Err(TranscribeError::Failed("boom".into())),
+            }
+        }
+    }
+
+    fn fake(lang: Option<&'static str>, segs: Vec<(u32, u32, &'static str)>) -> FakeTranscriber {
+        FakeTranscriber {
+            out: Ok((lang, segs)),
+            heard: 0,
+        }
+    }
+
+    /// Files in the folder (the database files aside): the voice never touches the disk.
+    fn files(dir: &std::path::Path) -> Vec<String> {
+        let mut out: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with("t.db"))
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn lyrics_from_the_voice() {
+        let (dir, conn) = db();
+        let db = Mutex::new(conn);
+        let before = files(dir.path());
+        let voice = vec![0.1f32; 44_100 * 3]; // 3 s of "voice" at 44.1 kHz
+        let mut t = fake(
+            Some("pt"),
+            vec![
+                (900, 2_500, " primeira frase "),
+                (3_000, 3_000, "vazia"),
+                (3_100, 4_000, "♪ ... ♪"),
+                (4_000, 6_200, "segunda frase"),
+            ],
+        );
+        let got = recognize_and_store(
+            &db,
+            "s1",
+            voice,
+            &mut t,
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(
+            (t.heard as i64 - 48_000).abs() <= 2,
+            "resampled to 16 kHz: {}",
+            t.heard
+        );
+        assert_eq!(
+            got.lines,
+            vec![
+                line(900, 2_500, "primeira frase"),
+                line(4_000, 6_200, "segunda frase")
+            ],
+            "buffer time = song time; empty and textless segments dropped"
+        );
+        assert_eq!(
+            (got.source, got.status, got.active, got.language.as_deref()),
+            (
+                LyricsSource::Auto,
+                LyricsStatus::Experimental,
+                true,
+                Some("pt")
+            )
+        );
+        assert_eq!(got.source_ref.as_deref(), Some("Reconhecida da voz"));
+        assert_eq!(
+            files(dir.path()),
+            before,
+            "no audio file anywhere (ADR-0007 §4)"
+        );
+
+        // Another source exists: stored, but not active.
+        put(
+            &mut lock(&db),
+            LyricsSource::Lrclib,
+            LyricsStatus::Experimental,
+        );
+        let mut t = fake(None, vec![(0, 900, "outra")]);
+        let again = recognize_and_store(
+            &db,
+            "s1",
+            vec![0.0; 4410],
+            &mut t,
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(!again.active && again.language.is_none());
+
+        // Nothing recognized → None, nothing stored.
+        let n = list(&lock(&db), "s1").unwrap().len();
+        let mut t = fake(Some("en"), vec![(0, 500, "  ")]);
+        assert!(
+            recognize_and_store(
+                &db,
+                "s1",
+                vec![0.0; 4410],
+                &mut t,
+                &mut |_| {},
+                &AtomicBool::new(false)
+            )
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(list(&lock(&db), "s1").unwrap().len(), n);
+
+        // Cancelled / failed → the codes of the contract.
+        let cancel = AtomicBool::new(true);
+        let mut t = fake(Some("pt"), vec![(0, 500, "x")]);
+        let e = recognize_and_store(&db, "s1", vec![0.0; 4410], &mut t, &mut |_| {}, &cancel)
+            .unwrap_err();
+        assert_eq!(e.code, "cancelled");
+        let mut t = FakeTranscriber {
+            out: Err(true),
+            heard: 0,
+        };
+        let e = recognize_and_store(
+            &db,
+            "s1",
+            vec![0.0; 4410],
+            &mut t,
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        assert_eq!(e.code, "analysis_failed");
+        assert_eq!(files(dir.path()), before);
+    }
+
+    /// T-018-16 with the real model: a synthetic sung /a/ at 44.1 kHz (no third-party audio)
+    /// through resample → `speech::Recognizer` → store. MON_SPEECH_MODEL_DIR = folder with the
+    /// pinned files (local names), ORT_DYLIB_PATH = onnxruntime.dll.
+    #[test]
+    #[ignore = "needs the speech model and ONNX Runtime"]
+    fn real_lyrics_from_a_synthetic_voice() {
+        use std::f64::consts::TAU;
+        let dir = std::env::var_os("MON_SPEECH_MODEL_DIR").expect("MON_SPEECH_MODEL_DIR");
+        let mut recognizer = speech::Recognizer::load(
+            std::path::Path::new(&dir),
+            &speech::known_speech_models()[0],
+            crate::prepare::intra_threads(),
+        )
+        .expect("the speech model loads");
+        let voice: Vec<f32> = (0..44_100 * 4)
+            .map(|i| {
+                let t = i as f64 / 44_100.0;
+                let Some(f0) = [220.0, 247.0, 262.0].get(t as usize) else {
+                    return 0.0;
+                };
+                let x: f64 = (1..=20)
+                    .map(|k| {
+                        let f = f0 * k as f64;
+                        let formant = [
+                            (700.0, 8.0, 130.0),
+                            (1220.0, 6.0, 150.0),
+                            (2600.0, 3.0, 250.0),
+                        ]
+                        .iter()
+                        .map(|&(fc, a, bw): &(f64, f64, f64)| a * (-((f - fc) / bw).powi(2)).exp())
+                        .sum::<f64>()
+                            + 1.0;
+                        formant / k as f64 * (TAU * f * t).sin()
+                    })
+                    .sum();
+                (0.02 * x) as f32
+            })
+            .collect();
+        let (tmp, conn) = db();
+        let before = files(tmp.path());
+        let db = Mutex::new(conn);
+        let started = std::time::Instant::now();
+        let mut last = 0.0;
+        let got = recognize_and_store(
+            &db,
+            "s1",
+            voice,
+            &mut recognizer,
+            &mut |f| last = f,
+            &AtomicBool::new(false),
+        )
+        .expect("recognizes");
+        eprintln!(
+            "real auto lyrics: {:.1} s, progress {last}, got {got:?}",
+            started.elapsed().as_secs_f64()
+        );
+        if let Some(l) = &got {
+            assert_eq!(
+                (l.source, l.status),
+                (LyricsSource::Auto, LyricsStatus::Experimental)
+            );
+            assert!(l.language.is_some(), "detected language recorded");
+            assert!(l.lines.iter().all(|x| x.end_ms <= 4_000 + 1_000));
+        }
+        assert_eq!(files(tmp.path()), before, "no audio file");
     }
 
     #[test]

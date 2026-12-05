@@ -136,6 +136,7 @@ pub fn run() {
             analysis::generate_reference,
             analysis::cancel_generate_reference,
             analysis::auto_align_reference,
+            analysis::generate_lyrics,
             tools::get_tools_status,
             tools::install_tools,
             tools::update_yt_dlp,
