@@ -1,14 +1,19 @@
 //! Live performance commands and persistence (SPEC-006 T-006-05, SPEC-007 R1/R2/R5).
-//! Session logic (anchor, sync, scorer) lives in `performance.rs` (Agent 2); this module
+//! Session logic (anchor, sync, scorer) lives in `performance.rs`; this module
 //! decides what is competitive, stores the result and computes the records.
+//! Lyrics scoring (SPEC-018 R6–R9): effective mode at start, analysis at the end.
 
+use std::path::Path;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use game::CompatKey;
 use rusqlite::{Connection, OptionalExtension};
-use scoring_engine::{ExploratoryMetrics, ScoreResult};
+use scoring_engine::{
+    ExploratoryMetrics, LYRICS_ALGORITHM_VERSION, LyricLine, LyricsMode, LyricsResult, ScoreResult,
+    Segment, final_score, score_lyrics,
+};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -19,7 +24,8 @@ use crate::error::{AppError, AppResult};
 use crate::library::{self, lock};
 use crate::mic::MicMonitor;
 use crate::performance::{
-    LatencyVerdict, LeakVerdict, LivePerformance, LiveTick, PerformanceConfig, PerformanceSummary,
+    LatencyVerdict, LeakVerdict, LivePerformance, LiveTick, LyricsVoice, PerformanceConfig,
+    PerformanceSummary,
 };
 use crate::reference;
 use crate::sessions::{self, difficulty_str};
@@ -55,6 +61,10 @@ pub struct StartPerformance {
 pub struct PerformanceStarted {
     pub competitive: bool,
     pub reason: Option<String>,
+    /// Lyrics mode in effect for this run: `Off` when the setting is off or lyrics/model are missing.
+    pub lyrics_mode: LyricsMode,
+    /// pt-BR: why lyrics scoring is off (or the run is training) although enabled in settings.
+    pub lyrics_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -74,6 +84,9 @@ pub struct PerformanceOutcome {
     pub song_record: Option<f32>,
     /// pt-BR: why the run did not count for the ranking (`None` when competitive).
     pub reason: Option<String>,
+    /// pt-BR: lyrics scoring was in effect but the analysis failed or was cancelled;
+    /// the run was saved as pitch only.
+    pub lyrics_reason: Option<String>,
 }
 
 const REASON_HALF: &str = "Menos da metade da música foi tocada: a apresentação valeu como treino.";
@@ -84,6 +97,70 @@ const REASON_TRAINING: &str = "A apresentação valeu como treino.";
 const MIN_CAPTURED_NOTES: usize = 3;
 const REASON_FEW_NOTES: &str =
     "Poucas notas detectadas: cante a melodia mais perto do microfone e tente de novo.";
+const REASON_LYRICS_NO_LYRICS: &str =
+    "Esta música não tem letra ativa: a nota desta apresentação é só de afinação.";
+const REASON_LYRICS_NO_MODEL: &str = "O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação.";
+const REASON_LYRICS_UNVALIDATED: &str =
+    "A letra desta música ainda não foi validada: a apresentação é só treino.";
+const REASON_LYRICS_FAILED: &str =
+    "A análise da letra falhou: a apresentação foi gravada só com a nota de afinação.";
+const REASON_LYRICS_CANCELLED: &str =
+    "A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação.";
+
+/// Lyrics scoring of a run, resolved at start (SPEC-018 R6): mode in effect + active lyrics + model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LyricsRun {
+    pub mode: LyricsMode,
+    pub lyrics_id: i64,
+    pub revision: i64,
+    /// Only validated lyrics (and reference) rank (R9).
+    pub validated: bool,
+    pub lines: Vec<LyricLine>,
+    /// Lyrics language, a hint for the recognizer (never the expected text, ADR-0007).
+    pub language: Option<String>,
+    pub model_id: String,
+}
+
+/// Why the recognizer gave no transcript.
+// Built by the real recognizer once `crates/speech` is integrated; by fakes in tests until then.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Debug)]
+pub enum TranscribeError {
+    Cancelled,
+    Failed(String),
+}
+
+/// The speech recognizer as the end-of-song flow uses it (contracts §2.10
+/// `speech::Recognizer::transcribe`). Segments are in ms from the buffer start.
+/// ponytail: a trait until `crates/speech` (Agent 2) lands; then `Recognizer`
+/// implements it in [`load_transcriber`]. Fakes live only in tests (Law 03).
+pub trait Transcriber: Send {
+    fn transcribe(
+        &mut self,
+        pcm16k: &[f32],
+        language: Option<&str>,
+        progress: &mut dyn FnMut(f32),
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Segment>, TranscribeError>;
+}
+
+/// The speech engine is part of this build. `false` until `crates/speech` is
+/// integrated: every run is then pitch only with [`REASON_LYRICS_NO_MODEL`].
+const SPEECH_ENGINE: bool = false;
+
+/// Directory of an installed speech model (contracts §2.10).
+fn speech_model_dir(app_data: &Path, model_id: &str) -> std::path::PathBuf {
+    app_data.join("models").join("speech").join(model_id)
+}
+
+/// Loads the installed model (`speech::Recognizer::load(dir, model, intra_threads())`
+/// once `crates/speech` lands). Err = log message.
+fn load_transcriber(dir: &Path) -> Result<Box<dyn Transcriber>, String> {
+    Err(format!(
+        "speech engine not in this build (model dir {})",
+        dir.display()
+    ))
+}
 
 /// What the run needs to be stored when it finishes (captured at start).
 #[derive(Debug, Clone, PartialEq)]
@@ -102,6 +179,8 @@ pub struct RunContext {
     pub reference_capture: bool,
     /// Why the run was not competitive from the start (the `reason` of `PerformanceStarted`).
     pub start_reason: Option<String>,
+    /// Lyrics scoring in effect for this run.
+    pub lyrics: Option<LyricsRun>,
 }
 
 struct Running {
@@ -115,6 +194,10 @@ struct Running {
 pub struct LiveState {
     running: Mutex<Option<Running>>,
     generation: AtomicU64,
+    /// Loaded speech model (id, recognizer), kept between runs; its own lock (SPEC-018 R7).
+    recognizer: Mutex<Option<(String, Box<dyn Transcriber>)>>,
+    /// Set by `abort_performance`: cancels a lyrics analysis in progress.
+    cancel_lyrics: AtomicBool,
 }
 
 fn running(state: &LiveState) -> std::sync::MutexGuard<'_, Option<Running>> {
@@ -146,10 +229,79 @@ pub fn spawn_error_watch<R: Runtime>(
     });
 }
 
+/// A setting stored by its camelCase key (settings table), read without the
+/// `AppSettings` struct. ponytail: lyricsScoring/speechModel move to `settings::load`
+/// once Agent 1's fields are on main.
+fn raw_setting(conn: &Connection, key: &str) -> AppResult<Option<serde_json::Value>> {
+    let v: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    Ok(v.and_then(|v| serde_json::from_str(&v).ok()))
+}
+
+/// SPEC-018 R6: the lyrics scoring of a scored run. `speech_ready(model id)` = that
+/// model is installed and the engine can load it. `(None, reason)` = pitch only.
+fn resolve_lyrics(
+    conn: &Connection,
+    song_id: &str,
+    speech_ready: &dyn Fn(&str) -> bool,
+) -> AppResult<(Option<LyricsRun>, Option<&'static str>)> {
+    let mode = raw_setting(conn, "lyricsScoring")?
+        .and_then(|v| serde_json::from_value::<LyricsMode>(v).ok())
+        .unwrap_or_default();
+    if mode == LyricsMode::Off {
+        return Ok((None, None));
+    }
+    let active = conn
+        .query_row(
+            "SELECT id, revision, status, lines_json, language FROM song_lyrics
+             WHERE song_id = ?1 AND active = 1",
+            [song_id],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((lyrics_id, revision, status, lines_json, language)) = active else {
+        return Ok((None, Some(REASON_LYRICS_NO_LYRICS)));
+    };
+    let lines: Vec<LyricLine> = serde_json::from_str(&lines_json)?;
+    if lines.is_empty() {
+        return Ok((None, Some(REASON_LYRICS_NO_LYRICS)));
+    }
+    let model_id = raw_setting(conn, "speechModel")?
+        .and_then(|m| m.get("id").and_then(|id| id.as_str()).map(str::to_owned))
+        .filter(|id| speech_ready(id));
+    let Some(model_id) = model_id else {
+        return Ok((None, Some(REASON_LYRICS_NO_MODEL)));
+    };
+    Ok((
+        Some(LyricsRun {
+            mode,
+            lyrics_id,
+            revision,
+            validated: status == "validated",
+            lines,
+            language,
+            model_id,
+        }),
+        None,
+    ))
+}
+
 /// Validates the request and builds the session config. No device is touched.
-pub fn prepare(
+pub fn prepare_run(
     conn: &Connection,
     args: &StartPerformance,
+    speech_ready: &dyn Fn(&str) -> bool,
 ) -> AppResult<(PerformanceConfig, RunContext, PerformanceStarted)> {
     library::get_available_song(conn, &args.song_id)?;
     if let Some(pid) = args.participant_id {
@@ -257,6 +409,21 @@ pub fn prepare(
             ),
         ),
     };
+    // Lyrics need a scored run: a reference and none of the special runs.
+    let (lyrics, lyrics_reason) = if active.is_none() || capture_run || probe || args.leak_check {
+        (None, None)
+    } else {
+        resolve_lyrics(conn, &args.song_id, speech_ready)?
+    };
+    // R9: a lyrics run ranks only with validated lyrics too.
+    let unvalidated = lyrics.as_ref().is_some_and(|l| !l.validated);
+    let (competitive, reason) = if competitive && unvalidated {
+        (false, Some(REASON_LYRICS_UNVALIDATED))
+    } else {
+        (competitive, reason)
+    };
+    let lyrics_reason = lyrics_reason.or(unvalidated.then_some(REASON_LYRICS_UNVALIDATED));
+    let lyrics_mode = lyrics.as_ref().map_or(LyricsMode::Off, |l| l.mode);
     let reference = match &active {
         // The probe only listens for clicks; a capture writes a new reference.
         Some(_) if probe || capture_run => None,
@@ -285,6 +452,7 @@ pub fn prepare(
         leak_check: args.leak_check,
         latency_probe: args.latency_probe.clone(),
         reference_capture: capture_run,
+        lyrics: lyrics.is_some(),
     };
     let ctx = RunContext {
         song_id: args.song_id.clone(),
@@ -301,6 +469,7 @@ pub fn prepare(
         latency_probe: probe,
         reference_capture: capture_run,
         start_reason: reason.map(str::to_owned),
+        lyrics,
     };
     Ok((
         cfg,
@@ -308,6 +477,8 @@ pub fn prepare(
         PerformanceStarted {
             competitive,
             reason: reason.map(str::to_owned),
+            lyrics_mode,
+            lyrics_reason: lyrics_reason.map(str::to_owned),
         },
     ))
 }
@@ -336,6 +507,7 @@ pub fn persist(
         personal_best: None,
         song_record: None,
         reason: None,
+        lyrics_reason: None,
     };
     // Sung reference (T-005-07): only the notes are kept, as the new active reference.
     if ctx.reference_capture {
@@ -446,13 +618,26 @@ pub fn persist(
         Some(REASON_HALF.to_owned())
     };
     let difficulty = difficulty_str(ctx.difficulty);
+    // SPEC-018: a lyrics run keeps its transcript (song time) and model id with the
+    // metrics, so the lyrics score can be recomputed without the model (ADR-0007 §5).
+    let lyrics_key = result.lyrics.as_ref().map(|l| {
+        (
+            l.mode.as_str(),
+            (l.lyrics_id, l.lyrics_revision, l.lyrics_algorithm_version),
+        )
+    });
+    let mut metrics = serde_json::to_value(&result)?;
+    if let (Some(t), Some(m)) = (&summary.lyrics_transcript, metrics.as_object_mut()) {
+        m.insert("transcript".into(), serde_json::to_value(t)?);
+    }
 
     let tx = conn.transaction()?;
     tx.execute(
         "INSERT INTO performances (round_id, song_id, participant_id, reference_id, reference_revision, algorithm_version,
-         difficulty, competitive, score, metrics_json, capture_json, created_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-        (
+         difficulty, competitive, score, metrics_json, capture_json, created_ms,
+         lyrics_mode, lyrics_id, lyrics_revision, lyrics_algorithm_version)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+        rusqlite::params![
             ctx.round_id,
             &ctx.song_id,
             ctx.participant_id,
@@ -462,10 +647,14 @@ pub fn persist(
             difficulty,
             competitive,
             result.score as f64,
-            serde_json::to_string(&result)?,
+            metrics.to_string(),
             serde_json::to_string(&summary.capture)?,
             now_ms(),
-        ),
+            lyrics_key.map_or("off", |k| k.0),
+            lyrics_key.map(|k| k.1.0),
+            lyrics_key.map(|k| k.1.1),
+            lyrics_key.map(|k| k.1.2),
+        ],
     )?;
     let performance_id = tx.last_insert_rowid();
     if let Some(round_id) = ctx.round_id {
@@ -478,6 +667,8 @@ pub fn persist(
         reference_revision: revision,
         algorithm_version: result.algorithm_version,
         difficulty: difficulty.to_owned(),
+        lyrics_mode: lyrics_key.map_or("off", |k| k.0).to_owned(),
+        lyrics: lyrics_key.map(|k| k.1),
     };
     let records = sessions::competitive_records(conn, &ctx.song_id, &compat)?;
     let best = |filter: &dyn Fn(Option<i64>) -> bool| {
@@ -494,8 +685,106 @@ pub fn persist(
         personal_best: ctx.participant_id.and_then(|p| best(&|q| q == Some(p))),
         song_record: best(&|_| true),
         reason,
+        lyrics_reason: summary.lyrics_reason,
         ..not_stored
     })
+}
+
+/// SPEC-018 R7 steps 2–3 (step 1, the pitch score, is already in `result`): run the
+/// recognizer on the voice, discard the voice, then score the lyrics into `result`
+/// (`score` = final score of the mode). Returns the transcript in song time.
+/// Err = pt-BR reason; `result` is left pitch only.
+pub fn analyze_lyrics(
+    run: &LyricsRun,
+    mut voice: LyricsVoice,
+    result: &mut ScoreResult,
+    recognizer: &mut dyn Transcriber,
+    progress: &mut dyn FnMut(f32),
+    cancel: &AtomicBool,
+) -> Result<Vec<Segment>, &'static str> {
+    let pcm = std::mem::take(&mut voice.pcm);
+    let heard = if pcm.is_empty() {
+        Ok(Vec::new()) // nothing was played: nothing to recognize
+    } else {
+        recognizer.transcribe(&pcm, run.language.as_deref(), progress, cancel)
+    };
+    drop(pcm); // the voice is gone before anything is saved (ADR-0007 §4)
+    let heard = heard.map_err(|e| match e {
+        TranscribeError::Cancelled => REASON_LYRICS_CANCELLED,
+        TranscribeError::Failed(why) => {
+            log::warn!("lyrics analysis failed: {why}");
+            REASON_LYRICS_FAILED
+        }
+    })?;
+    let transcript: Vec<Segment> = heard
+        .into_iter()
+        .map(|s| Segment {
+            start_ms: voice.song_ms(s.start_ms),
+            end_ms: voice.song_ms(s.end_ms),
+            text: s.text,
+        })
+        .collect();
+    let lyrics = score_lyrics(&run.lines, &transcript, &|a, b| voice.voiced_fraction(a, b));
+    let pitch_score = result.score;
+    result.score = final_score(run.mode, result, &lyrics, &run.lines);
+    result.lyrics = Some(LyricsResult {
+        mode: run.mode,
+        ratio: lyrics.ratio,
+        words_total: lyrics.words_total,
+        words_hit: lyrics.words_hit,
+        pitch_score,
+        lines: lyrics.lines,
+        lyrics_id: run.lyrics_id,
+        lyrics_revision: run.revision,
+        lyrics_algorithm_version: LYRICS_ALGORITHM_VERSION,
+        speech_model_id: run.model_id.clone(),
+    });
+    Ok(transcript)
+}
+
+/// The end-of-song lyrics analysis of a finished run, into `summary` (result, transcript
+/// or `lyrics_reason`). The voice is dropped here whatever happens.
+fn finish_lyrics(
+    live: &LiveState,
+    app_data: Option<&Path>,
+    run: Option<&LyricsRun>,
+    summary: &mut PerformanceSummary,
+    progress: &mut dyn FnMut(f32),
+) {
+    let (Some(run), Some(voice), Some(result)) =
+        (run, summary.voice.take(), summary.result.as_mut())
+    else {
+        return;
+    };
+    let mut slot = lock(&live.recognizer);
+    if slot.as_ref().is_none_or(|(id, _)| id != &run.model_id) {
+        *slot = None; // one model in memory at a time
+        let loaded = app_data
+            .ok_or_else(|| "no app data dir".to_owned())
+            .and_then(|d| load_transcriber(&speech_model_dir(d, &run.model_id)));
+        match loaded {
+            Ok(r) => *slot = Some((run.model_id.clone(), r)),
+            Err(e) => {
+                log::warn!("speech model {} not loaded: {e}", run.model_id);
+                summary.lyrics_reason = Some(REASON_LYRICS_FAILED.to_owned());
+                return;
+            }
+        }
+    }
+    let Some((_, recognizer)) = slot.as_mut() else {
+        return;
+    };
+    match analyze_lyrics(
+        run,
+        voice,
+        result,
+        recognizer.as_mut(),
+        progress,
+        &live.cancel_lyrics,
+    ) {
+        Ok(t) => summary.lyrics_transcript = Some(t),
+        Err(reason) => summary.lyrics_reason = Some(reason.to_owned()),
+    }
 }
 
 #[tauri::command]
@@ -509,7 +798,15 @@ pub async fn start_performance(
         // One microphone user at a time: replaces a forgotten run and the meter.
         running(&live).take();
         app.state::<MicMonitor>().stop();
-        let (cfg, ctx, started) = prepare(&lock(app.state::<AppState>().db()?), &args)?;
+        let app_data = app.path().app_data_dir().ok();
+        let speech_ready = |id: &str| {
+            SPEECH_ENGINE
+                && app_data
+                    .as_deref()
+                    .is_some_and(|d| speech_model_dir(d, id).is_dir())
+        };
+        let (cfg, ctx, started) =
+            prepare_run(&lock(app.state::<AppState>().db()?), &args, &speech_ready)?;
         let perf = LivePerformance::start(cfg, move |t| {
             let _ = on_tick.send(t); // UI gone: the run continues until finish/abort
         })?;
@@ -549,13 +846,28 @@ pub async fn sync_performance(
     }
 }
 
+/// SPEC-018 R7 order: pitch score (`perf.finish`), lyrics analysis with progress on
+/// `on_lyrics_progress`, voice discarded, then the run is stored.
 #[tauri::command]
-pub async fn finish_performance(app: AppHandle) -> AppResult<PerformanceOutcome> {
+pub async fn finish_performance(
+    app: AppHandle,
+    on_lyrics_progress: Channel<f32>,
+) -> AppResult<PerformanceOutcome> {
     blocking(move || {
-        let r = running(&app.state::<LiveState>())
-            .take()
-            .ok_or_else(not_running)?;
-        let summary = r.perf.finish();
+        let live = app.state::<LiveState>();
+        let r = running(&live).take().ok_or_else(not_running)?;
+        live.cancel_lyrics.store(false, Ordering::Relaxed);
+        let mut summary = r.perf.finish();
+        let app_data = app.path().app_data_dir().ok();
+        finish_lyrics(
+            &live,
+            app_data.as_deref(),
+            r.ctx.lyrics.as_ref(),
+            &mut summary,
+            &mut |f| {
+                let _ = on_lyrics_progress.send(f); // UI gone: the analysis goes on
+            },
+        );
         let outcome = persist(&mut lock(app.state::<AppState>().db()?), &r.ctx, summary)?;
         log::info!(
             "performance finished: id {:?}, competitive {}",
@@ -571,7 +883,10 @@ pub async fn finish_performance(app: AppHandle) -> AppResult<PerformanceOutcome>
 pub async fn abort_performance(app: AppHandle) -> AppResult<()> {
     // Dropping the capture joins the audio thread (43–500 ms): keep it off the async workers.
     blocking(move || {
-        running(&app.state::<LiveState>()).take();
+        let live = app.state::<LiveState>();
+        // Also cancels a lyrics analysis in progress (the run is then saved as pitch only).
+        live.cancel_lyrics.store(true, Ordering::Relaxed);
+        running(&live).take();
         Ok(())
     })
     .await
@@ -585,6 +900,14 @@ fn not_running() -> AppError {
 mod tests {
     use super::*;
     use crate::performance::CaptureStats;
+
+    /// Runs without a speech model (every pre-lyrics test).
+    fn prepare(
+        conn: &Connection,
+        a: &StartPerformance,
+    ) -> AppResult<(PerformanceConfig, RunContext, PerformanceStarted)> {
+        prepare_run(conn, a, &|_| false)
+    }
 
     const REF: &str =
         r#"{"format":"mon-melody","version":1,"notes":[{"startMs":1000,"durMs":500,"midi":60}]}"#;
@@ -911,6 +1234,7 @@ mod tests {
                 notes_total: 1,
                 notes_hit: 1,
                 algorithm_version: scoring_engine::ALGORITHM_VERSION,
+                ..Default::default()
             }),
             exploratory: score.is_none().then_some(ExploratoryMetrics {
                 voiced_ratio: 0.5,
@@ -919,6 +1243,9 @@ mod tests {
             leak: None,
             latency: None,
             captured_notes: None,
+            voice: None,
+            lyrics_transcript: None,
+            lyrics_reason: None,
             capture: CaptureStats {
                 device_id: None,
                 sample_rate: 48_000,
@@ -1215,5 +1542,310 @@ mod tests {
         assert!(!out.competitive);
         assert_eq!(status(&conn, p), "pending");
         assert_eq!(perfs(&conn, p), [false]);
+    }
+
+    // ---------- Lyrics scoring (SPEC-018 R6–R9) ----------
+
+    const LINES: &str = r#"[{"startMs":1000,"endMs":1500,"text":"sol do mar"}]"#;
+
+    fn raw(conn: &Connection, key: &str, value: &str) {
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+            (key, value),
+        )
+        .unwrap();
+    }
+
+    fn add_lyrics(conn: &Connection, status: &str) -> i64 {
+        conn.execute(
+            "INSERT INTO song_lyrics (song_id, source, language, lines_json, status, revision, active, created_ms)
+             VALUES ('s1', 'manual', 'pt', ?1, ?2, 1, 1, 1)",
+            (LINES, status),
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    }
+
+    /// Validated reference + lyrics with `status`, gate mode on, model "m1" installed.
+    fn lyrics_env(status: &str) -> (tempfile::TempDir, Connection, i64) {
+        let (d, conn) = env(Some("validated"), Some(10_000));
+        let id = add_lyrics(&conn, status);
+        raw(&conn, "lyricsScoring", r#""gate""#);
+        raw(&conn, "speechModel", r#"{"id":"m1"}"#);
+        (d, conn, id)
+    }
+
+    fn ready(id: &str) -> bool {
+        id == "m1"
+    }
+
+    /// A scored run whose single note (song 1120–1620 ms) is worth `score / 100`.
+    fn scored(score: f32) -> PerformanceSummary {
+        let mut s = summary(true, 9_000, Some(score));
+        s.result.as_mut().unwrap().notes = vec![scoring_engine::NoteScore {
+            start_ms: 1120,
+            dur_ms: 500,
+            points: score / 100.0,
+        }];
+        s
+    }
+
+    /// One second of voice starting at song 500 ms, voiced from 500 to 1600 ms.
+    fn voice() -> LyricsVoice {
+        LyricsVoice::for_test(
+            vec![0.0; 16_000],
+            vec![(0, 500.0)],
+            (500..1600).step_by(10).map(f64::from).collect(),
+        )
+    }
+
+    /// Test double of the speech recognizer (Law 03: tests only).
+    struct FakeRecognizer {
+        text: Option<&'static str>,
+        seen: usize,
+    }
+
+    impl Transcriber for FakeRecognizer {
+        fn transcribe(
+            &mut self,
+            pcm16k: &[f32],
+            _language: Option<&str>,
+            progress: &mut dyn FnMut(f32),
+            cancel: &AtomicBool,
+        ) -> Result<Vec<Segment>, TranscribeError> {
+            self.seen = pcm16k.len();
+            progress(0.5);
+            if cancel.load(Ordering::Relaxed) {
+                return Err(TranscribeError::Cancelled);
+            }
+            progress(1.0);
+            let text = self.text.ok_or(TranscribeError::Failed("boom".into()))?;
+            Ok(vec![Segment {
+                start_ms: 400,
+                end_ms: 1200,
+                text: text.into(),
+            }])
+        }
+    }
+
+    fn fake(text: Option<&'static str>) -> FakeRecognizer {
+        FakeRecognizer { text, seen: 0 }
+    }
+
+    #[test]
+    fn lyrics_mode_in_effect_needs_setting_lyrics_and_model() {
+        let (_d, conn) = env(Some("validated"), Some(10_000));
+        let start = |ready: &dyn Fn(&str) -> bool| prepare_run(&conn, &args(), ready).unwrap();
+        let mode = |s: &PerformanceStarted| (s.lyrics_mode, s.lyrics_reason.clone());
+        assert_eq!(
+            mode(&start(&|_| true).2),
+            (LyricsMode::Off, None),
+            "setting off"
+        );
+        raw(&conn, "lyricsScoring", r#""gate""#);
+        let no_lyrics = Some(REASON_LYRICS_NO_LYRICS.to_owned());
+        assert_eq!(mode(&start(&|_| true).2), (LyricsMode::Off, no_lyrics));
+        let lyrics_id = add_lyrics(&conn, "validated");
+        let no_model = Some(REASON_LYRICS_NO_MODEL.to_owned());
+        assert_eq!(
+            mode(&start(&|_| true).2),
+            (LyricsMode::Off, no_model.clone())
+        );
+        raw(&conn, "speechModel", r#"{"id":"m1"}"#);
+        assert_eq!(mode(&start(&|_| false).2), (LyricsMode::Off, no_model));
+
+        let (cfg, ctx, s) = start(&ready);
+        assert_eq!(mode(&s), (LyricsMode::Gate, None));
+        assert!(s.competitive && cfg.lyrics);
+        let run = ctx.lyrics.unwrap();
+        assert_eq!(
+            (run.lyrics_id, run.revision, run.validated),
+            (lyrics_id, 1, true)
+        );
+        assert_eq!(
+            (run.model_id.as_str(), run.language.as_deref()),
+            ("m1", Some("pt"))
+        );
+
+        // Experimental lyrics: still scored with lyrics, but training (R9).
+        conn.execute("UPDATE song_lyrics SET status = 'experimental'", [])
+            .unwrap();
+        let (cfg, _, s) = start(&ready);
+        let unvalidated = Some(REASON_LYRICS_UNVALIDATED.to_owned());
+        assert_eq!(mode(&s), (LyricsMode::Gate, unvalidated.clone()));
+        assert!(!s.competitive && cfg.lyrics);
+        assert_eq!(s.reason, unvalidated);
+        // Special runs never score lyrics.
+        let leak = StartPerformance {
+            leak_check: true,
+            ..args()
+        };
+        let (cfg, ctx, s) = prepare_run(&conn, &leak, &ready).unwrap();
+        assert!(!cfg.lyrics && ctx.lyrics.is_none() && s.lyrics_mode == LyricsMode::Off);
+    }
+
+    fn files(dir: &std::path::Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn lyrics_run_is_scored_stored_and_ranked_apart() {
+        let (dir, mut conn, lyrics_id) = lyrics_env("validated");
+        // A pitch-only run of the same song first.
+        raw(&conn, "lyricsScoring", r#""off""#);
+        let (_, ctx, _) = prepare_run(&conn, &args(), &ready).unwrap();
+        let pitch = persist(&mut conn, &ctx, scored(80.0)).unwrap();
+        assert!(pitch.competitive);
+
+        raw(&conn, "lyricsScoring", r#""gate""#);
+        let (_, ctx, _) = prepare_run(&conn, &args(), &ready).unwrap();
+        let mut sum = scored(80.0);
+        let mut rec = fake(Some("Sol de mar!"));
+        let mut progress = Vec::new();
+        let transcript = analyze_lyrics(
+            ctx.lyrics.as_ref().unwrap(),
+            voice(),
+            sum.result.as_mut().unwrap(),
+            &mut rec,
+            &mut |f| progress.push(f),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!((rec.seen, progress), (16_000, vec![0.5, 1.0]));
+        // Buffer 400–1200 ms → song time 900–1700 ms.
+        assert_eq!((transcript[0].start_ms, transcript[0].end_ms), (900, 1700));
+        let r = sum.result.as_ref().unwrap();
+        let l = r.lyrics.as_ref().unwrap();
+        // Gate: 80 × 2/3 of the words ("de" is not "do").
+        assert_eq!(r.score, 53.3);
+        assert_eq!((l.pitch_score, l.words_hit, l.words_total), (80.0, 2, 3));
+        assert_eq!(l.lines[0].missed, ["do"]);
+        assert!(l.lines[0].voiced);
+        assert_eq!((l.lyrics_id, l.lyrics_revision), (lyrics_id, 1));
+        assert_eq!(
+            (l.lyrics_algorithm_version, l.speech_model_id.as_str()),
+            (1, "m1")
+        );
+        sum.lyrics_transcript = Some(transcript);
+        let out = persist(&mut conn, &ctx, sum).unwrap();
+        assert!(out.competitive && out.lyrics_reason.is_none());
+        assert_eq!(out.result.as_ref().unwrap().score, 53.3);
+        // The 80 of the pitch-only run is not this ranking's record.
+        assert_eq!(out.song_record, Some(53.3));
+
+        let row = |id: i64| -> (String, Option<i64>, Option<i64>, Option<u32>, String) {
+            conn.query_row(
+                "SELECT lyrics_mode, lyrics_id, lyrics_revision, lyrics_algorithm_version, metrics_json
+                 FROM performances WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap()
+        };
+        let (m, id, rev, ver, metrics) = row(out.performance_id.unwrap());
+        assert_eq!(
+            (m.as_str(), id, rev, ver),
+            ("gate", Some(lyrics_id), Some(1), Some(1))
+        );
+        let metrics: serde_json::Value = serde_json::from_str(&metrics).unwrap();
+        assert_eq!(metrics["transcript"][0]["text"], "Sol de mar!");
+        assert_eq!(metrics["transcript"][0]["startMs"], 900);
+        assert_eq!(metrics["lyrics"]["speechModelId"], "m1");
+        assert_eq!(metrics["lyrics"]["pitchScore"], 80.0);
+        let (m, id, _, _, metrics) = row(pitch.performance_id.unwrap());
+        assert_eq!((m.as_str(), id), ("off", None));
+        assert!(!metrics.contains("transcript"));
+
+        // Rankings never mix (R9).
+        let board = |conn: &Connection, mode| -> Vec<f32> {
+            sessions::leaderboard(conn, "s1", Difficulty::Normal, mode)
+                .unwrap()
+                .iter()
+                .map(|r| r.score)
+                .collect()
+        };
+        assert_eq!(board(&conn, LyricsMode::Off), [80.0]);
+        assert_eq!(board(&conn, LyricsMode::Gate), [53.3]);
+        assert!(board(&conn, LyricsMode::Combined).is_empty());
+        // Edited lyrics (new revision): the old lyrics runs leave the current ranking.
+        conn.execute("UPDATE song_lyrics SET revision = 2", [])
+            .unwrap();
+        assert!(board(&conn, LyricsMode::Gate).is_empty());
+        assert_eq!(board(&conn, LyricsMode::Off), [80.0]);
+        let history = sessions::list_performances(
+            &conn,
+            &sessions::ListPerformances {
+                song_id: Some("s1".into()),
+                participant_id: None,
+                limit: 10,
+            },
+        )
+        .unwrap();
+        let keys: Vec<_> = history
+            .iter()
+            .map(|r| (r.lyrics_mode, r.is_current_key))
+            .collect();
+        assert_eq!(keys, [(LyricsMode::Gate, false), (LyricsMode::Off, true)]);
+
+        // ADR-0007: no audio file anywhere; only the database exists in the data dir.
+        assert!(
+            files(dir.path()).iter().all(|f| f.starts_with("t.db")),
+            "{:?}",
+            files(dir.path())
+        );
+    }
+
+    #[test]
+    fn failed_or_cancelled_analysis_is_saved_as_pitch_only() {
+        let (_d, mut conn, _) = lyrics_env("validated");
+        let (_, ctx, _) = prepare_run(&conn, &args(), &ready).unwrap();
+        let run = ctx.lyrics.clone().unwrap();
+        for (text, cancel, reason) in [
+            (None, false, REASON_LYRICS_FAILED),
+            (Some("sol do mar"), true, REASON_LYRICS_CANCELLED),
+        ] {
+            let mut sum = scored(80.0);
+            let err = analyze_lyrics(
+                &run,
+                voice(),
+                sum.result.as_mut().unwrap(),
+                &mut fake(text),
+                &mut |_| {},
+                &AtomicBool::new(cancel),
+            )
+            .unwrap_err();
+            assert_eq!(err, reason);
+            let r = sum.result.as_ref().unwrap();
+            assert!(r.lyrics.is_none() && r.score == 80.0);
+            sum.lyrics_reason = Some(err.to_owned());
+            let out = persist(&mut conn, &ctx, sum).unwrap();
+            assert_eq!(out.lyrics_reason.as_deref(), Some(reason));
+            let mode: String = conn
+                .query_row(
+                    "SELECT lyrics_mode FROM performances WHERE id = ?1",
+                    [out.performance_id.unwrap()],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(mode, "off");
+        }
+        // This build has no speech engine: the model never loads, the voice is dropped
+        // and the run is pitch only.
+        let mut sum = scored(80.0);
+        sum.voice = Some(voice());
+        finish_lyrics(
+            &LiveState::default(),
+            None,
+            Some(&run),
+            &mut sum,
+            &mut |_| {},
+        );
+        assert!(sum.voice.is_none() && sum.result.as_ref().unwrap().lyrics.is_none());
+        assert_eq!(sum.lyrics_reason.as_deref(), Some(REASON_LYRICS_FAILED));
     }
 }

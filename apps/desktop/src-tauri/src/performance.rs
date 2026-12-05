@@ -66,6 +66,121 @@ pub struct PerformanceConfig {
     /// Exclusive with `leak_check` and `latency_probe`. A seek to T discards the
     /// frames already captured from T on (re-recording from there).
     pub reference_capture: bool,
+    /// SPEC-018 R7 (lyrics mode in effect): keep the singer's voice at 16 kHz in
+    /// memory for the end-of-song analysis ([`PerformanceSummary::voice`]).
+    /// Needs a reference; exclusive with the three special runs above.
+    pub lyrics: bool,
+}
+
+/// Longest voice kept for the lyrics analysis (ADR-0007: 20 min).
+pub const MAX_VOICE_MS: u64 = 20 * 60 * 1000;
+/// Initial voice capacity (5 min): a longer song grows it a few times on the
+/// analysis thread instead of holding the 20 min maximum (77 MB) for every run.
+const VOICE_RESERVE_MS: u64 = 5 * 60 * 1000;
+const VOICE_RATE: u64 = 16_000;
+
+/// The singer's voice at 16 kHz for the lyrics analysis (SPEC-018 R7, ADR-0007):
+/// only in memory, only the played stretches, never written anywhere.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LyricsVoice {
+    /// Mono 16 kHz, at most [`MAX_VOICE_MS`]. Take it with `std::mem::take` and drop it
+    /// right after the recognizer: the rest of the struct maps and scores without it.
+    pub pcm: Vec<f32>,
+    /// (index in `pcm`, song ms of that sample), one per play stretch or re-anchor.
+    marks: Vec<(usize, f64)>,
+    /// Song ms of every voiced analysis frame, sorted by `summary`.
+    voiced_ms: Vec<f64>,
+}
+
+impl LyricsVoice {
+    /// Song time (ms) of a time in the buffer (ms from its first sample), as the
+    /// recognizer reports it.
+    pub fn song_ms(&self, buffer_ms: u32) -> u32 {
+        let pos = (buffer_ms as u64 * VOICE_RATE / 1000) as usize;
+        let i = self.marks.partition_point(|m| m.0 <= pos);
+        let Some(&(start, ms)) = i.checked_sub(1).and_then(|i| self.marks.get(i)) else {
+            return buffer_ms;
+        };
+        let t = ms + (pos - start) as f64 * 1000.0 / VOICE_RATE as f64;
+        t.round().clamp(0.0, u32::MAX as f64) as u32
+    }
+
+    /// Fraction of the analysis frames (one per 10 ms) in `[t0, t1)` song ms where
+    /// the singer was voiced; frames that never arrived count as unvoiced.
+    pub fn voiced_fraction(&self, t0: u32, t1: u32) -> f32 {
+        if t1 <= t0 {
+            return 0.0;
+        }
+        let (a, b) = (t0 as f64, t1 as f64);
+        let n =
+            self.voiced_ms.partition_point(|&t| t < b) - self.voiced_ms.partition_point(|&t| t < a);
+        (n as f64 / ((b - a) / 10.0)).min(1.0) as f32
+    }
+
+    /// Test fixture for the end-of-song flow (live.rs).
+    #[cfg(test)]
+    pub fn for_test(pcm: Vec<f32>, marks: Vec<(usize, f64)>, voiced_ms: Vec<f64>) -> Self {
+        Self {
+            pcm,
+            marks,
+            voiced_ms,
+        }
+    }
+}
+
+/// ponytail: linear interpolation without a low-pass filter (aliases 8–24 kHz):
+/// provisional until `speech::Resampler16k` (same shape, Agent 2) lands; never
+/// measure the anti-cheat criteria with it.
+#[derive(Debug, Clone)]
+struct Resampler16k {
+    /// Input samples per output sample.
+    step: f64,
+    /// Input position of the next output sample, relative to the next block
+    /// (−1 = `prev`, the last sample of the previous block).
+    pos: f64,
+    prev: f32,
+}
+
+impl Resampler16k {
+    fn new(sample_rate: u32) -> Self {
+        Self {
+            step: sample_rate as f64 / VOICE_RATE as f64,
+            pos: 0.0,
+            prev: 0.0,
+        }
+    }
+
+    fn push(&mut self, block: &[f32], out: &mut Vec<f32>) {
+        let n = block.len();
+        if n == 0 {
+            return;
+        }
+        while self.pos < (n - 1) as f64 {
+            let i = self.pos.floor();
+            let frac = (self.pos - i) as f32;
+            let a = if i < 0.0 {
+                self.prev
+            } else {
+                block[i as usize]
+            };
+            let b = block[(i + 1.0) as usize];
+            out.push(a + (b - a) * frac);
+            self.pos += self.step;
+        }
+        self.pos -= n as f64;
+        self.prev = block[n - 1];
+    }
+}
+
+/// Voice collection state of a lyrics run.
+#[derive(Debug)]
+struct VoiceTap {
+    voice: LyricsVoice,
+    resampler: Option<Resampler16k>,
+    /// Anchor of the last mark and the sample index expected next: a change of either
+    /// starts a new mark.
+    anchor: Option<Anchor>,
+    next: u64,
 }
 
 /// Outcome of a latency probe run.
@@ -163,6 +278,15 @@ pub struct PerformanceSummary {
     /// Set for reference capture runs only (`scoring_engine::segment_notes`):
     /// sorted, non-overlapping notes in song time; may be empty.
     pub captured_notes: Option<Vec<Note>>,
+    /// Set for lyrics runs only ([`PerformanceConfig::lyrics`]). Never serialized.
+    #[serde(skip)]
+    pub voice: Option<LyricsVoice>,
+    /// Filled by the end-of-song lyrics analysis (live.rs): the transcript in song
+    /// time, or why there is none. Never serialized here.
+    #[serde(skip)]
+    pub lyrics_transcript: Option<Vec<scoring_engine::Segment>>,
+    #[serde(skip)]
+    pub lyrics_reason: Option<String>,
 }
 
 /// Running performance: microphone capture + session state. Drop = abort.
@@ -184,6 +308,19 @@ impl LivePerformance {
         let device = cfg.device_id.as_deref();
         let capture = if cfg.latency_probe.is_some() {
             Capture::start_raw(device, move |i, block| lock(&shared).on_samples(i, block))
+        } else if cfg.lyrics {
+            let tap = shared.clone();
+            Capture::start_tapped(
+                device,
+                cfg.capture,
+                move |i, sr, block| lock(&tap).on_voice(i, sr, block),
+                move |f| {
+                    let tick = lock(&shared).on_frame(&f);
+                    if let Some(t) = tick {
+                        on_tick(t);
+                    }
+                },
+            )
         } else {
             Capture::start(device, cfg.capture, move |f| {
                 let tick = lock(&shared).on_frame(&f);
@@ -231,6 +368,14 @@ impl LivePerformance {
 
 fn validate(cfg: &PerformanceConfig) -> Result<(), AppError> {
     let bad = |m: &str| Err(AppError::new("invalid_input", m));
+    if cfg.lyrics
+        && (cfg.reference.is_none()
+            || cfg.leak_check
+            || cfg.latency_probe.is_some()
+            || cfg.reference_capture)
+    {
+        return bad("A pontuação pela letra precisa de uma apresentação normal com referência.");
+    }
     if cfg.reference_capture {
         if cfg.leak_check || cfg.latency_probe.is_some() {
             return bad(
@@ -312,6 +457,8 @@ struct Session {
     probe_samples: Vec<f32>,
     probe_first: u64,
     anchors: Vec<Anchor>,
+    /// Lyrics runs only: the 16 kHz voice and the voiced frames.
+    lyrics: Option<VoiceTap>,
 }
 
 impl Session {
@@ -367,6 +514,15 @@ impl Session {
             probe_samples: Vec::new(),
             probe_first: 0,
             anchors: Vec::new(),
+            lyrics: cfg.lyrics.then(|| VoiceTap {
+                voice: LyricsVoice {
+                    pcm: Vec::with_capacity((VOICE_RESERVE_MS * VOICE_RATE / 1000) as usize),
+                    ..LyricsVoice::default()
+                },
+                resampler: None,
+                anchor: None,
+                next: 0,
+            }),
         }
     }
 
@@ -488,6 +644,36 @@ impl Session {
         self.probe_samples.extend_from_slice(block);
     }
 
+    /// Lyrics runs: the played stretches of the voice, resampled to 16 kHz on the
+    /// analysis thread (never in the audio callback), up to [`MAX_VOICE_MS`].
+    fn on_voice(&mut self, first: u64, sample_rate: u32, block: &[f32]) {
+        let Some(a) = self.anchor else {
+            return; // paused or not started
+        };
+        let skip = self
+            .discard_before
+            .saturating_sub(first)
+            .min(block.len() as u64);
+        let (first, block) = (first + skip, &block[skip as usize..]);
+        let song_ms = self.video_ms_at(a, first) - self.latency_ms;
+        let Some(tap) = &mut self.lyrics else {
+            return;
+        };
+        let max = (MAX_VOICE_MS * VOICE_RATE / 1000) as usize;
+        if block.is_empty() || tap.voice.pcm.len() >= max {
+            return;
+        }
+        if tap.anchor != Some(a) || tap.next != first {
+            tap.voice.marks.push((tap.voice.pcm.len(), song_ms));
+            tap.anchor = Some(a);
+        }
+        tap.next = first + block.len() as u64;
+        tap.resampler
+            .get_or_insert_with(|| Resampler16k::new(sample_rate))
+            .push(block, &mut tap.voice.pcm);
+        tap.voice.pcm.truncate(max);
+    }
+
     fn latency_verdict(&self, end_ms: f64) -> LatencyVerdict {
         let from = self.play_from.unwrap_or(f64::INFINITY);
         let clicks: Vec<f64> = self
@@ -564,6 +750,11 @@ impl Session {
         if !self.spans.is_empty() && !near_note {
             self.outside_frames += 1;
             self.outside_voiced += u32::from(f.voiced);
+        }
+        if f.voiced
+            && let Some(tap) = &mut self.lyrics
+        {
+            tap.voice.voiced_ms.push(t_ms);
         }
         let vf = VoiceFrame {
             t_ms,
@@ -650,6 +841,13 @@ impl Session {
             },
             leak,
             latency,
+            voice: self.lyrics.take().map(|tap| {
+                let mut voice = tap.voice;
+                voice.voiced_ms.sort_by(f64::total_cmp);
+                voice
+            }),
+            lyrics_transcript: None,
+            lyrics_reason: None,
         }
     }
 
@@ -728,6 +926,7 @@ mod tests {
             leak_check: false,
             latency_probe: None,
             reference_capture: false,
+            lyrics: false,
         });
         s.set_sample_rate(SR);
         s
@@ -753,6 +952,136 @@ mod tests {
         let t0 = s.voice[0].t_ms;
         let expected = 10_000.0 + (47_040.0 + HALF - 48_000.0) * 1000.0 / SR as f64 - 100.0;
         assert!((t0 - expected).abs() < 1e-9, "{t0} vs {expected}");
+    }
+
+    #[test]
+    fn resampler_is_exact_on_a_ramp_whatever_the_block_size() {
+        let ramp: Vec<f32> = (0..48_000).map(|i| i as f32).collect();
+        for (sr, block) in [
+            (48_000u32, 48_000usize),
+            (48_000, 7),
+            (44_100, 441),
+            (44_100, 1000),
+        ] {
+            let mut r = Resampler16k::new(sr);
+            let mut out = Vec::new();
+            for b in ramp.chunks(block) {
+                r.push(b, &mut out);
+            }
+            let step = sr as f64 / 16_000.0;
+            assert_eq!(out.len(), (47_999.0 / step).ceil() as usize, "{sr}/{block}");
+            for (k, v) in out.iter().enumerate() {
+                assert!(
+                    (*v as f64 - k as f64 * step).abs() < 0.02,
+                    "{sr}/{block} #{k}: {v}"
+                );
+            }
+        }
+    }
+
+    fn lyrics_session(latency: f64) -> Session {
+        let mut s = Session::new(&PerformanceConfig {
+            reference: Some((
+                MelodyReference {
+                    format_version: 1,
+                    notes: vec![Note {
+                        start_ms: 10_000,
+                        dur_ms: 1000,
+                        midi: 57.0,
+                        lyric: None,
+                    }],
+                },
+                0,
+            )),
+            competitive: true,
+            difficulty: Difficulty::Normal,
+            latency_offset_ms: latency,
+            device_id: None,
+            capture: CaptureConfig::default(),
+            leak_check: false,
+            latency_probe: None,
+            reference_capture: false,
+            lyrics: true,
+        });
+        s.set_sample_rate(SR);
+        s
+    }
+
+    #[test]
+    fn lyrics_voice_keeps_the_played_stretches_in_song_time() {
+        let mut s = lyrics_session(100.0);
+        let second = vec![0.25f32; SR as usize];
+        s.on_voice(0, SR, &second); // before play: dropped
+        s.sync(10.0, true, false, 48_000);
+        s.on_voice(48_000, SR, &second);
+        feed(&mut s, 48_000, 96_000, Some(220.0));
+        s.sync(11.0, false, false, 96_000);
+        s.on_voice(96_000, SR, &second); // paused: dropped
+        s.sync(30.0, true, true, 144_000); // seek to 30 s
+        s.on_voice(144_000, SR, &second);
+        let voice = s
+            .summary(192_000)
+            .voice
+            .expect("lyrics run keeps the voice");
+        assert_eq!(voice.pcm.len(), 32_000, "two played seconds at 16 kHz");
+        assert!(voice.pcm.iter().all(|v| (*v - 0.25).abs() < 1e-6));
+        // Buffer ms → song ms through the pause and the seek (latency 100 ms).
+        assert_eq!(voice.song_ms(0), 9_900);
+        assert_eq!(voice.song_ms(500), 10_400);
+        assert_eq!(voice.song_ms(1_500), 30_400);
+        assert!(voice.voiced_fraction(9_950, 10_850) > 0.95);
+        assert_eq!(voice.voiced_fraction(20_000, 21_000), 0.0);
+        // Pitch-only runs keep nothing.
+        let mut plain = session(Some(&[(10_000, 1000, 57.0)]), true, 0.0);
+        plain.sync(10.0, true, false, 48_000);
+        plain.on_voice(48_000, SR, &second);
+        assert!(plain.summary(96_000).voice.is_none());
+    }
+
+    #[test]
+    fn lyrics_voice_stops_at_twenty_minutes() {
+        let mut s = lyrics_session(0.0);
+        s.sync(0.0, true, false, 0);
+        let second = vec![0.0f32; 16_000];
+        for k in 0..(MAX_VOICE_MS / 1000 + 3) {
+            // A 16 kHz device: one input sample per output sample.
+            s.on_voice(k * 16_000, 16_000, &second);
+        }
+        let voice = s.summary(0).voice.unwrap();
+        assert_eq!(voice.pcm.len() as u64, MAX_VOICE_MS * 16);
+    }
+
+    #[test]
+    fn lyrics_needs_a_normal_run_with_a_reference() {
+        let mut cfg = capture_config();
+        cfg.lyrics = true;
+        assert!(validate(&cfg).is_err(), "reference capture");
+        let ok = PerformanceConfig {
+            reference: Some((
+                MelodyReference {
+                    format_version: 1,
+                    notes: Vec::new(),
+                },
+                0,
+            )),
+            reference_capture: false,
+            ..cfg.clone()
+        };
+        assert!(validate(&ok).is_ok());
+        assert!(
+            validate(&PerformanceConfig {
+                leak_check: true,
+                ..ok.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            validate(&PerformanceConfig {
+                reference: None,
+                ..ok
+            })
+            .is_err()
+        );
     }
 
     #[test]
@@ -820,6 +1149,7 @@ mod tests {
             leak_check: false,
             latency_probe: None,
             reference_capture: true,
+            lyrics: false,
         }
     }
 
@@ -1039,6 +1369,7 @@ mod tests {
             leak_check: false,
             latency_probe: None,
             reference_capture: false,
+            lyrics: false,
         };
         let p = LivePerformance::start(cfg, move |_| {
             *counter.lock().unwrap_or_else(|e| e.into_inner()) += 1
@@ -1403,6 +1734,7 @@ mod tests {
             leak_check: false,
             latency_probe: Some(probe_clicks()),
             reference_capture: false,
+            lyrics: false,
         };
         assert!(validate(&base).is_ok());
         let both = PerformanceConfig {
@@ -1461,6 +1793,7 @@ mod tests {
             leak_check: false,
             latency_probe: Some(vec![300.0, 800.0, 1300.0, 1800.0]),
             reference_capture: false,
+            lyrics: false,
         };
         let ticks = Arc::new(Mutex::new(0u32));
         let counter = ticks.clone();
@@ -1547,6 +1880,7 @@ mod tests {
             leak_check: false,
             latency_probe: probe.then(Vec::new),
             reference_capture: false,
+            lyrics: false,
         }
     }
 
@@ -1680,12 +2014,17 @@ mod tests {
             });
             (threads, handle)
         });
-        let session = Arc::new(Mutex::new(Session::new(&song_config(false))));
+        // T-018-12: PERF_LYRICS=1 keeps the 16 kHz voice buffer on (lyrics mode).
+        let lyrics = std::env::var_os("PERF_LYRICS").is_some();
+        let session = Arc::new(Mutex::new(Session::new(&PerformanceConfig {
+            lyrics,
+            ..song_config(false)
+        })));
         let ticks = Arc::new(Mutex::new(Vec::<(Instant, u64)>::with_capacity(40_000)));
         let (s2, t2) = (session.clone(), ticks.clone());
         let before = proc_stats();
         let half = window_len(SR) as u64 / 2;
-        let cap = Capture::start(None, CaptureConfig::default(), move |f| {
+        let on_frame = move |f: AnalysisFrame| {
             let tick = lock(&s2).on_frame(&f);
             if tick.is_some() {
                 // The newest audio this tick depends on: the frame's last sample.
@@ -1694,7 +2033,18 @@ mod tests {
                     .unwrap_or_else(|e| e.into_inner())
                     .push((Instant::now(), end));
             }
-        })
+        };
+        let cap = if lyrics {
+            let s3 = session.clone();
+            Capture::start_tapped(
+                None,
+                CaptureConfig::default(),
+                move |i, sr, block| lock(&s3).on_voice(i, sr, block),
+                on_frame,
+            )
+        } else {
+            Capture::start(None, CaptureConfig::default(), on_frame)
+        }
         .expect("default microphone opens");
         lock(&session).set_sample_rate(cap.sample_rate());
         std::thread::sleep(Duration::from_millis(500));
@@ -1747,6 +2097,14 @@ mod tests {
         let t_fin = Instant::now();
         let sum = lock(&session).summary(captured_end);
         let finish_ms = t_fin.elapsed().as_secs_f64() * 1000.0;
+        if let Some(v) = &sum.voice {
+            eprintln!(
+                "PERF lyrics voice: {} samples at 16 kHz = {:.1} s, {:.1} MB",
+                v.pcm.len(),
+                v.pcm.len() as f64 / 16_000.0,
+                v.pcm.capacity() as f64 * 4.0 / 1e6
+            );
+        }
         let ticks = ticks.lock().unwrap_or_else(|e| e.into_inner());
         // Callback arrival of sample `end`: midpoint of the poll bracket of the
         // first counter change reaching it. Brackets > 5 ms (polling stalled) are

@@ -94,11 +94,19 @@ Critérios:
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-018-10 | `lyrics.rs`: CRUD, prioridade, LRCLIB (busca, LRC, offset), legendas (yt-dlp + VTT), colar/alinhar, comandos; etapa `Lyrics` no job | Agente 1 | todo |
-| T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | todo |
-| T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | todo |
+| T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | review |
+| T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | review |
 | T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | todo |
 | T-018-14 | Guia: "Pontuação pela letra", Privacidade, FAQ, CHANGELOG | Agente 5 | todo |
 | T-018-15 | Integração + E2E real + anti-trapaça real | Coordenador | todo |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador). Migração 005 e `ipc.ts` já em `main`.
+- 2026-12-05 — T-018-11 e T-018-12 em `review` (Agente 4, `agent-4/work`).
+  - **T-018-11:** `scoring-engine::lyrics` (R8: normalização, janela ±1 s, alinhamento em ordem com Levenshtein normalizada ≥ 0,75, voz ≥ 0,3) + `final_score` gate/combinada. `ScoreResult.notes`/`lyrics` (`serde(default)`; goldens de afinação e `ALGORITHM_VERSION` iguais). `import_ultrastar_lyrics` (palavras e linhas). Goldens sintéticos e critérios anti-trapaça em `tests/lyrics.rs`.
+  - **T-018-12:**
+    - modo em vigor no `start_performance` (`lyricsMode`/`lyricsReason`);
+    - voz a 16 kHz só em memória, nos trechos tocados, ≤ 20 min, via `Capture::start_tapped` na thread de análise;
+    - `finish_performance(onLyricsProgress)`: afinação → reconhecedor → descarte → gravação; falha ou cancelamento (`abort_performance`) → só afinação + `lyricsReason`;
+    - `CompatKey` + ranking e histórico por modo/revisão/versão; com letra, só é competitiva com a letra `validated`.
+  - **Pendente da integração:** `crates/speech` (Agente 2). O reconhecedor fica atrás do trait `Transcriber` (`SPEECH_ENGINE = false`): até lá, toda execução é só de afinação, com o motivo. O reamostrador provisório é linear: não meça a anti-trapaça com ele.

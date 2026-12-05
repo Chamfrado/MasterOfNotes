@@ -84,6 +84,24 @@ impl Capture {
         })
     }
 
+    /// Like [`Capture::start`], also handing each raw mono block to `on_block`
+    /// (index of its first sample, as `captured_samples`; device rate) on the same
+    /// analysis thread, before its frames. SPEC-018: the lyrics voice buffer.
+    pub fn start_tapped(
+        device_id: Option<&str>,
+        cfg: CaptureConfig,
+        mut on_block: impl FnMut(u64, u32, &[f32]) + Send + 'static,
+        mut on_frame: impl FnMut(AnalysisFrame) + Send + 'static,
+    ) -> Result<Capture, AudioError> {
+        Self::spawn(device_id, move |sample_rate| {
+            let mut analyzer = Analyzer::new(sample_rate, cfg);
+            move |first: u64, block: &[f32]| {
+                on_block(first, sample_rate, block);
+                analyzer.push(block, &mut on_frame)
+            }
+        })
+    }
+
     /// Same device, ring and thread, without analysis: delivers mono blocks with
     /// the index of their first sample (same numbering as `captured_samples`).
     pub fn start_raw(
