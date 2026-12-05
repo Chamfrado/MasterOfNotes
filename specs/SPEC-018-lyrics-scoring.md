@@ -249,3 +249,11 @@ Critérios:
   - **N7:** "Pular análise da letra" só aparece depois da primeira mensagem de progresso do `finish_performance`. O `whisper.rs` manda `progress(0.0)` antes da primeira janela.
     - Um abort que chegasse ao Rust antes de o finish pegar a apresentação a descartaria inteira (`no_performance`).
   - **Testes:** Player.test e Result.test. Sem as correções, os dois falham (conferido).
+- 2026-12-05, Agente 1: re-QA N4 (T-018-15). A letra UltraStar não perde mais linhas com o offset.
+  - **Antes:** o `set_offset` aplicava o `lyrics::shift` na letra gravada. As linhas empurradas para antes de 0 se perdiam, e uma falha do shift deixava a letra fora de sincronia.
+  - **Agora:**
+    - a letra `ultrastar` fica gravada no tempo do arquivo e é lida com o offset da referência UltraStar mais recente da música (`lyrics::SELECT`), como as notas da referência;
+    - o `set_offset` só faz revisão + 1 e volta a letra a `experimental`, sem erro possível no caminho;
+    - um ajuste manual por cima (`shift_lyrics`) é gravado de volta no tempo do arquivo e sobrevive às mudanças de offset;
+    - o `live.rs` passa a ler a letra ativa por `lyrics::active`, para que a pontuação veja o mesmo offset.
+  - **Teste:** offset −10 s mostra só a linha que sobra; de volta a 0, as linhas e a versão são as originais. Também cobre o ajuste manual por cima e uma letra manual, que não se move. A contraprova (sem o offset na leitura) falha.

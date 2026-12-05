@@ -301,22 +301,14 @@ pub fn set_offset(conn: &Connection, id: i64, offset_ms: i32) -> AppResult<Refer
         "UPDATE melody_references SET offset_ms = ?2, revision = revision + 1, status = 'experimental', updated_ms = ?3 WHERE id = ?1",
         (id, offset_ms, now_ms()),
     )?;
-    // SPEC-018: UltraStar lyrics share the file's timing, so they follow the offset.
+    // SPEC-018: UltraStar lyrics are read with this offset (`lyrics::SELECT`); their timing
+    // changed, so revision + 1 and experimental again.
     if current.source == "ultrastar" {
-        let delta = i64::from(offset_ms) - i64::from(current.offset_ms);
-        let shifted = crate::lyrics::active(conn, &current.song_id).and_then(|l| match l {
-            Some(l) if l.source == crate::lyrics::LyricsSource::Ultrastar => {
-                crate::lyrics::shift(conn, l.id, delta).map(drop)
-            }
-            _ => Ok(()),
-        });
-        if let Err(e) = shifted {
-            log::warn!(
-                "UltraStar lyrics of song {} kept their timing: {}",
-                current.song_id,
-                e.message
-            );
-        }
+        conn.execute(
+            "UPDATE song_lyrics SET revision = revision + 1, status = 'experimental'
+             WHERE song_id = ?1 AND source = 'ultrastar'",
+            [&current.song_id],
+        )?;
     }
     get_active_by_id(conn, id)
 }
@@ -477,35 +469,58 @@ mod tests {
         assert_eq!((r.notes[1].start_ms, r.notes[1].midi), (1000, 62.0));
     }
 
-    /// QA #5: UltraStar lyrics follow the offset of their reference (revision + 1,
-    /// experimental again); other lyrics and other references leave them alone.
+    /// QA #5 + re-QA N4: UltraStar lyrics follow the offset of their reference (new
+    /// revision, experimental again) without losing lines: −10 s and back gives the file's
+    /// lines.
+    /// Other lyrics leave them alone.
     #[test]
     fn ultrastar_lyrics_follow_the_reference_offset() {
         let mut e = env();
         let f = e.file(
             "song.txt",
-            "#BPM:300\n#GAP:1000\n#LANGUAGE:Portuguese\n: 0 4 0 la\n: 12 4 2 lá\nE\n".as_bytes(),
+            "#BPM:300\n#GAP:1000\n#LANGUAGE:Portuguese\n: 0 4 0 la\n- 8\n: 12 4 2 lá\n- 20\n\
+             : 400 4 0 li\nE\n"
+                .as_bytes(),
         );
         let r = import(&mut e.conn, &e.song, &f, None).unwrap();
-        let before = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
+        let read = |c: &Connection| crate::lyrics::active(c, &e.song).unwrap().unwrap();
+        let before = read(&e.conn);
         assert_eq!(before.language.as_deref(), Some("pt"), "#LANGUAGE read");
+        let starts = |l: &crate::lyrics::SongLyrics| -> Vec<u32> {
+            l.lines.iter().map(|x| x.start_ms).collect()
+        };
+        assert_eq!(starts(&before), [1000, 1600, 21000]);
         crate::lyrics::validate(&e.conn, before.id).unwrap();
-        set_offset(&e.conn, r.id, 500).unwrap();
-        set_offset(&e.conn, r.id, 300).unwrap();
-        let after = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
-        assert_eq!(after.id, before.id);
-        assert_eq!(after.lines[0].start_ms, before.lines[0].start_ms + 300);
+
+        set_offset(&e.conn, r.id, -10_000).unwrap();
+        let moved = read(&e.conn);
+        assert_eq!(starts(&moved), [11_000], "lines before 0 not shown");
         assert_eq!(
-            (after.revision, after.status),
+            (moved.revision, moved.status),
             (
-                before.revision + 2,
+                before.revision + 1,
                 crate::lyrics::LyricsStatus::Experimental
             )
         );
+        set_offset(&e.conn, r.id, 0).unwrap();
+        let back = read(&e.conn);
+        assert_eq!(
+            (back.id, &back.lines),
+            (before.id, &before.lines),
+            "nothing lost"
+        );
+
+        // A user shift on top is kept in file time: it survives offset changes.
+        set_offset(&e.conn, r.id, 500).unwrap();
+        crate::lyrics::shift(&e.conn, before.id, 100).unwrap();
+        assert_eq!(starts(&read(&e.conn)), [1600, 2200, 21_600]);
+        set_offset(&e.conn, r.id, 0).unwrap();
+        assert_eq!(starts(&read(&e.conn)), [1100, 1700, 21_100]);
+
         // Manual lyrics on top: the offset no longer moves them.
         let manual = crate::lyrics::save_text(&mut e.conn, &e.song, "outra", None).unwrap();
-        set_offset(&e.conn, r.id, 0).unwrap();
-        let kept = crate::lyrics::active(&e.conn, &e.song).unwrap().unwrap();
+        set_offset(&e.conn, r.id, 300).unwrap();
+        let kept = read(&e.conn);
         assert_eq!((kept.id, kept.lines.clone()), (manual.id, manual.lines));
     }
 
