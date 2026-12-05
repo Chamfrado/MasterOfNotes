@@ -50,7 +50,7 @@ As ferramentas ficam em `%APPDATA%\com.masterofnotes.karaoke\tools\`. Para desin
 
 <!-- TODO screenshot: media/youtube-adicionar.png — Adicionar do YouTube: campo de busca/link e a lista de resultados (títulos e canais inventados). ❓ conferir os rótulos reais do painel quando a UI entrar em main. -->
 
-Se você adicionar de novo um vídeo que já está na biblioteca, o app **não baixa outra vez**: usa a música que já existe.
+Se você adicionar de novo um vídeo que já está na biblioteca, o app **não baixa outra vez**: usa a música que já existe. Se o arquivo dela foi apagado ou sumiu da pasta, o app baixa de novo.
 
 ## O que acontece no preparo
 
@@ -96,8 +96,7 @@ Se você fechar o app no meio, o preparo recomeça da próxima vez que o app abr
 - **Arquivos temporários:** durante o preparo, o app usa uma pasta própria em `%APPDATA%\com.masterofnotes.karaoke\downloads\`. Ela é limpa ao terminar ou se algo der errado.
 - **Na Biblioteca**, a música aparece com o selo **YouTube**. Na [página da música](03-biblioteca.md#tela-da-música-detalhes) há o link do vídeo de origem e, para karaokês, o do clipe usado na referência. Os links abrem no navegador.
 
-Para tirar uma música do YouTube da biblioteca, apague o arquivo na subpasta `YouTube`, como faria com qualquer vídeo. O histórico e o ranking dela continuam guardados (veja [Renomeei ou mudei um vídeo de lugar](13-problemas-e-faq.md#renomeei-ou-mudei-um-vídeo-de-lugar-perdi-o-ranking)).
-<!-- ❓ SPEC-015 R5 (um vídeo já salvo não é baixado de novo, source_url único) não diz o que acontece se o arquivo foi apagado e o link é adicionado de novo. Conferir com o Agente 1 antes de documentar. -->
+Para tirar uma música do YouTube da biblioteca, apague o arquivo na subpasta `YouTube`, como faria com qualquer vídeo. O histórico e o ranking dela continuam guardados (veja [Renomeei ou mudei um vídeo de lugar](13-problemas-e-faq.md#renomeei-ou-mudei-um-vídeo-de-lugar-perdi-o-ranking)). Se mais tarde você adicionar o mesmo link de novo, o app baixa o vídeo outra vez, e a música volta com o histórico dela.
 
 
 
