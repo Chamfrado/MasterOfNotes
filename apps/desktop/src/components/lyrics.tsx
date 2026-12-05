@@ -52,23 +52,28 @@ export function LyricsResultCard({ result }: { result: LyricsResult }) {
       <details className="group">
         <summary className="min-h-12 cursor-pointer content-center font-medium">Ver linha por linha</summary>
         <ol className="mt-3 flex flex-col gap-2">
-          {result.lines.map((l, i) => (
-            <li key={i} className="flex flex-col gap-1 rounded-md bg-surface-2 px-4 py-2">
-              <p className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted tabular-nums">{lyricTime(l.startMs)}</span>
-                <span className="flex-1">{l.expected}</span>
-                <Badge tone={l.wordsHit === l.wordsTotal ? "success" : l.wordsHit === 0 ? "danger" : "warning"}>
-                  {l.wordsHit} de {l.wordsTotal}
-                </Badge>
-              </p>
-              {!l.voiced && <p className="text-sm text-muted">Você não estava cantando nesta linha.</p>}
-              {l.voiced && l.recognized && <p className="text-sm text-muted">Ouvido: “{l.recognized}”</p>}
-              {l.missed.length > 0 && <p className="text-sm text-warning">Faltou: {l.missed.join(", ")}</p>}
-              {/* Only extra words beyond half the line cost hits, so only then "X de Y" needs explaining.
-                  An unvoiced line scores 0 anyway: its "extras" are guide-vocal leakage and cost nothing. */}
-              {l.voiced && (l.extraWords ?? 0) > Math.ceil(l.wordsTotal / 2) && <p className="text-sm text-warning">Palavras a mais: {l.extraWords} (tiram pontos)</p>}
-            </li>
-          ))}
+          {result.lines.map((l, i) => {
+            // A swapped word is both a miss and an extra (scoring_engine::lyrics, QA N2): only the extras
+            // net of the misses, past half the line (rounded up), cancel hits.
+            const extra = Math.max(0, (l.extraWords ?? 0) - l.missed.length);
+            return (
+              <li key={i} className="flex flex-col gap-1 rounded-md bg-surface-2 px-4 py-2">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-muted tabular-nums">{lyricTime(l.startMs)}</span>
+                  <span className="flex-1">{l.expected}</span>
+                  <Badge tone={l.wordsHit === l.wordsTotal ? "success" : l.wordsHit === 0 ? "danger" : "warning"}>
+                    {l.wordsHit} de {l.wordsTotal}
+                  </Badge>
+                </p>
+                {!l.voiced && <p className="text-sm text-muted">Você não estava cantando nesta linha.</p>}
+                {l.voiced && l.recognized && <p className="text-sm text-muted">Ouvido: “{l.recognized}”</p>}
+                {l.missed.length > 0 && <p className="text-sm text-warning">Faltou: {l.missed.join(", ")}</p>}
+                {/* Only then "X de Y" needs explaining. An unvoiced line scores 0 anyway: its "extras" are
+                    guide-vocal leakage and cost nothing. */}
+                {l.voiced && extra > Math.ceil(l.wordsTotal / 2) && <p className="text-sm text-warning">Palavras a mais: {extra} (tiram pontos)</p>}
+              </li>
+            );
+          })}
         </ol>
       </details>
     </section>

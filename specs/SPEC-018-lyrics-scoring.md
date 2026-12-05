@@ -278,3 +278,7 @@ Critérios:
   - **Sem teste automático:**
     - o N6 precisa de microfone para montar um `Running`, e foi conferido por leitura;
     - a interpolação de (b) pode tirar a última palavra de uma linha quando um único segmento cobre a linha e uma pausa longa depois dela. Isso ainda não foi medido com canto real.
+- 2026-12-05, Agente 3 (`agent-3/qa-n3b-n7`, depois do N2 do Agente 4), T-018-15:
+  - **O que mudou:** "Palavras a mais" passou a seguir a regra líquida do `scoring_engine::lyrics`. A frase aparece quando `max(0, extraWords − missed.length) > ceil(wordsTotal/2)` e a linha foi vozeada.
+  - **Número mostrado:** N é o valor líquido, porque uma palavra trocada já aparece em "Faltou".
+  - **Teste:** "1 certa e 3 trocadas" (extraWords 3, 3 faltas) não mostra a frase. Com a regra antiga, o teste falha (conferido).
