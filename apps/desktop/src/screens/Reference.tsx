@@ -106,7 +106,10 @@ export function Reference({ songId }: { songId: string }) {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const signedMs = (v: number) => `${v > 0 ? "+" : ""}${v} ms`;
-const LOW_CONFIDENCE = 0.5; // ❓ below this the proposal is flagged; tune with the T-012-05 QA
+/** Below this the audio has no usable melody (prepared YouTube instrumental, karaoke): no proposal is offered (T-018-15). */
+const LOW_CONFIDENCE = 0.5;
+const ALIGN_UNSAFE =
+  "Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo.";
 const WEAK_VOICE_DB = -10; // SPEC-012 R3 display threshold: saved, but the voice was weak (QA M2: recall ~28% near the cut)
 
 type AlignState = { step: "extracting" | "aligning" } | { step: "proposal"; proposal: AlignProposal; before: number };
@@ -121,6 +124,10 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
   const [panel, setPanel] = useState<"sing" | "generate" | null>(null);
   const [align, setAlign] = useState<AlignState | null>(null);
   const [alignHintRef, setAlignHintRef] = useState<number | null>(null); // id of an imported UltraStar not auto-aligned yet
+  const [alignUnsafe, setAlignUnsafe] = useState(false); // last auto-align had too little confidence: nothing proposed
+  // A prepared YouTube file is instrumental only and its extracted notes already follow the video: no auto-align.
+  // ponytail: hidden until v0.4.0 aligns against the stored guide vocal; the manual offset stays.
+  const canAutoAlign = !song.sourceUrl;
   const capturing = panel != null;
   const dirty = ref != null && offset !== ref.offsetMs;
 
@@ -131,6 +138,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
       setRef(r);
       setOffset(r.offsetMs);
       setAlign(null); // a pending proposal no longer applies to the changed reference
+      setAlignUnsafe(false);
       toast(done, "success");
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -157,6 +165,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
   const autoAlign = async (r: MelodyReference) => {
     const before = offset;
     setAlignHintRef(null); // suggestion taken
+    setAlignUnsafe(false);
     setAlign({ step: "aligning" });
     try {
       const proposal = await withSongAudio(
@@ -167,6 +176,12 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
         },
         { onExtract: () => setAlign({ step: "extracting" }) },
       );
+      // Checked first: the backend answers 0 here too, and "já confere" would be a lie.
+      if (proposal.confidence < LOW_CONFIDENCE) {
+        setAlign(null);
+        setAlignUnsafe(true);
+        return;
+      }
       if (proposal.offsetMs === r.offsetMs) {
         setAlign(null);
         toast(`O alinhamento atual já confere (confiança ${pct(proposal.confidence)}).`, "success");
@@ -245,8 +260,8 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
         {/* SPEC-013 R6: UltraStar timing follows the original audio (#MP3), not the karaoke video. */}
         {!capturing && ref != null && ref.id === alignHintRef && (
           <p className="text-warning">
-            Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente
-            antes de validar.
+            Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo.{" "}
+            {canAutoAlign ? "Use Alinhar automaticamente antes de validar." : "Ajuste o offset pelo vídeo antes de validar."}
           </p>
         )}
       </div>
@@ -312,6 +327,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
             <p className="text-sm text-muted">Positivo atrasa as notas; negativo adianta. Salvar volta o status para experimental.</p>
             <div role="status" className="flex flex-col gap-3">
               {align?.step === "extracting" && <Progress label="Extraindo áudio do vídeo" />}
+              {alignUnsafe && <p className="text-warning">{ALIGN_UNSAFE}</p>}
               {align && align.step !== "proposal" && (
                 <p className="text-muted">{align.step === "extracting" ? "Extraindo áudio do vídeo…" : "Calculando o alinhamento…"}</p>
               )}
@@ -321,9 +337,6 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                     Proposta: <strong>{signedMs(align.proposal.offsetMs)}</strong> (confiança {pct(align.proposal.confidence)}). A
                     prévia já usa esse valor.
                   </p>
-                  {align.proposal.confidence < LOW_CONFIDENCE && (
-                    <p className="text-sm text-warning">Confiança baixa: confira pelo vídeo antes de aplicar.</p>
-                  )}
                   <div className="flex flex-wrap gap-3">
                     <Button
                       variant="primary"
@@ -358,9 +371,11 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                   Desfazer
                 </Button>
               )}
-              <Button disabled={busy || align != null} onClick={() => autoAlign(ref)}>
-                Alinhar automaticamente
-              </Button>
+              {canAutoAlign && (
+                <Button disabled={busy || align != null} onClick={() => autoAlign(ref)}>
+                  Alinhar automaticamente
+                </Button>
+              )}
             </div>
             <hr className="border-line" />
             <p className="text-muted">Quando as notas acompanharem a voz do vídeo, valide para liberar o ranking.</p>
