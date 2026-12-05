@@ -208,6 +208,10 @@ A mensagem do pedido diz o motivo:
 
 A música toca mesmo assim, como treino, sem nota. Você também pode [importar um MIDI ou UltraStar](05-referencia-melodica.md#importar) ou [gravar cantando](05-referencia-melodica.md#gravar-cantando).
 
+### Baixei um karaokê do YouTube e ele está "Precisa do clipe oficial"
+
+Um karaokê não tem a voz do cantor, e é da voz que o app tira as notas. Clique em **Escolher clipe oficial** (na Fila, na seção **Do YouTube** da Biblioteca ou no celular) e escolha o videoclipe da mesma música, com a voz. O app baixa só o áudio do clipe, cria a referência e apaga esse áudio. Enquanto isso, o karaokê já toca, como treino. Veja [Vídeo de karaokê](15-musicas-do-youtube.md#vídeo-de-karaokê-sem-a-voz).
+
 ### O karaokê está em outro tom (ou mais rápido) que o clipe oficial
 
 Muitos karaokês são gravados num tom diferente do original para facilitar para quem canta, ou num andamento um pouco diferente. Aí as notas do clipe não encaixam no karaokê, e o app prefere não salvar uma referência errada. Escolha **outro clipe** (outra versão, ao vivo ou de estúdio, que tenha o mesmo tom do karaokê), procure **outro vídeo de karaokê** no tom original ou crie a referência com [Gravar cantando](05-referencia-melodica.md#gravar-cantando).
