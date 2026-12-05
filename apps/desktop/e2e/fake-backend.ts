@@ -532,12 +532,13 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           const st = fromSpec<AppSettings>("get_settings");
           const leak = st?.leakCheck;
           const leakPassed = !!leak?.passed && leak.deviceId === st?.inputDeviceId && (st?.videoVolume ?? 1) <= leak.videoVolume + 0.05 + 1e-9;
-          const lyricsReason = !activeLyrics(db, a.songId)
-            ? "Esta música ainda não tem letra: desta vez vale só a afinação."
-            : !db.speechModel
-              ? "Instale o modelo de fala em Ajustes para pontuar a letra: desta vez vale só a afinação."
-              : !leakPassed
-                ? "Faça o teste de vazamento (Ajustes) para pontuar pela letra."
+          // Same order and texts as live.rs resolve_lyrics: leak check → active lyrics → speech model.
+          const lyricsReason = !leakPassed
+            ? "Faça o teste de vazamento (Ajustes) para pontuar pela letra."
+            : !activeLyrics(db, a.songId)
+              ? "Esta música não tem letra ativa: a nota desta apresentação é só de afinação."
+              : !db.speechModel
+                ? "O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."
                 : null;
           const lyricsMode = lyricsReason ? "off" : db.lyricsScoring;
           db.active = { roundId: a.roundId, lyricsMode, songId: a.songId };
