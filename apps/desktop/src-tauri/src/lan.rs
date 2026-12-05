@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::net::{IpAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -69,7 +69,8 @@ struct Shared<R: Runtime> {
 }
 
 pub struct Running<R: Runtime> {
-    server: Arc<Server>,
+    /// `None` only inside `drop`, which must release it before waking the accept thread.
+    server: Option<Arc<Server>>,
     shared: Arc<Shared<R>>,
     stop: Arc<AtomicBool>,
     workers: Vec<JoinHandle<()>>,
@@ -170,7 +171,7 @@ pub fn start_on<R: Runtime>(
         .collect();
     log::info!("phone access on port {port}");
     Ok(Running {
-        server,
+        server: Some(server),
         shared,
         stop,
         workers,
@@ -213,13 +214,24 @@ impl<R: Runtime> Running<R> {
 impl<R: Runtime> Drop for Running<R> {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        for _ in 0..self.workers.len() {
-            self.server.unblock();
+        if let Some(server) = &self.server {
+            for _ in 0..self.workers.len() {
+                server.unblock();
+            }
         }
         for w in self.workers.drain(..) {
             if w.join().is_err() {
                 log::error!("lan worker panicked");
             }
+        }
+        // Last Arc: tiny_http sets its close flag, then wakes its accept thread by connecting
+        // to the bound address. ponytail: tiny_http 0.12 lib.rs:422-430 connects to 0.0.0.0,
+        // which Windows refuses, so the listener stayed open and the next client hung; wake it
+        // over loopback ourselves. Remove when tiny_http connects to loopback itself.
+        drop(self.server.take());
+        let wake = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
+        if let Err(e) = TcpStream::connect_timeout(&wake, Duration::from_millis(500)) {
+            log::warn!("lan wake: {e}");
         }
         log::info!("phone access off");
         // The last Arc<Server> drops here and closes the listening socket.
@@ -953,7 +965,7 @@ mod tests {
     fn server_round_trip_on_ephemeral_port() {
         let (_d, app) = app();
         let ip: IpAddr = "192.168.1.20".parse().unwrap();
-        let running = start_on(app, ip, 0..=0, no_tools).unwrap();
+        let running = start_on(app.clone(), ip, 0..=0, no_tools).unwrap();
         let info = running.info().unwrap();
         let token = info.url.split("?t=").nth(1).unwrap().to_owned();
         assert_eq!(token.len(), 32);
@@ -986,12 +998,21 @@ mod tests {
         );
 
         let port = info.port;
+        // Bind, never connect: a connection would itself wake tiny_http's accept thread and
+        // hide a listener left open (the Windows bug fixed in `Drop for Running`).
+        let freed = || {
+            (0..50).any(|_| {
+                std::thread::sleep(Duration::from_millis(20));
+                std::net::TcpListener::bind(("0.0.0.0", port)).is_ok()
+            })
+        };
         drop(running);
-        // The listener closes on the accept thread right after the last Arc<Server> drops.
-        let closed = (0..50).any(|_| {
-            std::thread::sleep(Duration::from_millis(20));
-            TcpStream::connect(("127.0.0.1", port)).is_err()
-        });
-        assert!(closed, "stopped");
+        assert!(freed(), "stopped");
+
+        // On → off → on again comes back on the same port.
+        let again = start_on(app, ip, port..=port, no_tools).unwrap();
+        assert_eq!(again.info().unwrap().port, port);
+        drop(again);
+        assert!(freed(), "stopped again");
     }
 }
