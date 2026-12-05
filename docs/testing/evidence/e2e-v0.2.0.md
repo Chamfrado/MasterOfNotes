@@ -228,6 +228,55 @@ Para o teste de limite, esperei a janela de 60 s depois da adição feita pela p
 - O app de teste foi fechado só pelo PID do build, nunca pelo nome da imagem.
 - Disco: 40–42 GB livres durante todo o teste.
 
+## T-018-02: correções da QA independente no `lan.rs` (re-teste no app real)
+
+Build isolado novo (mesmas regras). A biblioteca de teste tinha só um arquivo sintético de 256 bytes (sem mídia).
+
+**Achados corrigidos**
+- **A1.** `/api/jobs/suggestions` e `/api/jobs/original` sem id fatiavam `[10..9]` e entravam em pânico (abort no release). As rotas agora usam `strip_prefix`/`strip_suffix`.
+- **A2 e M1.** O tiny_http 0.12 lia o cabeçalho sem limite e não tinha timeout de socket. Foi trocado por um servidor próprio com `std::net::TcpListener` + `httparse`:
+  - cabeçalho de até 8 KB em buffer fixo (431);
+  - corpo só por `Content-Length`, até 4 KB (413); POST sem tamanho → 411; `chunked` → 400;
+  - 5 s para ler o pedido e por escrita; `Connection: close`;
+  - no máximo 16 conexões;
+  - accept não bloqueante com poll de 50 ms: o `stop` não precisa de conexão de "despertar" e não espera os clientes lentos.
+  - A dependência `tiny_http` saiu do Cargo.toml e do lock.
+- **I1.** O resolvedor do Tauri devolve o `index.html` para um asset inexistente e **com o MIME da extensão pedida**: `/assets/x.js` vinha como 200 `text/javascript` contendo HTML. Por isso a checagem por `text/html` sugerida não pegava, e eu mesmo vi isso no app real. Agora só é servido o nome que existe exatamente no bundle (`asset_resolver().iter()`, que não descompacta nada).
+
+**App real**
+
+| Teste | Resultado |
+|---|---|
+| Sem token / token errado / token certo | 401 / 401 / 200 ✅ |
+| Corpo de 5 KB | 413 ✅ |
+| POST sem `Content-Length` · `chunked` · cabeçalho de 9 KB | 411 · 400 · 431 ✅ |
+| A1: `GET /api/jobs/suggestions` e `POST /api/jobs/original` | 404 e 404, e o app continua vivo ✅ |
+| I1: `/assets/nao-existe.js` · JS real do bundle · página | 404 · 200 `text/javascript` · 200 `text/html` ✅ |
+| Cabeçalhos da página | CSP `default-src 'self'`, nosniff, no-referrer, no-store e `Connection: close` ✅ |
+| 21 adições | 20 × 201, e a 21ª deu 429 ✅ |
+| A2: 4 conexões mandando uma linha sem CRLF por 3 s, sem token | Cada uma foi cortada depois de ~0,3 MB. A memória do processo ficou em 36 MB antes e depois (era 1 MB → 1028 MB na PoC da QA) ✅ |
+| M1: 6 clientes lentos, mais um pedido legítimo | 200 em 38 ms ✅ |
+| Teto: 26 conexões abertas | 10 fechadas na hora (16 é o teto). Com tudo cheio, o pedido legítimo é recusado; depois do timeout de 5 s, volta o 200 ✅ (limite conhecido: o teto é global, ver o `ponytail:` no código) |
+| Página do celular a 360 px | 200 sob a CSP real, 0 erros, avisos ou falhas de rede, `scrollWidth` 360. Adicionar pelo celular funcionou e o item aparece no PC ✅ |
+| "Gerar novo código" | Antigo 401, novo 200 ✅ |
+| Desligar | Conexão recusada 3 de 3 vezes (curl exit 7), sem LISTEN. Desligar levou 0,2 s, e "Ligar" de novo volta na 41420 ✅ |
+| Log | 11 INFO, 0 WARN, 0 ERROR. Nenhum dos 3 tokens aparece ✅ |
+| Dados reais | Os 10 arquivos estão iguais à foto. Os dados do e2etest e a biblioteca de teste foram apagados ✅ |
+
+**Testes automatizados**
+- `read_request_limits`: cobre 431 (cabeçalho sem fim e excesso de cabeçalhos), 411, `chunked`, `Content-Length` duplicado ou inválido, corpo acima de 4 KB não lido, pipelining ignorado e pedidos truncados.
+- Rotas sem id: 404.
+- `only_bundled_assets`.
+- No socket real:
+  - 201, e 413 antes de ler o corpo;
+  - cabeçalho de 1 MB cortado em menos de 3 s;
+  - pedido em paralelo com 6 clientes lentos em menos de 1 s;
+  - `stop` em menos de 1 s com clientes lentos conectados;
+  - porta livre (por `bind`); Ligar → Desligar → Ligar na mesma porta.
+- Mutações conferidas:
+  - com a fatia antiga, o teste de rotas entra em pânico;
+  - servindo em série, o teste "served in parallel" falha.
+
 ## Pendências e limites
 
 - ⏳ IP público: não dá para simular.
