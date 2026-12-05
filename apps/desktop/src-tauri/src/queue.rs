@@ -4,11 +4,12 @@
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::commands::AppState;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
+use crate::jobs::{self, JobSignal, SongJob};
 use crate::library::{self, Playable, lock};
 use crate::sessions::{self, NightScoreRow, QUEUE_MODE, SessionConfig};
 use crate::settings;
@@ -28,7 +29,10 @@ pub struct QueueItem {
     pub title: String,
     /// `queued` | `playing` | `done` | `skipped`.
     pub status: String,
-    /// The song file exists and can be played now (with or without a reference).
+    /// YouTube item: its preparation job (any status).
+    pub job: Option<SongJob>,
+    /// The song file exists and can be played now (with or without a reference); never while
+    /// its job is waiting, downloading or preparing.
     pub playable: bool,
     /// `none` when the song has no active reference (or is not in the library yet).
     pub reference_status: String,
@@ -134,34 +138,50 @@ fn close_playing(conn: &Connection, session_id: i64, keep: Option<i64>) -> AppRe
 pub fn queue_state(conn: &Connection) -> AppResult<QueueState> {
     let session_id = session(conn)?;
     settle(conn, session_id)?;
+    // A YouTube item gets its song from the job once the file is in the library.
     let mut stmt = conn.prepare(
-        "SELECT q.id, q.position, q.singer_name, q.participant_id, q.song_id, COALESCE(s.title, ''), q.status,
-                COALESCE(s.available, 0), s.playable, COALESCE(r.status, 'none'), q.round_id,
-                (SELECT p.score FROM performances p WHERE p.round_id = q.round_id ORDER BY p.id DESC LIMIT 1)
+        "SELECT q.id, q.position, q.singer_name, q.participant_id, COALESCE(q.song_id, j.song_id),
+                COALESCE(s.title, j.title, ''), q.status, COALESCE(s.available, 0), s.playable,
+                COALESCE(r.status, 'none'), q.round_id,
+                (SELECT p.score FROM performances p WHERE p.round_id = q.round_id ORDER BY p.id DESC LIMIT 1),
+                q.job_id, COALESCE(j.status IN ('waiting', 'downloading', 'preparing'), 0)
          FROM queue_items q
-         LEFT JOIN songs s ON s.id = q.song_id
-         LEFT JOIN melody_references r ON r.song_id = q.song_id AND r.active = 1
+         LEFT JOIN song_jobs j ON j.id = q.job_id
+         LEFT JOIN songs s ON s.id = COALESCE(q.song_id, j.song_id)
+         LEFT JOIN melody_references r ON r.song_id = s.id AND r.active = 1
          WHERE q.session_id = ?1 ORDER BY q.position, q.id",
     )?;
-    let items = stmt
+    let rows: Vec<(QueueItem, Option<i64>)> = stmt
         .query_map([session_id], |r| {
             let available: bool = r.get(7)?;
             let playable: Option<String> = r.get(8)?;
-            Ok(QueueItem {
-                id: r.get(0)?,
-                position: r.get(1)?,
-                singer_name: r.get(2)?,
-                participant_id: r.get(3)?,
-                song_id: r.get(4)?,
-                title: r.get(5)?,
-                status: r.get(6)?,
-                playable: available && playable.is_some_and(|p| p != "no"),
-                reference_status: r.get(9)?,
-                round_id: r.get(10)?,
-                score: r.get::<_, Option<f64>>(11)?.map(|s| s as f32),
-            })
+            let preparing: bool = r.get(13)?;
+            Ok((
+                QueueItem {
+                    id: r.get(0)?,
+                    position: r.get(1)?,
+                    singer_name: r.get(2)?,
+                    participant_id: r.get(3)?,
+                    song_id: r.get(4)?,
+                    title: r.get(5)?,
+                    status: r.get(6)?,
+                    job: None,
+                    playable: available && !preparing && playable.is_some_and(|p| p != "no"),
+                    reference_status: r.get(9)?,
+                    round_id: r.get(10)?,
+                    score: r.get::<_, Option<f64>>(11)?.map(|s| s as f32),
+                },
+                r.get(12)?,
+            ))
         })?
         .collect::<Result<_, _>>()?;
+    let items = rows
+        .into_iter()
+        .map(|(mut item, job_id)| {
+            item.job = job_id.map(|id| jobs::get_job(conn, id)).transpose()?;
+            Ok(item)
+        })
+        .collect::<AppResult<_>>()?;
     Ok(QueueState {
         session_id,
         items,
@@ -169,32 +189,12 @@ pub fn queue_state(conn: &Connection) -> AppResult<QueueState> {
     })
 }
 
-/// Validates and appends an item (no event). See [`add`].
-pub fn add_item(conn: &mut Connection, args: AddToQueue) -> AppResult<QueueState> {
+/// Validates and appends an item (no event). A link creates or reuses its job (see
+/// `jobs::create_job`); a clip given now is applied when the job has none yet.
+/// Returns the state and whether the job worker must be woken. See [`add`].
+pub fn add_item(conn: &mut Connection, args: AddToQueue) -> AppResult<(QueueState, bool)> {
     let singer = sessions::clean_name(&args.singer, "de quem canta")?;
-    let song_id = match (args.song_id.as_deref(), args.url.as_deref()) {
-        (Some(id), None) if args.original_url.is_none() => {
-            let song = library::get_available_song(conn, id)?;
-            if song.playable == Playable::No {
-                return Err(AppError::invalid_input(format!(
-                    "\"{}\" não toca neste computador.",
-                    song.title
-                )));
-            }
-            song.id
-        }
-        // ponytail: links wait for jobs.rs (T-016-04); the item will point at the job.
-        (None, Some(_)) => {
-            return Err(AppError::invalid_input(
-                "Adicionar links do YouTube à fila ainda não está disponível.",
-            ));
-        }
-        _ => {
-            return Err(AppError::invalid_input(
-                "Escolha uma música da biblioteca ou um link do YouTube.",
-            ));
-        }
-    };
+    // One transaction: a full queue or a bad clip leaves no job behind.
     let tx = conn.transaction()?;
     let session_id = session(&tx)?;
     let (queued, last): (i64, i64) = tx.query_row(
@@ -207,13 +207,50 @@ pub fn add_item(conn: &mut Connection, args: AddToQueue) -> AppResult<QueueState
             "A fila já tem {MAX_QUEUED} músicas esperando."
         )));
     }
+    let mut job_id = None;
+    let song_id = match (args.song_id.as_deref(), args.url.as_deref()) {
+        (Some(id), None) if args.original_url.is_none() => {
+            let song = library::get_available_song(&tx, id)?;
+            if song.playable == Playable::No {
+                return Err(AppError::invalid_input(format!(
+                    "\"{}\" não toca neste computador.",
+                    song.title
+                )));
+            }
+            Some(song.id)
+        }
+        (None, Some(url)) => {
+            let original = args.original_url.as_deref().map(str::trim);
+            let mut job = jobs::create_job(&tx, url, "", original)?;
+            if let Some(clip) = original
+                && job.original_url.is_none()
+                && !job.status.in_progress()
+            {
+                job = jobs::choose_original(&tx, job.id, clip)?;
+            }
+            job_id = Some(job.id);
+            None
+        }
+        _ => {
+            return Err(AppError::invalid_input(
+                "Escolha uma música da biblioteca ou um link do YouTube.",
+            ));
+        }
+    };
     tx.execute(
-        "INSERT INTO queue_items (session_id, position, song_id, singer_name, status, created_ms)
-         VALUES (?1, ?2, ?3, ?4, 'queued', ?5)",
-        (session_id, last + 1, &song_id, &singer, now_ms()),
+        "INSERT INTO queue_items (session_id, position, song_id, job_id, singer_name, status, created_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'queued', ?6)",
+        (session_id, last + 1, &song_id, job_id, &singer, now_ms()),
     )?;
     tx.commit()?;
-    queue_state(conn)
+    Ok((queue_state(conn)?, job_id.is_some()))
+}
+
+/// Wakes the job worker (same as `jobs::wake`, for any runtime).
+pub fn wake_jobs<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(signal) = app.try_state::<JobSignal>() {
+        signal.notify();
+    }
 }
 
 /// Adds an item and emits `queue://changed` (used by the IPC command and by the phone).
@@ -222,7 +259,10 @@ pub fn add<R: Runtime>(
     conn: &mut Connection,
     args: AddToQueue,
 ) -> AppResult<QueueState> {
-    let state = add_item(conn, args)?;
+    let (state, new_job) = add_item(conn, args)?;
+    if new_job {
+        wake_jobs(app);
+    }
     changed(app);
     Ok(state)
 }
@@ -534,7 +574,7 @@ mod tests {
     #[test]
     fn add_validates_and_appends() {
         let mut e = env();
-        let s = add_item(&mut e.conn, song("  Ana ", "s1")).unwrap();
+        let s = add_item(&mut e.conn, song("  Ana ", "s1")).unwrap().0;
         assert_eq!(view(&s), [("Ana".into(), "s1".into(), "queued".into())]);
         let it = &s.items[0];
         assert!(it.playable);
@@ -542,7 +582,7 @@ mod tests {
             (it.reference_status.as_str(), it.position, it.score),
             ("validated", 1, None)
         );
-        let s = add_item(&mut e.conn, song("Beto", "s3")).unwrap();
+        let s = add_item(&mut e.conn, song("Beto", "s3")).unwrap().0;
         assert_eq!(
             (s.items[1].position, s.items[1].reference_status.as_str()),
             (2, "none")
@@ -571,6 +611,109 @@ mod tests {
             )
             .is_err(),
             "unknown fields rejected"
+        );
+    }
+
+    const KARAOKE: &str = "https://www.youtube.com/watch?v=abcdefghijk";
+    const CLIP: &str = "https://youtu.be/CLIPclip123";
+
+    fn link(singer: &str, url: &str, clip: Option<&str>) -> AddToQueue {
+        AddToQueue {
+            singer: singer.into(),
+            song_id: None,
+            url: Some(url.into()),
+            original_url: clip.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn links_create_or_reuse_their_job_and_play_when_ready() {
+        let mut e = env();
+        let (s, wake) = add_item(&mut e.conn, link("Ana", KARAOKE, None)).unwrap();
+        assert!(wake);
+        let it = &s.items[0];
+        let job = it.job.clone().unwrap();
+        assert_eq!(job.status, jobs::JobStatus::Waiting);
+        assert_eq!((it.song_id.as_deref(), it.playable), (None, false));
+        assert_eq!(it.title, job.title, "job title until the song exists");
+        assert_eq!(start(&mut e.conn, it.id).unwrap_err().code, "invalid_input");
+
+        // Same video again (other URL form): same job, no clip yet → the clip given now applies.
+        let (s, _) = add_item(
+            &mut e.conn,
+            link("Beto", "https://youtu.be/abcdefghijk", Some(CLIP)),
+        )
+        .unwrap();
+        let j2 = s.items[1].job.clone().unwrap();
+        assert_eq!(j2.id, job.id);
+        assert_eq!(
+            j2.original_url.as_deref(),
+            Some("https://www.youtube.com/watch?v=CLIPclip123")
+        );
+
+        // Karaoke video in the library, waiting for a clip: playable, no reference yet.
+        e.conn
+            .execute(
+                "UPDATE song_jobs SET status = 'needs_original', song_id = 's3' WHERE id = ?1",
+                [job.id],
+            )
+            .unwrap();
+        let s = queue_state(&e.conn).unwrap();
+        assert_eq!(
+            (s.items[0].song_id.as_deref(), s.items[0].title.as_str()),
+            (Some("s3"), "s3")
+        );
+        assert!(s.items[0].playable);
+        // Clip being prepared: not playable again until the job ends.
+        e.conn
+            .execute(
+                "UPDATE song_jobs SET status = 'preparing' WHERE id = ?1",
+                [job.id],
+            )
+            .unwrap();
+        assert!(!queue_state(&e.conn).unwrap().items[0].playable);
+        e.conn
+            .execute(
+                "UPDATE song_jobs SET status = 'ready', song_id = 's2' WHERE id = ?1",
+                [job.id],
+            )
+            .unwrap();
+        let s = queue_state(&e.conn).unwrap();
+        assert_eq!(s.items[0].reference_status, "experimental");
+        let started = start(&mut e.conn, s.items[0].id).unwrap();
+        assert_eq!(started.song_id, "s2");
+    }
+
+    #[test]
+    fn bad_links_leave_nothing_behind() {
+        let mut e = env();
+        let jobs_count = |e: &Env| -> i64 {
+            e.conn
+                .query_row("SELECT COUNT(*) FROM song_jobs", [], |r| r.get(0))
+                .unwrap()
+        };
+        let err = |e: &mut Env, a: AddToQueue| add_item(&mut e.conn, a).unwrap_err().code;
+        assert_eq!(
+            err(&mut e, link("Ana", "https://example.com/x", None)),
+            "invalid_input"
+        );
+        assert_eq!(
+            err(&mut e, link("Ana", KARAOKE, Some(KARAOKE))),
+            "invalid_input"
+        );
+        assert_eq!(
+            err(&mut e, link("Ana", KARAOKE, Some("not a url"))),
+            "invalid_input"
+        );
+        assert_eq!(err(&mut e, link(" ", KARAOKE, None)), "invalid_input");
+        for i in 0..MAX_QUEUED {
+            add_item(&mut e.conn, song(&format!("P{i}"), "s1")).unwrap();
+        }
+        assert_eq!(err(&mut e, link("Ana", KARAOKE, None)), "invalid_input");
+        assert_eq!(jobs_count(&e), 0);
+        assert_eq!(
+            queue_state(&e.conn).unwrap().items.len(),
+            MAX_QUEUED as usize
         );
     }
 
@@ -757,7 +900,7 @@ mod tests {
     #[test]
     fn ipc_shapes_are_camel_case() {
         let mut e = env();
-        let s = add_item(&mut e.conn, song("Ana", "s1")).unwrap();
+        let s = add_item(&mut e.conn, song("Ana", "s1")).unwrap().0;
         let json = serde_json::to_value(&s).unwrap();
         let item = &json["items"][0];
         for key in [
