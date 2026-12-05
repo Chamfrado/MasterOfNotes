@@ -170,3 +170,16 @@ Critérios:
   Capturas novas (6 PNG) geradas pelo `e2e/docs` com letras inventadas. `configuracoes` passou a mostrar só o topo, porque a página inteira passa do limite de PNG. A mídia soma 12,7 MB.
 
   O CHANGELOG [Unreleased] tem o rascunho da 0.3.0.
+- 2026-12-05, Agente 1: T-018-16 em `review` (R4, "Gerar da voz").
+  - **Comando `generate_lyrics`:** mesma trava e mesmo token/cancelamento do `generate_reference`. Faz a separação (`intra_threads`), depois a voz → 16 kHz → o reconhecedor **único** do app (cache do `live.rs`, via `with_recognizer`). As etapas são separating → recognizing → saving.
+  - **Saída:** sem voz ou sem texto → `null`. Grava como `auto`/`experimental` com o idioma detectado (nunca há dica de idioma nem texto esperado). Fica ativa só se não houver outra fonte, pela regra do `store`.
+  - **Job:** na etapa `Lyrics`, se o LRCLIB não achou (ou o aceite está desligado), a música não tem letra e o modelo está instalado, ele reconhece a voz que o preparo guardou em memória. Para isso, `Prepared::Voice` ganhou `vocals` (movido, sem cópia). A voz é descartada no fim da etapa, sempre. O job nunca falha por causa da letra.
+  - **Privacidade:** a voz e a cópia de 16 kHz são descartadas antes de gravar; nenhum arquivo de áudio (teste confere a pasta).
+  - **Alterações combinadas fora dos meus arquivos:**
+    - `prepare.rs` (Agente 2): o campo `vocals`;
+    - `live.rs` (Agente 4): `Transcriber::transcribe_detecting` (com implementação padrão; o `Recognizer` real devolve o idioma), `load_recognizer`/`with_recognizer` `pub(crate)`, e o `finish_lyrics` passa a usar o `with_recognizer` (mesmo comportamento).
+  - **Testes:**
+    - `Transcriber` falso: gravação, prioridade, vazio → `None`, cancelado/falha, pasta sem arquivo novo;
+    - cache compartilhado;
+    - `#[ignore]` real (modelo fixado + ONNX Runtime) com voz sintética: a cadeia inteira rodou em 1,2 s.
+    - A detecção de idioma com fala real **não** foi exercitada.
