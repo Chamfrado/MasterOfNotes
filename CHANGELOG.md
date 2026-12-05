@@ -21,7 +21,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - **Modelo de reconhecimento de fala** (Whisper base, licença MIT, cerca de 222 MB): o app baixa o modelo em **Ajustes**, com o seu aceite, e confere cada arquivo antes de usar. O reconhecimento roda no seu computador, sem internet, em português e inglês.
 - No fim de uma música no modo letra, a tela **Analisando a letra…** confere as palavras. O **Resultado** mostra como a nota foi feita e o cartão **Letra: X de Y palavras**, linha por linha, com o que o app ouviu e o que faltou.
 - O **Ranking** ganhou o seletor **Pontuação** (**Só afinação**, **Afinação com letra**, **Combinada**): cada modo tem o seu ranking.
-- Com **Buscar letras na internet** ligado, a fila busca sozinha a letra das músicas do YouTube que ainda não têm.
+- A fila consegue sozinha a letra das músicas do YouTube que ainda não têm: busca no LRCLIB (com **Buscar letras na internet** ligado) e, se não achar, reconhece a letra na voz da própria música (com o modelo de fala instalado).
 
 ### Melhorado
 - Para valer ranking no modo letra, a letra precisa estar **validada**. Uma letra que você validou **nunca é trocada** por uma busca automática.

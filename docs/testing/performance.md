@@ -27,6 +27,8 @@ Dono: Agente 2. Metas: [strategy.md](strategy.md#performance-metas-a-medir-núme
 | `finish()`, cálculo | — | 0,03 ms (offline) / 0,05–0,15 ms (ao vivo) | ✅ |
 | `finish()`, total (inclui liberar o dispositivo) | — | **43–503 ms**, quase tudo dentro do cpal/WASAPI | ⚠️ proposta abaixo |
 | Com preparo de música em segundo plano (SPEC-016 R7) | áudio perdido < 5% (`MAX_MISSING_RATIO`), latência dentro das metas | máquina comum: até 0,49% e p99 até 9,1 ms; CPU 100% ocupada por outros: 2,96% (sem preparo: 3,46–5,11%) | ✅ com as correções da seção (e) |
+| Fim da música no modo letra: 4 min de voz reconhecidos (SPEC-019 R4, seção (f)) | ≤ 30 s com 3 threads, com a fila preparando | reconhecimento: 20–22 s sozinho, **22,6–29,5 s com a separação em paralelo**; carregar o modelo soma 1,6–2,6 s | ⚠️ no limite; o carregamento precisa sair do fim da música (seção (f)) |
+| Captura no modo letra (buffer de 16 kHz ligado) | sem regressão | CPU 2,87% contra 2,98%; p99 8,3 contra 6,5 ms; áudio perdido 0,14% contra 0,00% (5 min). Com preparo: 0,03% contra 0,39% | ✅ |
 
 ## (a) CPU e memória
 
@@ -185,6 +187,57 @@ Nesta carga, o laço de medição da latência também fica sem CPU: mais de 90%
   - O stream não se recuperou: não chegou mais áudio. O teste falhou com mensagem clara (`err.is_none()`) e sem travar.
   - A causa foi externa, e a rodada foi descartada. Por isso não há número para 6 threads sem spinning.
 - Só um computador. Máquinas com 4 núcleos ou menos ficam com 1 thread, e lá a separação deve ser mais lenta que o tempo real. Isso não foi medido.
+
+## (f) Modo letra: captura e fim da música (T-019-04, SPEC-019 R4)
+
+Medido em 2026-12-05, release, com a máquina do início deste documento. O app instalado do proprietário estava aberto e ocioso: as rodadas só começaram depois de 30 s com ele abaixo de 0,5 núcleo.
+
+### Captura com o buffer de 16 kHz
+
+A captura usa `PERF_LYRICS=1`, que liga o caminho real do modo letra: `Capture::start_tapped`, depois `Session::on_voice`, depois `speech::Resampler16k`, e o buffer vai para a memória. É o teste `perf_live_5_minutes_cpu_memory_and_tick_latency`.
+
+| Configuração | CPU do processo | Latência p50 / p95 / p99 / máx. | Áudio perdido | Ticks/s | Buffer de voz |
+|---|---|---|---|---|---|
+| 5 min, sem letra | 2,98% de um núcleo | 2,8 / 5,3 / 6,5 / 49,6 ms | 0,00% | 33,4 | — |
+| 5 min, com letra | 2,87% | 2,8 / 5,3 / 8,3 / 38,4 ms | 0,14% | 33,3 | 299,9 s, 19,2 MB |
+| 2 min, preparo em fundo, sem letra | — (270%, a separação) | 3,0 / 5,5 / 6,9 / 23,2 ms | 0,39% | 33,3 | — |
+| 2 min, preparo em fundo, com letra | — (268%) | 3,0 / 5,6 / 8,6 / 23,4 ms | 0,03% | 33,4 | 121,5 s, 19,2 MB |
+
+- O ring nunca descartou amostras.
+- O reamostrador não aparece na CPU: a diferença de ±0,1 ponto fica dentro do ruído entre rodadas.
+- O áudio perdido varia entre 0,00% e 0,39% nas duas configurações, muito abaixo do limite de 5%.
+- **Conclusão: sem regressão** ✅.
+
+### Fim da música: reconhecimento de 4 min de voz
+
+O harness é `crates/speech/examples/spike.rs`, com o modelo de `known_speech_models()` (base, encoder quantizado + decoder fp32), 3 threads (`intra_threads()`), sem spinning e sem arena. A entrada são 4 min de fala densa: JFK em laço, 589 tokens, mais do que uma letra cantada costuma ter (o pior caso).
+
+"Com separação" = o `Separator` rodando sem parar em outra thread do mesmo processo, também com 3 threads. É o cenário da fila preparando a próxima música.
+
+| Rodada | Sozinho: reconhecer / carregar / pico | Com separação: reconhecer / carregar / pico |
+|---|---|---|
+| 1 | 21,97 s / 1,62 s / 828 MB | 29,42 s / 2,41 s / 2 009 MB |
+| 2 | 21,55 s / 1,57 s / 829 MB | 29,48 s / 2,57 s / 2 005 MB |
+| 3 | 20,31 s / 1,64 s / 828 MB | 22,61 s / 1,97 s / 2 000 MB |
+
+Outros números:
+- A reamostragem da gravação inteira levaria 0,26–0,32 s, mas no app ela já acontece durante a captura (`Resampler16k`), então não entra no fim da música.
+- Por token: 19–21 ms sozinho, 20–29 ms com separação. O encoder leva ~0,8 s por janela de 30 s sozinho e ~1,0 s com separação.
+
+**Conclusão: ⚠️ no limite.**
+- Só o reconhecimento cabe nos 30 s nas 3 rodadas, mas por 0,5 s em duas delas.
+- Somando o carregamento do modelo (2,0–2,6 s com separação), o fim da música passa da meta: ~31,4–32 s.
+- Propostas, da mais simples para a mais complexa:
+  1. **Carregar o `Recognizer` uma vez por sessão no modo letra e reaproveitá-lo** entre as músicas. Ele ocupa ~0,4 GB residente ❓ e a meta fica só com o reconhecimento.
+  2. Carregar o modelo no início da música, em segundo plano. São ~2 s de CPU durante a captura, e a Lei 08 pede nada pesado durante a captura; isso precisa de uma medição própria.
+- Letras cantadas reais têm menos tokens que JFK em laço. O tempo cai junto com o número de tokens: o decoder é ~55% do total. Isso deve ser confirmado com as acapellas ⏳.
+
+### Limites (❓)
+
+- Uma máquina, 3 rodadas.
+- Nenhuma rodada mediu dois reconhecedores ao mesmo tempo. Esse caso vai existir com a T-018-16 (letra "auto" reconhecida no preparo, Agente 1): o fim da música e o preparo podem reconhecer juntos. Medir quando entrar.
+- A memória privada da rodada "preparo + letra" começou em 570 MB, contra 119 MB sem letra. A separação já tinha alocado antes do início da medição; não é o buffer de voz, que tem 19,2 MB.
+- Falta medir pelo caminho real do app (`live.rs` → `Recognizer`). Refazer quando o Agente 4 integrar.
 
 ## Melhorias opcionais (nenhuma meta exige)
 
