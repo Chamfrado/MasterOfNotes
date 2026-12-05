@@ -148,7 +148,7 @@ Letra inventada ("Canção da Manhã", Lei 19). O modelo de fala aparece com os 
 | letra-musica | P | Seção **Letra**: LRCLIB experimental com confiança 0,32 (aviso **Confira o tempo da letra**), **Música errada?**, 8 linhas, **Validar letra**, ajuste de tempo, os botões de uma música da biblioteca (sem **Legendas do YouTube**), **Outras versões (1)** aberto | `get_lyrics` = `LYRICS_VERSIONS` |
 | letra-buscar | P | Janela **Buscar letra** aberta por **Música errada?** | idem |
 | letra-analisando | P | **Analisando a letra…** com a barra em 60% | `finish_performance` atrasado 8 s + progresso pelo canal |
-| letra-resultado | P | Resultado combinado (79,5 = 70% de 82,4 + 30% de 73%), cartão **Letra: 24 de 33 palavras** aberto, com uma linha sem voz | `finish_performance` = `resultLyrics` |
+| letra-resultado | P | Resultado combinado (79,3 = 70% de 82,4 + 30% de 72%), cartão **Letra: 26 de 36 palavras** aberto, com uma linha sem voz e uma com "Palavras a mais: 3 (tiram pontos)" | `finish_performance` = `resultLyrics` |
 | letra-ranking | P | Ranking com o seletor **Pontuação** em Combinada | `lyricsScoring: combined` |
 
 Também foram regeneradas `detalhes-musica` (agora com a seção **Letra** vazia) e `configuracoes` (só o topo). O spec base passou a responder `get_lyrics` e `get_speech_model_status`.
