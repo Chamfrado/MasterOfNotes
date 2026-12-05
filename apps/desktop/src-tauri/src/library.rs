@@ -25,6 +25,8 @@ use crate::error::{AppError, AppResult};
 
 pub const EXTENSIONS: &[&str] = &["mp4", "mkv", "webm", "mov", "avi"];
 const CHUNK: u64 = 64 * 1024;
+/// Subfolder of the library where songs from YouTube links are saved.
+pub const YOUTUBE_DIR: &str = "YouTube";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +93,10 @@ pub struct Song {
     pub available: bool,
     /// "none" when there is no active melody reference.
     pub reference_status: String,
+    /// Normalized YouTube watch URL the file came from (SPEC-015).
+    pub source_url: Option<String>,
+    /// Official clip whose voice gave the reference (karaoke videos, SPEC-016 R4).
+    pub reference_source_url: Option<String>,
 }
 
 /// `update_song` patch. `artist: null` clears it; absent keys are left alone.
@@ -137,6 +143,12 @@ pub fn scan(
     let mut summary = ScanSummary::default();
     let mut files = Vec::new();
     walk(root, recursive, &mut files, &mut summary.skipped);
+    // Songs added from YouTube live in <root>/YouTube (SPEC-015): always part of the library.
+    // symlink_metadata: a link named YouTube is not followed (same rule as `walk`).
+    let yt = root.join(YOUTUBE_DIR);
+    if !recursive && std::fs::symlink_metadata(&yt).is_ok_and(|m| m.is_dir()) {
+        walk(&yt, false, &mut files, &mut summary.skipped);
+    }
     files.sort();
 
     // ponytail: sequential hashing (128 KiB read per new/changed file); add a small thread pool
@@ -413,7 +425,8 @@ fn apply(conn: &mut Connection, found: Vec<Found>) -> AppResult<LibraryChange> {
 
 const SONG_SELECT: &str =
     "SELECT s.id, s.path, s.file_name, s.title, s.artist, s.extension, s.size_bytes,
-    s.duration_ms, s.playable, s.available, COALESCE(r.status, 'none')
+    s.duration_ms, s.playable, s.available, COALESCE(r.status, 'none'), s.source_url,
+    s.reference_source_url
     FROM songs s LEFT JOIN melody_references r ON r.song_id = s.id AND r.active = 1";
 
 fn song_row(r: &rusqlite::Row) -> rusqlite::Result<Song> {
@@ -429,6 +442,8 @@ fn song_row(r: &rusqlite::Row) -> rusqlite::Result<Song> {
         playable: Playable::parse(&r.get::<_, String>(8)?),
         available: r.get(9)?,
         reference_status: r.get(10)?,
+        source_url: r.get(11)?,
+        reference_source_url: r.get(12)?,
     })
 }
 
@@ -558,6 +573,12 @@ mod tests {
         l2.write("sub/c.webm", b"ccc");
         let (s, _) = scan(&l2.db, l2.dir.path(), false).unwrap();
         assert_eq!(s.found, 1);
+        // ...but never the YouTube folder (SPEC-015), and not its subfolders.
+        l2.write("YouTube/y.mp4", b"yyy");
+        l2.write("YouTube/deeper/z.mp4", b"zzz");
+        let (s, _) = scan(&l2.db, l2.dir.path(), false).unwrap();
+        assert_eq!(s.found, 2);
+        assert!(l2.songs().iter().all(|s| s.source_url.is_none()));
     }
 
     #[test]
