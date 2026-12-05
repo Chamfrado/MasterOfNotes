@@ -48,7 +48,7 @@ Para a nota **valer ranking** com letra, a letra também precisa estar **validad
 
 O reconhecimento usa o **Whisper base (multilíngue)**, um modelo de reconhecimento de fala da OpenAI com licença MIT. O app baixa o modelo para você, com o seu aceite.
 
-![Cartão Pontuação da letra em Ajustes: os modos Desligado, Afinação só vale com a letra certa e Nota combinada (marcado), com a linha Exige o teste de vazamento aprovado; o aviso de que sem o modelo de fala as músicas valem só pela afinação; o interruptor Buscar letras na internet ligado; o texto de privacidade; e o modelo Whisper base (multilíngue) de 222 MB, licença MIT, idiomas pt e en, com a caixa de aceite e o botão Instalar modelo de fala.](media/letra-ajustes.png)
+![Cartão Pontuação da letra em Ajustes: os modos Desligado, Afinação só vale com a letra certa e Nota combinada (marcado), com a linha Exige o teste de vazamento aprovado; o aviso de que sem o modelo de fala as músicas valem só pela afinação; o interruptor Buscar letras na internet ligado; o texto de privacidade; e o modelo Whisper base (multilíngue) de 222 MB, licença MIT, idiomas pt e en, a Página do projeto no Hugging Face, o texto sobre a origem do download, a caixa de aceite e o botão Instalar modelo de fala.](media/letra-ajustes.png)
 
 1. Abra **Ajustes** e vá até **Pontuação da letra → Modelo de reconhecimento de fala**.
 2. Confira o nome, o tamanho (cerca de **222 MB**), a **Licença** e os **Idiomas**. Se quiser, abra a **Página do projeto**.
@@ -56,7 +56,7 @@ O reconhecimento usa o **Whisper base (multilíngue)**, um modelo de reconhecime
 4. Clique em **Instalar modelo de fala**. A barra mostra o download, e o botão fica *"Baixando e conferindo…"*.
 5. No fim aparece *"Modelo Whisper base (multilíngue) instalado."*, com a data da instalação.
 
-O app baixa o modelo sempre do mesmo endereço e confere cada arquivo (tamanho e SHA-256) antes de usar. Um arquivo diferente do esperado é recusado e nada fica instalado. Para tirar o modelo, clique em **Remover modelo de fala**. Isso só não é possível durante uma análise: espere ela terminar.
+O app baixa o modelo sempre do mesmo lugar, da conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT), e confere cada arquivo (tamanho e SHA-256) antes de usar. Um arquivo diferente do esperado é recusado e nada fica instalado. Para tirar o modelo, clique em **Remover modelo de fala**. Isso só não é possível durante uma análise: espere ela terminar.
 
 O modelo reconhece **português e inglês**.
 
@@ -105,7 +105,7 @@ No fim do preparo de cada [música do YouTube](15-musicas-do-youtube.md) que ain
 1. Com **Buscar letras na internet** ligado, busca no LRCLIB.
 2. Se o LRCLIB não achar (ou se a busca estiver desligada) e o [modelo de fala](#instalar-o-modelo-de-fala) estiver instalado, reconhece a letra na voz que acabou de separar, como em [Gerar da voz](#gerar-da-voz). Essa letra entra como **Reconhecida da voz da música**, **Experimental**, com o idioma detectado: confira e valide antes de cantar valendo.
 
-Se alguém terminar de cantar enquanto isso, quem cantou tem prioridade: a fila desiste da letra automática dessa música. Depois, use **Buscar letra**, **Legendas do YouTube** ou **Colar letra**.
+Quem canta tem prioridade sobre o reconhecedor. Se alguém estiver cantando no modo letra quando a fila chega no passo 2, ela **pula a letra pela voz** dessa música, e a música fica pronta na hora, sem letra. O mesmo vale se o reconhecimento já tiver começado e alguém terminar de cantar: a fila para. Nesses casos, dê a letra depois com **Buscar letra**, **Legendas do YouTube** ou **Colar letra** (o **Gerar da voz** não existe nas músicas do YouTube).
 
 **Música errada?** Se a letra encontrada é de outra música, clique em **Música errada?**, ao lado da fonte. Corrija o título e o artista e busque de novo. Títulos de vídeo com "(Karaokê)", "(Clipe Oficial)" e coisas do tipo já são limpos pelo app, mas às vezes o artista vem errado.
 
@@ -141,7 +141,7 @@ Reconhecer a voz de uma música é mais difícil que reconhecer uma pessoa falan
 **Colar letra** (ou **Editar**, se já existe uma letra) abre uma caixa de texto:
 
 - escreva **uma linha de texto para cada linha cantada**;
-- escolha o **Idioma** (ou **Não sei / detectar**);
+- escolha o **Idioma** (ou **Não sei / detectar**: o app deduz pelo texto, veja [Como o app confere as palavras](#como-o-app-confere-as-palavras));
 - clique em **Salvar**.
 
 Você não precisa digitar tempos: *"O app acerta o tempo sozinho; depois confira e ajuste."*
@@ -173,6 +173,8 @@ Em **Ajustar tempo (ms)**, digite quanto mover a letra inteira, em milissegundos
 
 Cada ajuste cria uma versão nova da letra, que volta a ser **experimental**: valide de novo depois de ajustar.
 
+Numa letra que veio de um **arquivo UltraStar**, mudar o offset da [referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo) também move a letra, e ela volta a ser **Experimental**.
+
 ### Validar
 
 Quando o texto e o tempo estiverem certos, clique em **Validar letra**. *No modo letra, o ranking só vale com a letra validada.*
@@ -197,11 +199,13 @@ Com o modo ligado e tudo pronto, o player mostra o selo **Modo letra**. Se falta
 
 Cante normalmente. Durante a música o app **não** reconhece nada, para não pesar no computador: ele só guarda a sua voz na memória.
 
-![Tela Analisando a letra… sobre o player, com a barra de progresso e o texto "Conferindo as palavras que você cantou. Isso leva alguns segundos."](media/letra-analisando.png)
+![Tela Analisando a letra… sobre o player, com a barra de progresso, o texto "Conferindo as palavras que você cantou. Isso leva alguns segundos." e o botão Pular análise da letra.](media/letra-analisando.png)
 
 No fim da música aparece **Analisando a letra…**, com uma barra de progresso. Costuma levar alguns segundos, e menos de meio minuto numa música de 4 minutos. Nesse tempo, **Esc** não sai da tela, para a nota não se perder. Na [fila](16-fila-e-celular.md), o **Voltar para a fila** só aparece depois da análise.
 
-Se a análise falhar, a apresentação é gravada **só com a nota de afinação**, e o Resultado avisa: *"A análise da letra falhou: a apresentação foi gravada só com a nota de afinação."*
+Para não esperar, clique em **Pular análise da letra**. A apresentação é gravada **só com a nota de afinação**, e o Resultado mostra o motivo: *"A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação."*
+
+Se a análise falhar, acontece o mesmo, e o Resultado avisa: *"A análise da letra falhou: a apresentação foi gravada só com a nota de afinação."*
 
 ## O resultado
 
@@ -229,22 +233,27 @@ Além das regras de sempre (referência validada, teste de vazamento, mesma difi
 - só aceita apresentações com a **letra validada**;
 - compara só notas feitas com a **mesma versão da letra**. Depois de editar ou ajustar o tempo, as notas antigas ficam como *Versão anterior*, como acontece quando a referência muda.
 
-O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) usa a nota final de cada apresentação, seja qual for o modo.
+O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) e a classificação da [Festa e do Desafio](08-modos-de-jogo.md) usam a nota final de cada apresentação, seja qual for o modo.
 
 ## Como o app confere as palavras
 
 - **Acentos, maiúsculas e pontuação não importam**: "Coração!" e "coracao" são a mesma palavra.
 - **Pequenas diferenças passam**: uma palavra conta como certa se for **parecida o bastante** com a esperada. Um "pra" no lugar de "para" ou um "cantano" no lugar de "cantando" costuma passar. Uma palavra trocada por outra, não.
-- **A ordem importa**: as palavras certas precisam vir na ordem da letra.
+- **A ordem importa**: as palavras ouvidas são casadas com as da letra **na ordem**.
+- **Cada palavra ouvida vale uma vez só**: se a linha tem "amor, amor" e você cantou "amor" uma vez, conta uma.
+- **Palavras a mais custam**: palavras ouvidas que não estão na linha tiram pontos dela. Assim, despejar palavras soltas não completa a letra.
 - **Só conta quando você está cantando**: numa linha em que o microfone quase não ouviu a sua voz, nenhuma palavra conta. Assim, um resto da voz original vazando pelas caixas não dá pontos.
 - **O app não "sopra" a letra para o reconhecedor.** Ele reconhece o que ouviu sem saber o que deveria ouvir, e só depois compara. Se ele soubesse a letra, tenderia a "ouvir" a letra certa mesmo de quem não cantou.
+- **Só o idioma vai para o reconhecedor**, para ele ouvir no idioma certo. O app deduz o idioma (português, inglês ou espanhol) pelas palavras da letra, ou pelo `#LANGUAGE` de um arquivo UltraStar. Se não der para saber, o reconhecedor detecta sozinho.
 - **A conta é sempre a mesma**: o texto reconhecido fica gravado, e a nota da letra pode ser refeita a partir dele, sem o modelo.
 
 ### Limites
 
 - Só **português e inglês**.
 - Voz muito rouca, gritada ou abafada, sotaque forte e rap muito rápido confundem o reconhecedor. Ele erra com qualquer pessoa, não só com você.
+- Um refrão muito repetitivo ("na na na…") pode não contar na letra: o reconhecedor se perde fácil em repetições.
 - Uma letra errada ou fora do tempo tira pontos de quem cantou certo. Por isso vale a pena validar a letra.
+- Na **Festa** e no **Desafio**, a classificação usa a nota final de cada apresentação. Com o modo letra ligado em só parte delas (por exemplo, uma música sem letra), notas com e sem letra entram na mesma conta, como no placar da noite.
 
 ## Privacidade
 
@@ -254,7 +263,7 @@ O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) usa 
 - **O que sai do computador:**
   - **Buscar letra**: só o **título, o artista e a duração** da música vão para o LRCLIB, e só com **Buscar letras na internet** ligado. Sua voz e suas notas nunca saem.
   - **Legendas do YouTube**: o yt-dlp pede a legenda ao YouTube, que fica sabendo qual vídeo foi consultado.
-  - **Instalar modelo de fala**: o app baixa o modelo uma vez, com o seu aceite. Depois disso, o reconhecimento roda sem internet.
+  - **Instalar modelo de fala**: o app baixa o modelo uma vez, com o seu aceite, da conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT). Depois disso, o reconhecimento roda sem internet.
 
 Veja também a página [Privacidade](12-privacidade.md).
 

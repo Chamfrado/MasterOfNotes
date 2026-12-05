@@ -213,3 +213,7 @@ Critérios:
   - **#18:**
     - O texto de uso da internet (dica em Ajustes → Atualizações e card da Home) passou a dizer "O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala)".
     - A origem do modelo de fala deixou de ser "o site oficial". Agora diz: conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT).
+- 2026-12-05, Agente 5: guia do usuário depois da QA da v0.3.0 (T-018-15, `agent-5/qa-docs`).
+  - Caps. 02, 10, 12 e 13: "só usa a internet quando você pede ou liga a opção"; LRCLIB sozinho no preparo, com o aceite ligado; origem do modelo de fala (onnx-community no Hugging Face).
+  - Cap. 17 + FAQ: **Pular análise da letra**; a fila pula a letra pela voz com alguém cantando no modo letra; idioma deduzido (pt/en/es, `#LANGUAGE`); a letra do UltraStar segue o offset (também no cap. 05); novos limites (refrão repetitivo, Festa/Desafio); regras de comparação (ordem, cada palavra ouvida uma vez, palavras a mais custam), sem números.
+  - Capturas refeitas: inicio-primeira-vez, letra-ajustes, letra-analisando. CHANGELOG [Unreleased] atualizado.

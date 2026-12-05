@@ -4,7 +4,7 @@
 
 Abra o **Master Of Notes** pelo menu Iniciar ou pelo atalho da Área de Trabalho. A primeira tela é o **Início**.
 
-![Tela Início na primeira vez: título "Cante. Afine. Suba no ranking.", os botões Escolher música e Configurar microfone, a pergunta sobre verificar atualizações com os botões Agora não e Sim, verificar, e os passos Biblioteca e Microfone ainda pendentes.](media/inicio-primeira-vez.png)
+![Tela Início na primeira vez: título "Cante. Afine. Suba no ranking.", os botões Escolher música e Configurar microfone, a pergunta sobre verificar atualizações ("O app só usa a internet quando você pede ou liga a opção…") com os botões Agora não e Sim, verificar, e os passos Biblioteca e Microfone ainda pendentes.](media/inicio-primeira-vez.png)
 
 ## O menu do topo
 
@@ -27,7 +27,7 @@ Para voltar à tela anterior, aperte **Esc**.
 Na primeira vez, o Início pergunta: *"Quer que o Master Of Notes verifique se há versão nova ao abrir?"*
 
 - **Sim, verificar**: toda vez que você abrir o app, ele consulta a internet para ver se há versão nova. Se houver, só avisa. Nada é instalado sem você confirmar.
-- **Agora não**: o app não procura atualizações sozinho. Você ainda pode procurar quando quiser, em **Ajustes → Verificar agora**. (Fora isso, o app só usa a internet quando você pede: para [baixar músicas do YouTube](15-musicas-do-youtube.md), [buscar letras](17-pontuacao-pela-letra.md#buscar-letra-lrclib) e [baixar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala). Veja [Privacidade](12-privacidade.md#internet).)
+- **Agora não**: o app não procura atualizações sozinho. Você ainda pode procurar quando quiser, em **Ajustes → Verificar agora**. (Fora isso, o app só usa a internet quando você pede ou liga a opção: para [baixar músicas do YouTube](15-musicas-do-youtube.md), [buscar letras](17-pontuacao-pela-letra.md#buscar-letra-lrclib) e [baixar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala). Veja [Privacidade](12-privacidade.md#internet).)
 
 A pergunta aparece uma vez só. Para mudar de ideia depois, use a opção **Verificar atualizações ao abrir** em [Ajustes](10-ajustes-e-modo-tv.md).
 

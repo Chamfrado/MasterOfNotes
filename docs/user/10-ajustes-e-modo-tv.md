@@ -26,7 +26,7 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 ## Atualizações
 
-- **Verificar atualizações ao abrir**: *o app procura uma versão nova toda vez que abre. Nada é instalado sem você confirmar.* Desligado por padrão. (Os outros usos da internet, sempre por ação sua, estão em [Privacidade](12-privacidade.md#internet).)
+- **Verificar atualizações ao abrir**: *o app procura uma versão nova toda vez que abre. Nada é instalado sem você confirmar.* Desligado por padrão. *O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala).* (Os detalhes estão em [Privacidade](12-privacidade.md#internet).)
 - **Verificar agora**: procura uma versão nova neste momento. Veja [Atualizações](11-atualizacoes.md).
 
 ## Referência automática

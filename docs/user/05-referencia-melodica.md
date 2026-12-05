@@ -185,6 +185,8 @@ O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem u
 
 Salvar um novo offset volta a referência para **experimental**, porque o alinhamento mudou e precisa ser conferido de novo.
 
+Numa referência **UltraStar**, a [letra](17-pontuacao-pela-letra.md#a-letra-da-música) que veio no arquivo se move junto com o offset e também volta a ser **Experimental**: valide de novo as duas. Uma letra de outra fonte (LRCLIB, colada…) não se move.
+
 ### Alinhar automaticamente
 
 Em vez de procurar o offset à mão, clique em **Alinhar automaticamente**, no cartão do offset. O app extrai o áudio do vídeo (*"Extraindo áudio do vídeo…"*), compara as notas da referência com a música (*"Calculando o alinhamento…"*) e **propõe** um offset, por exemplo: *"Proposta: +1200 ms (confiança 92%). A prévia já usa esse valor."* Funciona com qualquer referência (MIDI, JSON, Cantada ou Extraída) e não precisa do modelo de separação.

@@ -17,16 +17,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - **Colar letra** / **Editar**;
   - importar um arquivo **UltraStar**, que agora traz também a letra.
 
-  O app acerta o tempo das linhas sozinho. Você pode **adiantar** ou **atrasar** a letra, **validar** e voltar a uma versão anterior.
+  O app acerta o tempo das linhas sozinho e deduz o idioma (português, inglês ou espanhol) pelo texto, para o reconhecedor ouvir no idioma certo. Numa referência UltraStar, mudar o offset leva a letra junto. Você pode **adiantar** ou **atrasar** a letra, **validar** e voltar a uma versão anterior.
 - **Modelo de reconhecimento de fala** (Whisper base, licença MIT, cerca de 222 MB): o app baixa o modelo em **Ajustes**, com o seu aceite, e confere cada arquivo antes de usar. O reconhecimento roda no seu computador, sem internet, em português e inglês.
 - No fim de uma música no modo letra, a tela **Analisando a letra…** confere as palavras. O **Resultado** mostra como a nota foi feita e o cartão **Letra: X de Y palavras**, linha por linha, com o que o app ouviu e o que faltou.
 - O **Ranking** ganhou o seletor **Pontuação** (**Só afinação**, **Afinação com letra**, **Combinada**): cada modo tem o seu ranking.
-- A fila consegue sozinha a letra das músicas do YouTube que ainda não têm: busca no LRCLIB (com **Buscar letras na internet** ligado) e, se não achar, reconhece a letra na voz da própria música (com o modelo de fala instalado).
+- A fila consegue sozinha a letra das músicas do YouTube que ainda não têm: busca no LRCLIB (com **Buscar letras na internet** ligado) e, se não achar, reconhece a letra na voz da própria música (com o modelo de fala instalado). Se alguém estiver cantando no modo letra, esse reconhecimento é pulado, e a música fica pronta na hora.
 
 ### Melhorado
 - Para valer ranking no modo letra, a letra precisa estar **validada**. Uma letra que você validou **nunca é trocada** por uma busca automática.
 - O modo letra exige o **teste de vazamento** aprovado, para que a voz do cantor original vazando pelas caixas não conte como se você tivesse cantado.
-- Se faltar algo (letra, modelo ou teste de vazamento), a música vale só pela afinação, e o player explica o motivo. Se a análise da letra falhar, a apresentação é gravada só com a nota da afinação.
+- Se faltar algo (letra, modelo ou teste de vazamento), a música vale só pela afinação, e o player explica o motivo. Se a análise da letra falhar, a apresentação é gravada só com a nota da afinação. O mesmo vale com **Pular análise da letra**, para quem não quer esperar.
 
 ### Alterado
 - **Esta versão atualiza o banco de dados do app.** Antes, ele guarda uma cópia de segurança (`masterofnotes.db.bak-v4`). Depois de atualizar, versões anteriores não abrem mais o banco.
