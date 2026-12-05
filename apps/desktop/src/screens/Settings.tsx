@@ -140,7 +140,7 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
         <h2 className="font-display text-2xl font-semibold">Atualizações</h2>
         <Toggle
           label="Verificar atualizações ao abrir"
-          hint="Nada é instalado sem você confirmar. Os outros usos da internet (YouTube, letras, modelo de fala) só acontecem quando você pede."
+          hint="Nada é instalado sem você confirmar. O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala)."
           checked={s.autoCheckUpdates}
           onChange={(v) => patch({ autoCheckUpdates: v })}
         />
@@ -428,7 +428,7 @@ function LyricsScoring({
             </ul>
           )}
           <p className="text-sm text-muted">
-            O app baixa o modelo do site oficial e confere o arquivo antes de usar. O reconhecimento roda no seu PC, sem internet.
+            O app baixa o modelo da conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT) e confere cada arquivo antes de usar. O reconhecimento roda no seu PC, sem internet.
           </p>
           <label className="flex min-h-12 cursor-pointer items-start gap-4">
             <input

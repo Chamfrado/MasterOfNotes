@@ -284,11 +284,15 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       return j;
     };
     // ---------- SPEC-018 helpers (lyrics.rs stand-ins) ----------
+    let analyzing = false; // finish_performance is running the lyrics analysis
+    let cancelled = false; // abort_performance arrived meanwhile
+    const LYRICS_CANCELLED = "A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação."; // live.rs
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     /** Channel<T>: sends each value in order, with a pause, like a long Rust job reporting progress. Once per channel (index restarts at 0). */
-    const progress = async <T,>(channel: unknown, values: T[]) => {
+    const progress = async <T,>(channel: unknown, values: T[], stop = () => false) => {
       let index = 0;
       for (const message of values) {
+        if (stop()) return;
         runCallback((channel as { id: number }).id, { index: index++, message });
         await sleep(opts.lyricsStepMs);
       }
@@ -561,10 +565,17 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           return started;
         }),
       sync_performance: () => null,
-      abort_performance: () => tx((db) => void (db.active = null)),
+      // live.rs: during the analysis the run is already taken; abort only cancels the analysis (pitch-only run).
+      abort_performance: () => {
+        if (analyzing) cancelled = true;
+        else tx((db) => void (db.active = null));
+      },
       finish_performance: async ({ onLyricsProgress }) => {
         const mode = load().active?.lyricsMode;
-        if (mode && mode !== "off") await progress(onLyricsProgress, [0, 0.5, 1]); // R7: analysis at the end
+        cancelled = false;
+        analyzing = true;
+        if (mode && mode !== "off") await progress(onLyricsProgress, [0, 0.5, 1], () => cancelled); // R7: analysis at the end
+        analyzing = false;
         return tx((db): PerformanceOutcome => {
           const songId = db.active?.captureSongId;
           if (songId) {
@@ -582,7 +593,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           const started = db.active;
           const competitive = started?.competitive ?? true;
           db.active = null;
-          const lyrics = mode && mode !== "off" && lyricsOf && !opts.lyricsFailure ? lyricsResult(lyricsOf, mode, pitchScore) : null;
+          const lyrics = mode && mode !== "off" && lyricsOf && !opts.lyricsFailure && !cancelled ? lyricsResult(lyricsOf, mode, pitchScore) : null;
           const final = !lyrics ? pitchScore : lyrics.mode === "combined" ? 0.7 * pitchScore + 30 * lyrics.ratio : pitchScore * lyrics.ratio; // ❓ gate approximated per run
           const score = Math.round(final * 10) / 10;
           const s = db.sessions.find((x) => x.rounds.some((r) => r.id === roundId));
@@ -612,7 +623,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
             exploratory: null,
             personalBest: null,
             songRecord: null,
-            lyricsReason: mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : (started?.lyricsReason ?? null),
+            lyricsReason: mode && mode !== "off" && cancelled ? LYRICS_CANCELLED : mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : (started?.lyricsReason ?? null),
           };
         });
       },

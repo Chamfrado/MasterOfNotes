@@ -206,3 +206,10 @@ Critérios:
   - **#14:** uma cue VTT depois de 24 h é descartada antes do `as u32`, e o fim é limitado a 10 s após o início.
   - **#16:** se a gravação da letra do UltraStar falhar, o erro vai para o log e o import devolve a referência.
   - **Fora dos meus arquivos:** só o teste do pulo em `live.rs`, que substituiu `background_recognition_waits_for_the_singer`.
+- 2026-12-05, Agente 3: itens da QA independente (T-018-13, `agent-3/lyrics-skip-analysis`).
+  - **#15:** a tela "Analisando a letra…" ganhou o botão **Pular análise da letra**. Ele chama `abortPerformance()`. O backend cancela a análise e grava a apresentação só com a nota de afinação, com o `lyricsReason` "A análise da letra foi cancelada…", que aparece no Resultado.
+    - O fake agora age como o `live.rs`: durante a análise, o abort só cancela a análise e não descarta a apresentação.
+    - Testes: um teste unitário no Player e um E2E novo (com axe).
+  - **#18:**
+    - O texto de uso da internet (dica em Ajustes → Atualizações e card da Home) passou a dizer "O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala)".
+    - A origem do modelo de fala deixou de ser "o site oficial". Agora diz: conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT).
