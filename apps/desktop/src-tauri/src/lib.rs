@@ -13,6 +13,7 @@ mod queue;
 mod reference;
 mod sessions;
 mod settings;
+mod speech_model;
 mod tools;
 mod youtube;
 
@@ -138,6 +139,9 @@ pub fn run() {
             tools::install_tools,
             tools::update_yt_dlp,
             tools::remove_tools,
+            speech_model::get_speech_model_status,
+            speech_model::install_speech_model,
+            speech_model::remove_speech_model,
             youtube::search_youtube,
             jobs::cmd::add_youtube_song,
             jobs::cmd::list_song_jobs,

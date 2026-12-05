@@ -161,14 +161,14 @@ fn status(conn: &Connection, dir: &Path) -> AppResult<ToolsStatus> {
 fn download_failed() -> AppError {
     AppError::new(
         "download_failed",
-        "Não foi possível baixar as ferramentas. Verifique a conexão com a internet e tente de novo.",
+        "Não foi possível concluir o download. Verifique a conexão com a internet e tente de novo.",
     )
 }
 
 fn checksum_mismatch() -> AppError {
     AppError::new(
         "tool_checksum_mismatch",
-        "O download das ferramentas veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo.",
+        "O download veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo.",
     )
 }
 
@@ -252,7 +252,8 @@ fn tools_io(e: std::io::Error) -> AppError {
     }
 }
 
-fn http_client() -> AppResult<reqwest::Client> {
+/// HTTPS-only client with the app's generic User-Agent (tools, speech model, LRCLIB).
+pub fn http_client() -> AppResult<reqwest::Client> {
     // reqwest is built without a default crypto provider (same setup as the updater plugin).
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -269,19 +270,34 @@ fn http_client() -> AppResult<reqwest::Client> {
         })
 }
 
-/// Streams `t.url` into `dest`, never past the pinned size.
 async fn download(
     client: &reqwest::Client,
     t: &Pinned,
     dest: &Path,
     progress: &(dyn Fn(ToolsProgress) + Sync),
 ) -> AppResult<()> {
+    let tool = t.name;
+    download_capped(client, t.url, t.size, dest, &|fraction| {
+        progress(ToolsProgress { tool, fraction })
+    })
+    .await
+}
+
+/// Streams `url` into `dest`, never past `size` bytes (the pinned size); `progress` gets the
+/// fraction of this file at most every 1%. Shared by the tools and the speech model.
+pub async fn download_capped(
+    client: &reqwest::Client,
+    url: &str,
+    size: u64,
+    dest: &Path,
+    progress: &(dyn Fn(f32) + Sync),
+) -> AppResult<()> {
     let net = |e: reqwest::Error| {
-        log::warn!("tool download {} failed: {e}", t.url);
+        log::warn!("download {url} failed: {e}");
         download_failed()
     };
     let mut resp = client
-        .get(t.url)
+        .get(url)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
@@ -291,17 +307,14 @@ async fn download(
     let mut last = -1f32;
     while let Some(chunk) = resp.chunk().await.map_err(net)? {
         got += chunk.len() as u64;
-        if got > t.size {
-            log::warn!("tool download {} larger than pinned", t.url);
+        if got > size {
+            log::warn!("download {url} larger than pinned");
             return Err(checksum_mismatch());
         }
         file.write_all(&chunk)?;
-        let fraction = got as f32 / t.size as f32;
-        if fraction - last >= 0.01 || got == t.size {
-            progress(ToolsProgress {
-                tool: t.name,
-                fraction,
-            });
+        let fraction = got as f32 / size as f32;
+        if fraction - last >= 0.01 || got == size {
+            progress(fraction);
             last = fraction;
         }
     }
@@ -310,9 +323,14 @@ async fn download(
 }
 
 fn verify(file: &Path, t: &Pinned) -> AppResult<()> {
-    let size = std::fs::metadata(file)?.len();
-    if size != t.size || song_analysis::sha256_file(file)? != t.sha256 {
-        log::warn!("{} failed verification ({size} bytes)", t.url);
+    verify_file(file, t.size, t.sha256)
+}
+
+/// Size, then SHA-256, against the pinned values. Err `tool_checksum_mismatch`.
+pub fn verify_file(file: &Path, size: u64, sha256: &str) -> AppResult<()> {
+    let got = std::fs::metadata(file)?.len();
+    if got != size || song_analysis::sha256_file(file)? != sha256 {
+        log::warn!("{} failed verification ({got} bytes)", file.display());
         return Err(checksum_mismatch());
     }
     Ok(())
@@ -509,6 +527,60 @@ pub async fn remove_tools(app: AppHandle) -> AppResult<()> {
     let _busy = BusyGuard::acquire()?;
     remove_dir(&tools_dir(&app)?)?;
     write_setting(&mut lock(app.state::<AppState>().db()?), None)
+}
+
+/// Local HTTP for download/LRCLIB tests (no network).
+#[cfg(test)]
+pub mod test_http {
+    use std::io::{BufRead, BufReader, Write};
+
+    /// Serves `files` (request target → (status, body)) on 127.0.0.1 for `requests`
+    /// requests (HTTP/1.1, one per connection). Unknown targets get 404. Returns the base URL.
+    pub fn serve_status(files: Vec<(String, u16, Vec<u8>)>, requests: usize) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(requests).flatten() {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                let _ = reader.read_line(&mut line);
+                let target = line.split_whitespace().nth(1).unwrap_or("").to_owned();
+                let mut header = String::new();
+                while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+                    header.clear();
+                }
+                let (status, body) = files
+                    .iter()
+                    .find(|(t, ..)| *t == target)
+                    .map_or((404, Vec::new()), |(_, s, b)| (*s, b.clone()));
+                let mut stream = reader.into_inner();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(&body);
+            }
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// `serve_status` with 200 for every listed path.
+    pub fn serve(files: Vec<(&'static str, Vec<u8>)>, requests: usize) -> String {
+        let files = files
+            .into_iter()
+            .map(|(p, b)| (p.to_owned(), 200, b))
+            .collect();
+        serve_status(files, requests)
+    }
+
+    /// Plain-HTTP client for the local server (production uses `http_client`, HTTPS only).
+    pub fn client() -> reqwest::Client {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+        reqwest::Client::builder().build().unwrap()
+    }
 }
 
 // ---------- processes ----------
