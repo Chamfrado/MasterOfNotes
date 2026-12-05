@@ -188,3 +188,10 @@ Critérios:
   - **Durante o reconhecimento:** o `finish_lyrics` liga a flag `preempt` (RAII) antes de pegar o reconhecedor, e o reconhecimento do job usa como cancelamento "cancel do job OU preempt". Preemptado, a etapa da letra é abandonada (só log, sem nova tentativa); o "Gerar da voz" continua disponível.
   - **Teste:** com um `Transcriber` falso que gira até ser cancelado, o `finish_lyrics` pega o lock na hora. Sem o preempt, o mesmo teste falha mostrando os 10 s de espera.
   - **Achado no caminho:** se o reconhecedor entrasse em pânico, o vigia do cancelamento prendia o job para sempre. Agora ele termina por um guard de drop.
+- 2026-12-05, Agente 3: itens da QA independente (T-018-13, `agent-3/lyrics-skip-analysis`).
+  - **#15:** a tela "Analisando a letra…" ganhou o botão **Pular análise da letra**. Ele chama `abortPerformance()`. O backend cancela a análise e grava a apresentação só com a nota de afinação, com o `lyricsReason` "A análise da letra foi cancelada…", que aparece no Resultado.
+    - O fake agora age como o `live.rs`: durante a análise, o abort só cancela a análise e não descarta a apresentação.
+    - Testes: um teste unitário no Player e um E2E novo (com axe).
+  - **#18:**
+    - O texto de uso da internet (dica em Ajustes → Atualizações e card da Home) passou a dizer "O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala)".
+    - A origem do modelo de fala deixou de ser "o site oficial". Agora diz: conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT).
