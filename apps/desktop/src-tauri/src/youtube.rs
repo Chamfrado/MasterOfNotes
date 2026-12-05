@@ -15,7 +15,7 @@ use crate::commands::blocking;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{Song, YOUTUBE_DIR, content_id, get_song};
-use crate::tools::{ProcError, Tools, ToolsInUse, command, installed, run};
+use crate::tools::{ProcError, Tools, ToolsInUse, command, installed, read_to_end, run};
 
 /// Mirrors `YoutubeResult` in ipc.ts.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -487,6 +487,142 @@ pub fn download_audio(
     fetch(tools, url, dir, &["-f", AUDIO_FORMAT], progress, cancel).map(|(file, _)| file)
 }
 
+// ---------- captions (SPEC-018 R3) ----------
+
+/// A caption track of the video, in WebVTT.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Captions {
+    /// Base language ("pt" / "en").
+    pub language: String,
+    /// Automatic speech recognition (not typed by a person).
+    pub auto: bool,
+    pub vtt: String,
+}
+
+#[derive(Deserialize)]
+struct CaptionInfo {
+    language: Option<String>,
+    #[serde(default)]
+    subtitles: std::collections::HashMap<String, serde::de::IgnoredAny>,
+    #[serde(default)]
+    automatic_captions: std::collections::HashMap<String, serde::de::IgnoredAny>,
+}
+
+fn base_lang(key: &str) -> String {
+    key.split(['-', '_'])
+        .next()
+        .unwrap_or(key)
+        .to_ascii_lowercase()
+}
+
+/// Which track to fetch: (key, auto, base language). Only the video's ORIGINAL language, pt or
+/// en: a typed track first, else its automatic recognition (`<lang>-orig`, else `<lang>`).
+/// YouTube also lists ~150 machine translations as automatic captions: never those.
+fn choose_captions(
+    language: Option<&str>,
+    manual: &[String],
+    auto: &[String],
+) -> Option<(String, bool, String)> {
+    let supported = |l: &str| l == "pt" || l == "en";
+    let original = language.map(base_lang).or_else(|| {
+        auto.iter()
+            .find(|k| k.ends_with("-orig"))
+            .map(|k| base_lang(k))
+    });
+    let Some(lang) = original else {
+        // Unknown language: only a typed pt/en track (a person wrote it).
+        let mut typed: Vec<&String> = manual.iter().filter(|k| supported(&base_lang(k))).collect();
+        typed.sort();
+        return typed.first().map(|k| ((*k).clone(), false, base_lang(k)));
+    };
+    if !supported(&lang) {
+        return None;
+    }
+    let mut typed: Vec<&String> = manual.iter().filter(|k| base_lang(k) == lang).collect();
+    typed.sort();
+    if let Some(k) = typed.first() {
+        return Some(((*k).clone(), false, lang));
+    }
+    [format!("{lang}-orig"), lang.clone()]
+        .into_iter()
+        .find(|k| auto.contains(k))
+        .map(|k| (k, true, lang))
+}
+
+const CAPTIONS_TIMEOUT: Duration = Duration::from_secs(60);
+const INFO_MAX_OUTPUT: u64 = 8 * 1024 * 1024;
+const VTT_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+/// The video's own captions (pt/en, typed or automatic in the original language) into `dir`.
+/// Ok(None) = none usable. Err download_failed/cancelled.
+pub fn fetch_captions(
+    tools: &Tools,
+    url: &str,
+    dir: &Path,
+    cancel: &AtomicBool,
+) -> AppResult<Option<Captions>> {
+    let url = normalize_url(url)?;
+    let _in_use = ToolsInUse::acquire()?;
+    let mut cmd = yt_dlp(tools);
+    cmd.args(["--no-playlist", "--skip-download", "-J", "--"])
+        .arg(&url);
+    let info = run(cmd, CAPTIONS_TIMEOUT, cancel, None, |out| {
+        let mut v = Vec::new();
+        out.take(INFO_MAX_OUTPUT + 1).read_to_end(&mut v)?;
+        if v.len() as u64 > INFO_MAX_OUTPUT {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        Ok(v)
+    })
+    .map_err(|e| yt_error("captions", e))?;
+    let info: CaptionInfo = serde_json::from_slice(&info).map_err(|e| {
+        log::warn!("unexpected yt-dlp info: {e}");
+        download_failed("Resposta inesperada do YouTube ao listar as legendas.")
+    })?;
+    let manual: Vec<String> = info.subtitles.into_keys().collect();
+    let auto: Vec<String> = info.automatic_captions.into_keys().collect();
+    let Some((key, is_auto, language)) = choose_captions(info.language.as_deref(), &manual, &auto)
+    else {
+        return Ok(None);
+    };
+    // Track keys are [A-Za-z0-9_-]; the anchored pattern selects exactly that one.
+    if !key
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Ok(None);
+    }
+    std::fs::create_dir_all(dir)?;
+    let mut cmd = yt_dlp(tools);
+    cmd.args(["--no-playlist", "--skip-download", "--quiet"])
+        .arg(if is_auto {
+            "--write-auto-subs"
+        } else {
+            "--write-subs"
+        })
+        .arg("--sub-langs")
+        .arg(format!("^{key}$"))
+        .args(["--sub-format", "vtt", "-o"])
+        .arg(dir.join("%(id)s.%(ext)s"))
+        .arg("--")
+        .arg(&url);
+    run(cmd, CAPTIONS_TIMEOUT, cancel, None, read_to_end).map_err(|e| yt_error("captions", e))?;
+    let file = std::fs::read_dir(dir)?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("vtt")));
+    let Some(file) = file else { return Ok(None) };
+    let mut vtt = String::new();
+    std::fs::File::open(&file)?
+        .take(VTT_MAX_BYTES)
+        .read_to_string(&mut vtt)?;
+    Ok(Some(Captions {
+        language,
+        auto: is_auto,
+        vtt,
+    }))
+}
+
 // ---------- library entry ----------
 
 const MAX_FILE_NAME: usize = 120;
@@ -579,6 +715,8 @@ pub fn add_to_library(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
+    // Known from the metadata (the UI also fills it on playback); LRCLIB matches by it.
+    let duration_ms = meta.duration_s.map(|d| (d * 1000.0).round() as i64);
     let now = now_ms();
     let tx = conn.transaction()?;
     // An older song of this URL with other content (its file was deleted) keeps its history
@@ -602,8 +740,8 @@ pub fn add_to_library(
         None => {
             tx.execute(
                 "INSERT INTO songs (id, path, file_name, title, artist, extension, size_bytes,
-                 modified_ms, added_ms, updated_ms, source_url)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'mp4', ?6, ?7, ?8, ?8, ?9)",
+                 modified_ms, added_ms, updated_ms, source_url, duration_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'mp4', ?6, ?7, ?8, ?8, ?9, ?10)",
                 (
                     &id,
                     dest_str,
@@ -614,6 +752,7 @@ pub fn add_to_library(
                     mtime,
                     now,
                     &source_url,
+                    duration_ms,
                 ),
             )?;
         }
@@ -626,7 +765,8 @@ pub fn add_to_library(
                 "UPDATE songs SET path = ?2, file_name = ?3, size_bytes = ?4, modified_ms = ?5,
                  available = 1, source_url = ?6, updated_ms = ?7,
                  title = CASE WHEN ?8 THEN ?9 ELSE title END,
-                 artist = CASE WHEN ?8 AND artist IS NULL THEN ?10 ELSE artist END
+                 artist = CASE WHEN ?8 AND artist IS NULL THEN ?10 ELSE artist END,
+                 duration_ms = COALESCE(duration_ms, ?11)
                  WHERE id = ?1",
                 (
                     &id,
@@ -639,6 +779,7 @@ pub fn add_to_library(
                     unedited,
                     &meta.title,
                     &meta.artist,
+                    duration_ms,
                 ),
             )?;
         }
@@ -1125,6 +1266,89 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
                 "{bad}"
             );
         }
+    }
+
+    /// Network + real yt-dlp: captions of a Creative Commons film (Sintel, Blender
+    /// Foundation, CC BY). Checks the structure only; nothing is kept. MON_TOOLS_DIR as above.
+    #[test]
+    #[ignore = "downloads CC BY captions from youtube.com"]
+    fn real_captions_cc_video() {
+        let dir = std::path::PathBuf::from(std::env::var("MON_TOOLS_DIR").expect("MON_TOOLS_DIR"));
+        let tmp = tempfile::tempdir().unwrap();
+        let tools = Tools {
+            yt_dlp: tmp.path().join("yt-dlp.exe"),
+            ffmpeg: dir.join("ffmpeg.exe"),
+        };
+        std::fs::copy(dir.join("yt-dlp.exe"), &tools.yt_dlp).unwrap();
+        let out = tmp.path().join("caps");
+        let c = fetch_captions(
+            &tools,
+            "https://www.youtube.com/watch?v=eRsGyueVLvQ",
+            &out,
+            &AtomicBool::new(false),
+        )
+        .unwrap()
+        .expect("captions");
+        assert_eq!(c.language, "en");
+        assert!(c.vtt.starts_with("WEBVTT"));
+        let lines = crate::lyrics::parse_vtt(&c.vtt);
+        assert!(!lines.is_empty());
+        assert!(lines.windows(2).all(|w| w[0].start_ms <= w[1].start_ms));
+        assert!(
+            lines
+                .iter()
+                .all(|l| !l.text.contains('<') && !l.text.contains("[Music]"))
+        );
+    }
+
+    #[test]
+    fn captions_only_in_the_original_language() {
+        let keys = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        // Shape seen on a real video: typed tracks with ids, ~150 machine translations.
+        let manual = keys(&["en", "pt-EP72IGCJZ2Y", "fr-4FRWk5BldbA"]);
+        let auto = keys(&["en-orig", "en", "pt", "pt-PT", "de", "ja"]);
+        assert_eq!(
+            choose_captions(Some("en"), &manual, &auto),
+            Some(("en".into(), false, "en".into()))
+        );
+        assert_eq!(
+            choose_captions(Some("pt-BR"), &manual, &auto),
+            Some(("pt-EP72IGCJZ2Y".into(), false, "pt".into())),
+            "typed track in the original language"
+        );
+        assert_eq!(
+            choose_captions(Some("en"), &[], &auto),
+            Some(("en-orig".into(), true, "en".into())),
+            "speech recognition of the original audio"
+        );
+        assert_eq!(
+            choose_captions(Some("pt"), &[], &auto),
+            Some(("pt".into(), true, "pt".into())),
+            "no -orig variant: the plain key of the original language"
+        );
+        assert_eq!(
+            choose_captions(None, &[], &auto),
+            Some(("en-orig".into(), true, "en".into()))
+        );
+        assert_eq!(
+            choose_captions(Some("en"), &[], &keys(&["pt", "de"])),
+            None,
+            "translations only"
+        );
+        assert_eq!(
+            choose_captions(Some("ja"), &manual, &auto),
+            None,
+            "only pt/en"
+        );
+        assert_eq!(
+            choose_captions(None, &keys(&["pt-x1"]), &keys(&["pt", "en"])),
+            Some(("pt-x1".into(), false, "pt".into()))
+        );
+        assert_eq!(
+            choose_captions(None, &[], &keys(&["pt", "en"])),
+            None,
+            "unknown language: never a translation"
+        );
     }
 
     #[test]

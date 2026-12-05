@@ -93,7 +93,7 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-018-10 | `lyrics.rs`: CRUD, prioridade, LRCLIB (busca, LRC, offset), legendas (yt-dlp + VTT), colar/alinhar, comandos; etapa `Lyrics` no job | Agente 1 | todo |
+| T-018-10 | `lyrics.rs`: CRUD, prioridade, LRCLIB (busca, LRC, offset), legendas (yt-dlp + VTT), colar/alinhar, comandos; etapa `Lyrics` no job | Agente 1 | review |
 | T-018-11 | `scoring-engine::lyrics` + modos + `ScoreResult`; UltraStar com palavras e linhas; goldens | Agente 4 | todo |
 | T-018-12 | Buffer de 16 kHz + análise no fim + persistência + ranking por modo (`live.rs`, `performance.rs`, `sessions.rs`, `game`) | Agente 4 | todo |
 | T-018-13 | UI: Ajustes, seção Letra, Resultado, ranking, Player; fake-backend + E2E + a11y | Agente 3 | todo |
@@ -102,3 +102,30 @@ Critérios:
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador). Migração 005 e `ipc.ts` já em `main`.
+- 2026-12-05, Agente 1: T-018-10 em `review`. `lyrics.rs`, mais comandos e a etapa no job.
+  - **Decisões aprovadas pelo coordenador** (entram no contrato):
+    - a letra **manual** nasce `validated`; as outras fontes nascem `experimental`;
+    - `shift_lyrics` faz revisão + 1 e volta para `experimental` (igual ao offset da referência);
+    - uma fonte nova só desativa uma ativa **validada** se for manual. A busca automática nunca troca uma letra que o usuário validou.
+  - **Prioridade:** sem ativa, a nova vira ativa. Com uma ativa não validada, a nova vira ativa se tiver prioridade maior ou igual (empate: vence a mais nova). Editar a manual ativa faz revisão + 1 na mesma versão.
+  - **LRCLIB:**
+    - Busca: `/api/get`, que exige o artista na API, e, se não achar, `/api/search`. Na busca vale a duração ±3 s: outra versão da música é pior que nada.
+    - Títulos "Artista - Música" do YouTube viram artista + título; "VEVO" e "- Topic" saem do artista.
+    - Em 429/503 não tenta de novo (o LRCLIB pede para respeitar o `Retry-After`).
+    - User-Agent genérico do app (`MasterOfNotes/<versão>`).
+  - **Ajuste do LRC:** uma linha de LRC vai até a próxima, então é mais longa que o trecho cantado e a sobreposição simples empata em uma faixa de offsets. Por isso a primeira metade de cada linha conta dobrado. O critério de 4,2 s ±100 ms é testado com as linhas exatas **e** com um LRC em texto analisado pelo `parse_lrc`.
+  - **Legendas (desvio do R3, por segurança dos dados):** com `--sub-langs "pt.*,en.*"` + `--write-auto-subs`, o yt-dlp traria uma das cerca de 150 **traduções automáticas** do YouTube (conferido com o binário real em um vídeo CC: legendas digitadas com ids como `pt-EP72…` e automáticas com `en-orig` + traduções).
+    - O app primeiro lê `-J`: o idioma original e as chaves das legendas.
+    - Depois baixa só a faixa do idioma **original**, se for pt ou en: primeiro a digitada; senão `<lang>-orig`, senão `<lang>`.
+    - Nunca baixa tradução.
+    - Os argumentos de segurança da SPEC-015 R8 continuam. Anotações como `[Music]` e ♪ saem.
+  - **Colar:**
+    - Com letra temporizada ativa: alinhamento DP palavra a palavra (Levenshtein normalizado ≥ 0,75) e interpolação entre as âncoras.
+    - Sem ela: as linhas se espalham pelas frases da referência (lacuna ≥ 1,5 s) na proporção das vogais.
+    - Sem nenhuma das duas: `invalid_input` com orientação.
+  - **Job:**
+    - Depois do preparo, com o aceite ligado e sem letra ativa, busca no LRCLIB na etapa `JobStage::Lyrics`. O job nunca falha por causa da letra: só registra no log.
+    - `add_to_library` passa a gravar a duração dos metadados.
+    - `JobStage::Lyrics` foi adicionado no `prepare.rs` (exceção autorizada).
+  - **UltraStar:** `lyrics::store_ultrastar` está pronto; o ponto de ligação está comentado em `reference::import`, à espera de `scoring_engine::import_ultrastar_lyrics` (T-018-11).
+  - **Tipos locais até o `scoring-engine::lyrics` entrar:** `LyricLine` e `LyricsMode` (em settings), depois `pub use`. A normalização de palavras local troca pelo `normalize` do T-018-11.
