@@ -3,19 +3,25 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 import { difficultyOptions, formatMB } from "../components/game";
+import { lyricsModeText } from "../components/lyrics";
 import { Button, Card, ErrorState, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
 import {
   getSettings,
+  getSpeechModelStatus,
   getToolsStatus,
   installSeparationModel,
+  installSpeechModel,
   installTools,
   listKnownSeparationModels,
   removeSeparationModel,
+  removeSpeechModel,
   removeTools,
   updateSettings,
   updateYtDlp,
   type AppSettings,
   type InstalledSeparationModel,
+  type InstalledSpeechModel,
+  type LyricsMode,
   type ToolName,
   type ToolsStatus,
 } from "../lib/ipc";
@@ -148,6 +154,7 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
         onChange={(m) => setS((cur) => ({ ...cur, separationModel: m }))}
         focus={section === "autoReference"}
       />
+      <LyricsScoring s={s} patch={patch} onModel={(m) => setS((cur) => ({ ...cur, speechModel: m }))} focus={section === "lyrics"} />
       <YoutubeTools focus={section === "youtube"} />
       <PhoneAccess />
     </>
@@ -278,6 +285,162 @@ function AutoReference({
           </label>
           <Button className="self-start" variant="primary" disabled={!accepted || busy} onClick={install}>
             {busy ? "Conferindo o arquivo…" : "Escolher arquivo baixado…"}
+          </Button>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** SPEC-018 R6/R10 + SPEC-019 R2: lyrics mode, LRCLIB consent, speech model and what happens to the voice. */
+function LyricsScoring({
+  s,
+  patch,
+  onModel,
+  focus,
+}: {
+  s: AppSettings;
+  patch: (p: Partial<AppSettings>) => Promise<void>;
+  onModel: (m: InstalledSpeechModel | null) => void;
+  focus: boolean;
+}) {
+  const toast = useToast();
+  const [known, reload] = useAsync(getSpeechModelStatus, []);
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) title.current?.focus(); // arrived from the song page ("Gerar da voz" / lyrics mode without the model)
+  }, [focus]);
+
+  const mode = s.lyricsScoring ?? "off";
+  const installed = s.speechModel ?? null;
+
+  const install = async () => {
+    setBusy(true);
+    setProgress(0);
+    try {
+      const m = await installSpeechModel(accepted, setProgress);
+      onModel(m);
+      setAccepted(false);
+      toast(`Modelo ${m.name} instalado.`, "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+      setProgress(null);
+    }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await removeSpeechModel();
+      onModel(null);
+      toast("Modelo de fala removido.", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="flex flex-col gap-5">
+      <h2 ref={title} tabIndex={-1} className="font-display text-2xl font-semibold">
+        Pontuação da letra
+      </h2>
+      <p className="text-muted">
+        Opcional: além da afinação, o app confere se você cantou a letra certa. Precisa de uma letra na página da música e do
+        modelo de reconhecimento de fala abaixo.
+      </p>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 font-medium">Modo</legend>
+        {(Object.keys(lyricsModeText) as LyricsMode[]).map((m) => (
+          <label key={m} className="flex min-h-12 cursor-pointer items-start gap-4">
+            <input
+              type="radio"
+              name="lyrics-mode"
+              value={m}
+              checked={mode === m}
+              onChange={() => patch({ lyricsScoring: m })}
+              className="mt-1 size-6 shrink-0 accent-(--color-accent)"
+            />
+            <span className="flex flex-col">
+              <span className="font-medium">{lyricsModeText[m].label}</span>
+              <span className="text-sm text-muted">{lyricsModeText[m].hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {mode !== "off" && !installed && (
+        <p role="note" className="rounded-md border border-warning/50 px-4 py-3">
+          Sem o modelo de fala, as músicas continuam valendo só pela afinação. Instale o modelo abaixo.
+        </p>
+      )}
+      <Toggle
+        label="Buscar letras na internet"
+        hint="Usa o LRCLIB, um banco de letras gratuito. Só o título, o artista e a duração da música saem do seu PC."
+        checked={s.lyricsOnline ?? false}
+        onChange={(v) => patch({ lyricsOnline: v })}
+      />
+      <p className="rounded-md bg-surface-2 px-4 py-3 text-sm">
+        Privacidade: no modo letra, sua voz fica só na memória do PC até o fim da música, para reconhecer as palavras, e depois é
+        descartada. A voz não é gravada; ficam salvos só a nota e o texto reconhecido em cada linha.
+      </p>
+
+      <h3 className="font-display text-xl font-semibold">Modelo de reconhecimento de fala</h3>
+      {installed ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-surface-2 px-4 py-3">
+          <p>
+            <strong>{installed.name}</strong> <span className="text-muted">· instalado em {day.format(installed.acceptedMs)}</span>
+          </p>
+          <Button variant="danger" disabled={busy} onClick={remove}>
+            Remover modelo de fala
+          </Button>
+        </div>
+      ) : (
+        <>
+          {known.status === "loading" && <LoadingState label="Carregando modelos…" />}
+          {known.status === "error" && <ErrorState title="Não foi possível listar os modelos" error={known.error} onRetry={reload} />}
+          {known.status === "ready" && (
+            <ul aria-label="Modelos de fala" className="flex flex-col gap-3">
+              {known.data.known.map((m) => (
+                <li key={m.id} className="flex flex-col gap-1.5 rounded-md bg-surface-2 px-4 py-3">
+                  <p className="font-semibold">
+                    {m.name} <span className="font-normal text-muted">· {formatMB(m.sizeBytes)}</span>
+                  </p>
+                  <p className="text-sm">Licença: {m.license}</p>
+                  {m.languages.length > 0 && <p className="text-sm">Idiomas: {m.languages.join(", ")}</p>}
+                  <a
+                    href={m.pageUrl}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openUrl(m.pageUrl).catch((err: unknown) => toast(errorMessage(err), "error"));
+                    }}
+                    className="self-start text-sm break-all text-info underline"
+                  >
+                    Página do projeto: {m.pageUrl}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-sm text-muted">
+            O app baixa o modelo do site oficial e confere o arquivo antes de usar. O reconhecimento roda no seu PC, sem internet.
+          </p>
+          <label className="flex min-h-12 cursor-pointer items-start gap-4">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(e) => setAccepted(e.currentTarget.checked)}
+              className="mt-1 size-6 shrink-0 accent-(--color-accent)"
+            />
+            <span>Aceito a licença do modelo de fala; ele é de terceiros.</span>
+          </label>
+          {progress != null && <Progress label="Download do modelo de fala" value={progress} />}
+          <Button className="self-start" variant="primary" disabled={!accepted || busy} onClick={install}>
+            {busy ? "Baixando e conferindo…" : "Instalar modelo de fala"}
           </Button>
         </>
       )}

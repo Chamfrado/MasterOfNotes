@@ -2,7 +2,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { PitchIndicator, ScoreBadge } from "../components/game";
-import { Badge, Button, Dialog, ErrorState, LoadingState, errorMessage, useToast } from "../components/ui";
+import { Badge, Button, Dialog, ErrorState, LoadingState, Progress, errorMessage, useToast } from "../components/ui";
 import {
   abortPerformance,
   finishPerformance,
@@ -103,6 +103,8 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   const leakMonitor = useRef(createLeakMonitor());
   const [leak, setLeak] = useState(false);
   const practice = seekedAway || (perf != null && !perf.competitive);
+  const lyricsOn = perf?.lyricsMode != null && perf.lyricsMode !== "off";
+  const [analysis, setAnalysis] = useState<number | null>(null); // SPEC-018 R7: end-of-song lyrics analysis, 0..1
   // T-004-06: a validated song still needs a passed leak check to count for the ranking.
   const leakPending = song.referenceStatus === "validated" && leakCheckState(settings) !== "passed";
   const leakShortcut = (
@@ -185,11 +187,23 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
     if (!active.current) return;
     active.current = false;
     try {
-      replace({ name: "result", songId: song.id, outcome: await finishPerformance(), round });
+      if (lyricsOn) setAnalysis(0);
+      replace({ name: "result", songId: song.id, outcome: await finishPerformance(setAnalysis), round });
     } catch (e) {
+      setAnalysis(null);
       dispatch({ type: "FAIL", message: errorMessage(e) });
     }
   };
+
+  // The analysis must reach the Result (and the queue only after it): Esc must not leave meanwhile.
+  useEffect(() => {
+    if (analysis == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") e.preventDefault(); // App's Esc = back skips prevented events
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [analysis == null]);
 
   const togglePause = () => {
     const v = video.current;
@@ -353,6 +367,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
             <p className="self-start rounded-md bg-bg/80 px-4 py-2 text-warning">{perf.reason}</p>
           )}
           {state.status === "paused" && leakPending && <div className="self-start">{leakShortcut}</div>}
+          {perf?.lyricsReason && <p className="self-start rounded-md bg-bg/80 px-4 py-2 text-sm text-muted">{perf.lyricsReason}</p>}
           <div className="flex items-center gap-4 tabular-nums">
             <span className="text-sm">{clock(time)}</span>
             <input
@@ -386,6 +401,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
               />
             </label>
             {practice && <Badge tone="warning">Treino — fora do ranking</Badge>}
+            {lyricsOn && <Badge tone="info">Modo letra</Badge>}
             <span className="flex-1" />
             <Button variant="ghost" onClick={cycleOverlay}>
               Painel: {overlayText[overlay]} (H)
@@ -421,6 +437,16 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
             <Button variant="ghost" onClick={back}>
               Sair (Esc)
             </Button>
+          </div>
+        </div>
+      )}
+
+      {analysis != null && (
+        <div className="absolute inset-0 grid place-items-center bg-bg/90 backdrop-blur-sm">
+          <div role="status" className="flex w-[min(32rem,90%)] flex-col items-center gap-6 text-center">
+            <h2 className="font-display text-4xl font-bold">Analisando a letra…</h2>
+            <Progress label="Análise da letra" value={analysis} />
+            <p className="text-muted">Conferindo as palavras que você cantou. Isso leva alguns segundos.</p>
           </div>
         </div>
       )}

@@ -11,9 +11,14 @@ import type {
   GameSession,
   InstalledSeparationModel,
   InstalledTools,
+  InstalledSpeechModel,
   KnownSeparationModel,
+  KnownSpeechModel,
   KnownTool,
   LanInfo,
+  LyricLine,
+  LyricsMode,
+  LyricsResult,
   MelodyReference,
   NightScore,
   Participant,
@@ -24,6 +29,7 @@ import type {
   Round,
   Song,
   SongJob,
+  SongLyrics,
   Standing,
   StartPerformance,
   ToolsStatus,
@@ -41,6 +47,15 @@ export const knownModel: KnownSeparationModel = {
   license: "Uso pessoal e não comercial; confira os termos na fonte.",
 };
 /** Invented stand-ins for tools.rs's pinned list (Law 19: no real URLs or hashes needed by the UI). */
+/** Invented entry (Law 19) standing in for speech::known_models() (SPEC-019). */
+export const knownSpeechModel: KnownSpeechModel = {
+  id: "fala-exemplo-base",
+  name: "Fala Exemplo Base",
+  sizeBytes: 150_994_944,
+  license: "MIT",
+  pageUrl: "https://example.org/fala-exemplo",
+  languages: ["pt", "en", "es"],
+};
 export const knownTools: KnownTool[] = [
   { name: "ytDlp", version: "2026.11.01", sizeBytes: 18_874_368, sourceUrl: "https://example.org/yt-dlp/releases", license: "Unlicense (domínio público)" },
   { name: "ffmpeg", version: "7.1", sizeBytes: 83_886_080, sourceUrl: "https://example.org/ffmpeg/builds", license: "GPL; código-fonte na página oficial" },
@@ -71,7 +86,7 @@ interface Db {
   sessions: GameSession[];
   /** Score given to each finished performance, in order. */
   scores: number[];
-  active: { roundId: number | null; captureSongId?: string } | null;
+  active: { roundId: number | null; captureSongId?: string; lyricsMode?: LyricsMode; songId?: string } | null;
   nextId: number;
   /** Every reference ever stored (history, R5); `activeRefs` maps song → its active one. */
   references: MelodyReference[];
@@ -88,6 +103,11 @@ interface Db {
   queue: { sessionId: number; items: FakeItem[] } | null;
   lan: LanInfo | null;
   lanCodes: number;
+  /** SPEC-018/019: every lyrics version + the lyrics settings (update_settings persists only these keys). */
+  lyrics: SongLyrics[];
+  lyricsScoring: LyricsMode;
+  lyricsOnline: boolean;
+  speechModel: InstalledSpeechModel | null;
 }
 
 export interface FakeOptions {
@@ -119,6 +139,19 @@ export interface FakeOptions {
   youtube?: { results: YoutubeResult[]; clips: YoutubeResult[] };
   /** Pause between install_tools progress messages (default 100 ms). */
   toolsStepMs?: number;
+  /** SPEC-018: lyrics versions when the app opens. */
+  lyrics?: SongLyrics[];
+  lyricsScoring?: LyricsMode;
+  lyricsOnline?: boolean;
+  speechModel?: InstalledSpeechModel | null;
+  /** What LRCLIB "has", by exact title (case-insensitive). Others: not found. */
+  lrclib?: { title: string; lines: LyricLine[]; confidence: number }[];
+  /** The YouTube video's captions (fetch_captions); absent = none. */
+  captions?: LyricLine[];
+  /** finish_performance in lyrics mode fails with this lyricsReason (R7) instead of returning ScoreResult.lyrics. */
+  lyricsFailure?: string;
+  /** Pause between lyrics progress messages: analysis, generation, model download (default 150 ms). */
+  lyricsStepMs?: number;
 }
 /** What import_ultrastar gives for one file: its P1 notes (and whether it was a duet), or the invalid line. */
 type UltraStarFile = { notes: RefNote[]; duet?: boolean } | { line: number; message: string };
@@ -126,8 +159,8 @@ type UltraStarFile = { notes: RefNote[]; duet?: boolean } | { line: number; mess
 export const DUET_NOTICE = "Arquivo de dueto: importamos a parte do primeiro cantor.";
 
 export async function installFakeBackend(page: Page, scores: number[], options: FakeOptions = {}) {
-  const opts = { knownModels: [knownModel], generateStepMs: 150, toolsStepMs: 100, youtube: { results: [], clips: [] }, ...options };
-  await page.addInitScript(({ scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE, knownTools }) => {
+  const opts = { knownModels: [knownModel], generateStepMs: 150, toolsStepMs: 100, lyricsStepMs: 150, youtube: { results: [], clips: [] }, ...options };
+  await page.addInitScript(({ scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE, knownTools, knownSpeechModel }) => {
     const KEY = "e2e-fake-db";
     const load = (): Db =>
       JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {
@@ -147,6 +180,10 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         queue: null,
         lan: null,
         lanCodes: 0,
+        lyrics: opts.lyrics ?? [],
+        lyricsScoring: opts.lyricsScoring ?? "off",
+        lyricsOnline: opts.lyricsOnline ?? false,
+        speechModel: opts.speechModel ?? null,
       };
     const fail = (message: string, code = "TEST") => {
       throw { code, message };
@@ -209,7 +246,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
 
     // ---------- SPEC-015/016/017 helpers ----------
     const listeners: Record<string, number[]> = {};
-    const emit = (event: string) => (listeners[event] ?? []).forEach((id) => runCallback(id, { event, id, payload: null }));
+    const emit = (event: string, payload: unknown = null) => (listeners[event] ?? []).forEach((id) => runCallback(id, { event, id, payload }));
     /** tx + `queue://changed` after the reply, like jobs.rs/queue.rs emitting on every change. */
     const changed = <T,>(fn: (db: Db) => T): T => {
       const out = tx(fn);
@@ -234,6 +271,45 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       setTimeout(() => emit("queue://changed"));
       return j;
     };
+    // ---------- SPEC-018 helpers (lyrics.rs stand-ins) ----------
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    /** Channel<T>: sends each value in order, with a pause, like a long Rust job reporting progress. Once per channel (index restarts at 0). */
+    const progress = async <T,>(channel: unknown, values: T[]) => {
+      let index = 0;
+      for (const message of values) {
+        runCallback((channel as { id: number }).id, { index: index++, message });
+        await sleep(opts.lyricsStepMs);
+      }
+    };
+    const lyricsById = (db: Db, id: unknown) => db.lyrics.find((l) => l.id === id) ?? fail("Letra não encontrada.", "not_found");
+    const activeLyrics = (db: Db, songId: string) => db.lyrics.find((l) => l.songId === songId && l.active) ?? null;
+    /** A new version: active (auto only when there is no other source), lyrics://changed after the reply. */
+    const addLyrics = (db: Db, songId: string, source: SongLyrics["source"], lines: LyricLine[], extra: Partial<SongLyrics> = {}): SongLyrics => {
+      const others = db.lyrics.filter((l) => l.songId === songId);
+      const active = source !== "auto" || others.length === 0;
+      if (active) others.forEach((l) => (l.active = false));
+      const l: SongLyrics = { id: db.nextId++, songId, source, language: "pt", lines, status: "experimental", revision: 1, active, offsetConfidence: null, sourceRef: null, createdMs: Date.UTC(2026, 11, 5, 12) + db.nextId, ...extra };
+      db.lyrics.push(l);
+      setTimeout(() => emit("lyrics://changed", songId));
+      return l;
+    };
+    const lyricsChanged = (l: SongLyrics) => {
+      setTimeout(() => emit("lyrics://changed", l.songId));
+      return l;
+    };
+    /** Invented recognition (the real one is speech + scoring_engine::lyrics): every odd line misses its last word. */
+    const lyricsResult = (l: SongLyrics, mode: Exclude<LyricsMode, "off">, pitchScore: number): LyricsResult => {
+      const lines = l.lines.map((line, i) => {
+        const words = line.text.split(/\s+/).filter(Boolean);
+        const missed = i % 2 && words.length ? [words[words.length - 1].toLowerCase()] : [];
+        return { startMs: line.startMs, endMs: line.endMs, expected: line.text, recognized: words.slice(0, words.length - missed.length).join(" ").toLowerCase(), wordsTotal: words.length, wordsHit: words.length - missed.length, missed, voiced: true };
+      });
+      const wordsTotal = lines.reduce((t, x) => t + x.wordsTotal, 0);
+      const wordsHit = lines.reduce((t, x) => t + x.wordsHit, 0);
+      return { mode, ratio: wordsTotal ? wordsHit / wordsTotal : 0, wordsTotal, wordsHit, pitchScore, lines, lyricsId: l.id, lyricsRevision: l.revision, lyricsAlgorithmVersion: 1, speechModelId: knownSpeechModel.id };
+    };
+    const lyricsSettings = (db: Db) => ({ lyricsScoring: db.lyricsScoring, lyricsOnline: db.lyricsOnline, speechModel: db.speechModel });
+
     const queueOf = (db: Db) => (db.queue ??= { sessionId: db.nextId++, items: [] });
     const item = (db: Db, id: unknown) => queueOf(db).items.find((i) => i.id === id) ?? fail("Item não encontrado.", "not_found");
     /** queue.rs queue_state: job joined, playability derived, scoreboard = best per person (SPEC-016 R6). */
@@ -349,8 +425,14 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         }),
 
       // ---------- SPEC-012: separation model, song audio, automatic reference and alignment ----------
-      get_settings: () => ({ ...fromSpec<AppSettings>("get_settings"), separationModel: load().separationModel, youtubeTools: load().tools }),
-      update_settings: () => ({ ...fromSpec<AppSettings>("update_settings"), separationModel: load().separationModel, youtubeTools: load().tools }),
+      get_settings: () => ({ ...fromSpec<AppSettings>("get_settings"), separationModel: load().separationModel, youtubeTools: load().tools, ...lyricsSettings(load()) }),
+      update_settings: ({ patch }) =>
+        tx((db) => {
+          const p = patch as Partial<AppSettings>;
+          if (p.lyricsScoring !== undefined) db.lyricsScoring = p.lyricsScoring;
+          if (p.lyricsOnline !== undefined) db.lyricsOnline = p.lyricsOnline;
+          return { ...fromSpec<AppSettings>("update_settings"), separationModel: db.separationModel, youtubeTools: db.tools, ...lyricsSettings(db) };
+        }),
       list_known_separation_models: () => opts.knownModels,
       install_separation_model: ({ filePath, acceptTerms }) =>
         tx((db) => {
@@ -444,12 +526,23 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
             return { competitive: false, reason: "Gravação da referência: cante a melodia da música." };
           }
           db.active = { roundId: a.roundId };
-          return { competitive: true, reason: null };
+          // SPEC-018 R6: the mode only applies with active lyrics AND the speech model; otherwise lyricsReason.
+          if (db.lyricsScoring === "off") return { competitive: true, reason: null, lyricsMode: "off", lyricsReason: null };
+          const lyricsReason = !activeLyrics(db, a.songId)
+            ? "Esta música ainda não tem letra: desta vez vale só a afinação."
+            : !db.speechModel
+              ? "Instale o modelo de fala em Ajustes para pontuar a letra: desta vez vale só a afinação."
+              : null;
+          const lyricsMode = lyricsReason ? "off" : db.lyricsScoring;
+          db.active = { roundId: a.roundId, lyricsMode, songId: a.songId };
+          return { competitive: true, reason: null, lyricsMode, lyricsReason };
         }),
       sync_performance: () => null,
       abort_performance: () => tx((db) => void (db.active = null)),
-      finish_performance: () =>
-        tx((db): PerformanceOutcome => {
+      finish_performance: async ({ onLyricsProgress }) => {
+        const mode = load().active?.lyricsMode;
+        if (mode && mode !== "off") await progress(onLyricsProgress, [0, 0.5, 1]); // R7: analysis at the end
+        return tx((db): PerformanceOutcome => {
           const songId = db.active?.captureSongId;
           if (songId) {
             // live.rs finish: < 3 notes stores nothing; otherwise reference::store_captured.
@@ -460,9 +553,13 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
               return { ...none, capturedReference: null, reason: "Poucas notas detectadas: cante a melodia mais perto do microfone e tente de novo." };
             return { ...none, capturedReference: storeRef(db, songId, "manual", notes) };
           }
-          const score = db.scores.shift() ?? 50;
+          const pitchScore = db.scores.shift() ?? 50;
           const roundId = db.active?.roundId;
+          const lyricsOf = db.active?.songId ? activeLyrics(db, db.active.songId) : null;
           db.active = null;
+          const lyrics = mode && mode !== "off" && lyricsOf && !opts.lyricsFailure ? lyricsResult(lyricsOf, mode, pitchScore) : null;
+          const final = !lyrics ? pitchScore : lyrics.mode === "combined" ? 0.7 * pitchScore + 30 * lyrics.ratio : pitchScore * lyrics.ratio; // ❓ gate approximated per run
+          const score = Math.round(final * 10) / 10;
           const s = db.sessions.find((x) => x.rounds.some((r) => r.id === roundId));
           const r = s?.rounds.find((x) => x.id === roundId);
           if (s && r) {
@@ -480,12 +577,14 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           return {
             performanceId: db.nextId++,
             competitive: true,
-            result: { score, pitch: score / 100, rhythm: score / 100, sustain: score / 100, coverage: 1, notesTotal: 10, notesHit: 10, algorithmVersion: 1 },
+            result: { score, pitch: pitchScore / 100, rhythm: pitchScore / 100, sustain: pitchScore / 100, coverage: 1, notesTotal: 10, notesHit: 10, algorithmVersion: 1, lyrics },
             exploratory: null,
             personalBest: null,
             songRecord: null,
+            lyricsReason: mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : null,
           };
-        }),
+        });
+      },
 
       // ---------- events: listeners are kept so the fake can emit (queue://changed) ----------
       "plugin:event|listen": ({ event, handler }) => {
@@ -598,6 +697,66 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           db.queue = null;
         }),
 
+      // ---------- SPEC-018/019: lyrics and speech model ----------
+      get_lyrics: ({ songId }) =>
+        load()
+          .lyrics.filter((l) => l.songId === songId)
+          .sort((a, b) => Number(b.active) - Number(a.active) || b.createdMs - a.createdMs),
+      find_lyrics: ({ songId, title }) =>
+        tx((db) => {
+          if (!db.lyricsOnline) fail('Ligue "Buscar letras na internet" em Ajustes.', "lyrics_online_off");
+          const hit = opts.lrclib?.find((x) => x.title.toLowerCase() === String(title).trim().toLowerCase());
+          return hit ? addLyrics(db, String(songId), "lrclib", hit.lines, { offsetConfidence: hit.confidence, sourceRef: `lrclib #${db.nextId}` }) : null;
+        }),
+      fetch_captions: ({ songId }) =>
+        tx((db) => {
+          if (!songs().find((x) => x.id === songId)?.sourceUrl) fail("Só músicas do YouTube têm legendas.", "invalid_input");
+          return opts.captions ? addLyrics(db, String(songId), "captions", opts.captions, { offsetConfidence: 1 }) : null;
+        }),
+      save_lyrics: ({ songId, text, language }) =>
+        tx((db) => {
+          const texts = String(text).split("\n").map((t) => t.trim()).filter(Boolean);
+          if (!texts.length) fail("A letra está vazia.", "invalid_input");
+          const timed = activeLyrics(db, String(songId))?.lines ?? [];
+          // lyrics.rs aligns word by word; the fake keeps the line timing by index, else 3 s per line.
+          const lines = texts.map((t, i) => ({ startMs: timed[i]?.startMs ?? 1000 + i * 3000, endMs: timed[i]?.endMs ?? 3900 + i * 3000, text: t }));
+          return addLyrics(db, String(songId), "manual", lines, { language: (language as string | null) ?? null });
+        }),
+      shift_lyrics: ({ lyricsId, deltaMs }) =>
+        tx((db) => {
+          const l = lyricsById(db, lyricsId);
+          const d = Number(deltaMs);
+          l.lines = l.lines.map((x) => ({ ...x, startMs: Math.max(0, x.startMs + d), endMs: Math.max(0, x.endMs + d) }));
+          Object.assign(l, { revision: l.revision + 1, status: "experimental" });
+          return lyricsChanged(l);
+        }),
+      set_active_lyrics: ({ lyricsId }) =>
+        tx((db) => {
+          const l = lyricsById(db, lyricsId);
+          db.lyrics.filter((x) => x.songId === l.songId).forEach((x) => (x.active = x === l));
+          return lyricsChanged(l);
+        }),
+      validate_lyrics: ({ lyricsId }) => tx((db) => lyricsChanged(Object.assign(lyricsById(db, lyricsId), { status: "validated" as const }))),
+      generate_lyrics: async ({ songId, audioToken, onProgress }) => {
+        if (!load().speechModel) fail("Instale o modelo de fala em Ajustes → Pontuação da letra.", "model_not_installed");
+        needAudio(audioToken, String(songId));
+        // One sequence: a Channel's message index never restarts.
+        await progress(onProgress, (["separating", "recognizing", "saving"] as const).flatMap((stage) => [0, 0.5, 1].map((fraction) => ({ stage, fraction }))));
+        return tx((db) =>
+          addLyrics(db, String(songId), "auto", [
+            { startMs: 1000, endMs: 2400, text: "Canto a luz do amanhecer" },
+            { startMs: 2600, endMs: 4000, text: "Sigo o rio até o mar" },
+          ]),
+        );
+      },
+      get_speech_model_status: () => ({ known: [knownSpeechModel], installed: load().speechModel }),
+      install_speech_model: async ({ acceptTerms, onProgress }) => {
+        if (acceptTerms !== true) fail("Aceite a licença do modelo para instalar.", "terms_not_accepted");
+        await progress(onProgress, [0, 0.5, 1]);
+        return tx((db) => (db.speechModel = { id: knownSpeechModel.id, name: knownSpeechModel.name, acceptedMs: Date.UTC(2026, 11, 5, 12) }));
+      },
+      remove_speech_model: () => tx((db) => void (db.speechModel = null)),
+
       // ---------- SPEC-017: phone access ----------
       get_lan_status: () => load().lan,
       start_lan_server: () => tx((db) => (db.lan = lanInfo(++db.lanCodes))),
@@ -612,5 +771,5 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
     window.__E2E_FAKE__ = {
       setJob: (id, patch) => void changed((db) => Object.assign(findJob(db, id), patch)),
     };
-  }, { scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE, knownTools });
+  }, { scores, opts, NO_VOICE_REASON, generatedNotes, DUET_NOTICE, knownTools, knownSpeechModel });
 }

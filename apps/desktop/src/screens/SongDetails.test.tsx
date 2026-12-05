@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
@@ -13,7 +13,18 @@ vi.mock("../lib/ipc", () => ({
   listParticipants: vi.fn(),
   listPerformances: vi.fn(),
   updateSong: vi.fn(),
+  getLyrics: vi.fn(),
+  onLyricsChanged: vi.fn(),
+  findLyrics: vi.fn(),
+  fetchCaptions: vi.fn(),
+  saveLyrics: vi.fn(),
+  shiftLyrics: vi.fn(),
+  setActiveLyrics: vi.fn(),
+  validateLyrics: vi.fn(),
+  generateLyrics: vi.fn(),
 }));
+// The WebView audio decode is covered in songAudio.test; here the token is handed over directly.
+vi.mock("../songAudio", () => ({ withSongAudio: (_song: unknown, fn: (token: string) => Promise<unknown>) => fn("tok-1") }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({}) })); // Player module import
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -40,6 +51,25 @@ const rows: ipc.LeaderboardRow[] = Array.from({ length: 7 }, (_, i) => ({
   performanceId: i + 1,
 }));
 const navigate = vi.fn();
+let lyricsChanged: (songId: string) => void = () => {};
+// Lei 19: invented lyrics.
+const lyrics = (over: Partial<ipc.SongLyrics> = {}): ipc.SongLyrics => ({
+  id: 7,
+  songId: "s1",
+  source: "lrclib",
+  language: "pt",
+  lines: [
+    { startMs: 12_000, endMs: 15_000, text: "Luz de vela no quintal" },
+    { startMs: 75_500, endMs: 78_000, text: "O vento leva a canção" },
+  ],
+  status: "experimental",
+  revision: 2,
+  active: true,
+  offsetConfidence: 0.3,
+  sourceRef: "lrclib #123",
+  createdMs: 0,
+  ...over,
+});
 const renderDetails = () =>
   render(
     <NavContext.Provider value={{ route: { name: "song", songId: "s1" }, navigate, replace: vi.fn(), back: vi.fn() }}>
@@ -59,6 +89,11 @@ beforeEach(() => {
     { id: 1, name: "Bia" },
     { id: 2, name: "Zeca" },
   ]);
+  vi.mocked(ipc.getLyrics).mockResolvedValue([]);
+  vi.mocked(ipc.onLyricsChanged).mockImplementation((cb) => {
+    lyricsChanged = cb;
+    return Promise.resolve(() => {});
+  });
 });
 
 describe("SongDetails", () => {
@@ -218,5 +253,145 @@ describe("SongDetails → YouTube links (SPEC-015 R7)", () => {
     renderDetails();
     await screen.findByRole("heading", { level: 1, name: "Aquarela" });
     expect(screen.queryByText("Origem")).toBeNull();
+  });
+});
+
+describe("SongDetails → Letra (SPEC-018 R1)", () => {
+  const section = async () => {
+    renderDetails();
+    return screen.findByRole("region", { name: "Letra" });
+  };
+
+  it("without lyrics: says so; local songs have no YouTube captions action", async () => {
+    const card = await section();
+    expect(await within(card).findByText(/Esta música ainda não tem letra/)).toBeInTheDocument();
+    for (const name of ["Buscar letra", "Gerar da voz", "Colar letra"]) expect(within(card).getByRole("button", { name })).toBeEnabled();
+    expect(within(card).queryByRole("button", { name: "Legendas do YouTube" })).toBeNull();
+  });
+
+  it("shows lines with time, source and status; warns about the timing; validates, shifts and switches versions", async () => {
+    vi.mocked(ipc.getLyrics).mockResolvedValue([
+      lyrics(),
+      lyrics({ id: 3, source: "manual", active: false, revision: 1, status: "validated", offsetConfidence: null }),
+    ]);
+    vi.mocked(ipc.validateLyrics).mockResolvedValue(lyrics({ status: "validated" }));
+    vi.mocked(ipc.shiftLyrics).mockResolvedValue(lyrics({ revision: 3 }));
+    vi.mocked(ipc.setActiveLyrics).mockResolvedValue(lyrics({ id: 3 }));
+    const card = await section();
+    const lines = await within(card).findByRole("list", { name: "Letra de Aquarela" });
+    expect(within(lines).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["0:12Luz de vela no quintal", "1:15O vento leva a canção"]);
+    expect(within(card).getByText(/Fonte: LRCLIB \(internet\) \(lrclib #123\) · idioma: pt · versão 2/)).toBeInTheDocument();
+    expect(within(card).getAllByText("Experimental")[0]).toBeInTheDocument();
+    expect(within(card).getByRole("note")).toHaveTextContent("Confira o tempo da letra.");
+
+    await userEvent.click(within(card).getByRole("button", { name: "Validar letra" }));
+    expect(ipc.validateLyrics).toHaveBeenCalledWith(7);
+    expect(await screen.findByText("Letra validada.")).toBeInTheDocument();
+
+    const ms = within(card).getByRole("spinbutton", { name: "Ajustar tempo (ms)" });
+    await userEvent.click(within(card).getByRole("button", { name: "Adiantar a letra" }));
+    await vi.waitFor(() => expect(ipc.shiftLyrics).toHaveBeenLastCalledWith(7, -250));
+    await userEvent.clear(ms);
+    await userEvent.type(ms, "100");
+    await userEvent.click(within(card).getByRole("button", { name: "Atrasar a letra" }));
+    await vi.waitFor(() => expect(ipc.shiftLyrics).toHaveBeenLastCalledWith(7, 100));
+    await userEvent.clear(ms);
+    expect(within(card).getByRole("button", { name: "Atrasar a letra" })).toBeDisabled();
+
+    await userEvent.click(within(card).getByText("Outras versões (1)"));
+    await userEvent.click(within(card).getByRole("button", { name: "Usar esta" }));
+    expect(ipc.setActiveLyrics).toHaveBeenCalledWith(3);
+    await vi.waitFor(() => expect(ipc.getLyrics).toHaveBeenCalledTimes(5)); // initial + a reload after each of the 4 actions
+  });
+
+  it("Buscar letra: needs the internet consent; with it, title/artist are editable (música errada?)", async () => {
+    vi.mocked(ipc.findLyrics).mockResolvedValue(null);
+    const card = await section();
+    await userEvent.click(within(card).getByRole("button", { name: "Buscar letra" }));
+    const off = screen.getByRole("dialog", { name: "Buscar letra" });
+    await userEvent.click(within(off).getByRole("button", { name: "Abrir Ajustes" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "settings", section: "lyrics" });
+    expect(ipc.findLyrics).not.toHaveBeenCalled();
+  });
+
+  it("Buscar letra with consent: sends the corrected title/artist and says when nothing was found", async () => {
+    vi.mocked(ipc.getSettings).mockResolvedValue({ difficulty: "hard", lyricsOnline: true } as ipc.AppSettings);
+    vi.mocked(ipc.getLyrics).mockResolvedValue([lyrics()]);
+    vi.mocked(ipc.findLyrics).mockResolvedValue(null);
+    const card = await section();
+    await userEvent.click(await within(card).findByRole("button", { name: "Música errada?" }));
+    const dlg = screen.getByRole("dialog", { name: "Buscar letra" });
+    expect(within(dlg).getByText(/Só o título, o artista e a duração saem do seu PC/)).toBeInTheDocument();
+    const title = within(dlg).getByRole("textbox", { name: "Título" });
+    expect(title).toHaveValue("Aquarela");
+    await userEvent.clear(title);
+    await userEvent.type(title, "Aquarela Nova");
+    await userEvent.type(within(dlg).getByRole("textbox", { name: "Artista" }), "Banda Inventada");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Buscar" }));
+    expect(ipc.findLyrics).toHaveBeenCalledWith("s1", "Aquarela Nova", "Banda Inventada");
+    expect(await screen.findByText("Nenhuma letra encontrada. Confira o título e o artista.")).toBeInTheDocument();
+  });
+
+  it("YouTube songs offer the video's captions", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([song({ sourceUrl: "https://www.youtube.com/watch?v=karaokekara" })]);
+    vi.mocked(ipc.fetchCaptions).mockResolvedValue(lyrics({ source: "captions" }));
+    const card = await section();
+    await userEvent.click(within(card).getByRole("button", { name: "Legendas do YouTube" }));
+    expect(ipc.fetchCaptions).toHaveBeenCalledWith("s1");
+    expect(await screen.findByText("Legendas do YouTube carregadas como letra.")).toBeInTheDocument();
+  });
+
+  it("Gerar da voz: sends to Ajustes without the speech model; with the models, shows progress", async () => {
+    const card = await section();
+    await userEvent.click(within(card).getByRole("button", { name: "Gerar da voz" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "settings", section: "lyrics" });
+    expect(ipc.generateLyrics).not.toHaveBeenCalled();
+  });
+
+  it("Gerar da voz with the models: same audio upload as the automatic reference, progress per stage", async () => {
+    vi.mocked(ipc.getSettings).mockResolvedValue({
+      difficulty: "hard",
+      speechModel: { id: "fala-base", name: "Fala Base", acceptedMs: 0 },
+      separationModel: { id: "ab12", name: "Separador", acceptedMs: 0 },
+    } as ipc.AppSettings);
+    let report: (p: ipc.AutoLyricsProgress) => void = () => {};
+    let finish: (l: ipc.SongLyrics | null) => void = () => {};
+    vi.mocked(ipc.generateLyrics).mockImplementation((_id, _token, onProgress) => {
+      report = onProgress;
+      return new Promise((r) => (finish = r));
+    });
+    const card = await section();
+    await userEvent.click(within(card).getByRole("button", { name: "Gerar da voz" }));
+    expect(ipc.generateLyrics).toHaveBeenCalledWith("s1", "tok-1", expect.any(Function));
+    act(() => report({ stage: "recognizing", fraction: 0.5 }));
+    expect(within(card).getByText("Reconhecendo as palavras…")).toBeInTheDocument();
+    expect(within(card).getByRole("progressbar", { name: "Geração da letra" })).toHaveAttribute("value", "0.5");
+    expect(within(card).getByRole("button", { name: "Buscar letra" })).toBeDisabled();
+    await act(async () => finish(lyrics({ source: "auto" })));
+    expect(await screen.findByText("Letra gerada da voz da música. Confira o texto e o tempo.")).toBeInTheDocument();
+    expect(within(card).queryByRole("progressbar", { name: "Geração da letra" })).toBeNull();
+  });
+
+  it("Colar/Editar: one text line per sung line, with the language", async () => {
+    vi.mocked(ipc.getLyrics).mockResolvedValue([lyrics()]);
+    vi.mocked(ipc.saveLyrics).mockResolvedValue(lyrics({ source: "manual" }));
+    const card = await section();
+    await userEvent.click(await within(card).findByRole("button", { name: "Editar" }));
+    const dlg = screen.getByRole("dialog", { name: "Editar letra" });
+    const text = within(dlg).getByRole("textbox", { name: "Letra" });
+    expect(text).toHaveValue("Luz de vela no quintal\nO vento leva a canção");
+    await userEvent.type(text, "{Enter}Chuva fina no portão");
+    await userEvent.selectOptions(within(dlg).getByRole("combobox", { name: "Idioma" }), "es");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Salvar" }));
+    expect(ipc.saveLyrics).toHaveBeenCalledWith("s1", "Luz de vela no quintal\nO vento leva a canção\nChuva fina no portão", "es");
+    expect(await screen.findByText("Letra salva.")).toBeInTheDocument();
+  });
+
+  it("reloads when the backend says this song's lyrics changed (e.g. found by the queue job)", async () => {
+    await section();
+    await vi.waitFor(() => expect(ipc.getLyrics).toHaveBeenCalledTimes(1));
+    act(() => lyricsChanged("other"));
+    act(() => lyricsChanged("s1"));
+    await vi.waitFor(() => expect(ipc.getLyrics).toHaveBeenCalledTimes(2));
   });
 });
