@@ -2,6 +2,9 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
+// ponytail: allow(dead_code) until the worker, the commands and queue.rs (Agent 4) use the API.
+#[allow(dead_code)]
+mod jobs;
 mod library;
 mod live;
 mod mic;
@@ -10,6 +13,10 @@ mod prepare;
 mod reference;
 mod sessions;
 mod settings;
+#[allow(dead_code)]
+mod tools;
+#[allow(dead_code)]
+mod youtube;
 
 use tauri::Manager;
 
@@ -76,6 +83,7 @@ pub fn run() {
             app.manage(mic::MicMonitor::default());
             app.manage(live::LiveState::default());
             app.manage(analysis::AnalysisState::default());
+            app.manage(jobs::JobSignal::default());
             commands::restore_library(app.handle());
             Ok(())
         })
