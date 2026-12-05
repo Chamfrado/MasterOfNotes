@@ -301,6 +301,7 @@ export const listParticipants = () => invoke<Participant[]>("list_participants")
 export const createParticipant = (name: string) => invoke<Participant>("create_participant", { name });
 export const createSession = (args: CreateSession) => invoke<GameSession>("create_session", { args });
 export const getSession = (id: number) => invoke<GameSession>("get_session", { id });
+/** History and "em andamento": every session except a `queue` session with no rounds yet (an empty night). */
 export const listSessions = () => invoke<GameSession[]>("list_sessions");
 export const setRoundStatus = (roundId: number, status: "pending" | "skipped") =>
   invoke<GameSession>("set_round_status", { roundId, status });
@@ -401,6 +402,8 @@ export interface InstalledTools {
   ytDlpVersion: string;
   ffmpegVersion: string;
   acceptedMs: number;
+  /** SHA-256 of the yt-dlp binary in use: the pinned one, or the one `yt-dlp -U` installed (Law 09 traceability). */
+  ytDlpSha256?: string | null;
 }
 export interface ToolsStatus {
   known: KnownTool[];

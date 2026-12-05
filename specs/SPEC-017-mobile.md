@@ -52,7 +52,7 @@ Critérios:
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-017-01 | `lan.rs`: servidor, token, IP privado, limites, rotas da API, assets; QR; comandos; testes | Agente 4 | done |
-| T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | review |
+| T-017-02 | Página do celular (`mobile.html`) + cartão QR no PC; Vitest + E2E + a11y | Agente 3 | done |
 | T-017-03 | Guia: celular, QR e Windows Firewall | Agente 5 | review |
 
 ## STATUS

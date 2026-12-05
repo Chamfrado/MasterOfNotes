@@ -6,6 +6,10 @@ license.workspace = true
 
 [dependencies]
 cpal = "0.15.3"
+log = "0.4"
 rtrb = "0.3.6"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }

@@ -251,6 +251,27 @@ fn open(
     Ok((stream, consumer, sample_rate))
 }
 
+/// Runs the driver's capture thread at TIME_CRITICAL, as cpal intends: cpal 0.15.3 passes the
+/// thread *id* as the handle (src/host/wasapi/stream.rs:324-333, `boost_current_thread_priority`),
+/// so its call fails silently and capture competes with background work (song preparation,
+/// SPEC-016 R7) at normal priority. Remove when cpal fixes it.
+#[cfg(windows)]
+fn boost_capture_thread() {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+    };
+    // SAFETY: GetCurrentThread is a pseudo-handle for the calling thread; no memory involved.
+    if unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) } == 0 {
+        log::warn!(
+            "capture thread priority not raised: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn boost_capture_thread() {}
+
 fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -265,12 +286,17 @@ where
 {
     let channels = channels.max(1);
     let scale = 1.0 / channels as f32;
+    let mut boosted = false;
     device
         .build_input_stream(
             config,
             // Real-time callback: downmix + push only. A full ring drops samples
             // (analysis lagging > RING_SECONDS) instead of blocking the driver.
             move |data: &[T], _: &cpal::InputCallbackInfo| {
+                if !boosted {
+                    boosted = true;
+                    boost_capture_thread();
+                }
                 let mut lost = 0u64;
                 for frame in data.chunks_exact(channels) {
                     let mono = frame.iter().map(|s| s.to_sample::<f32>()).sum::<f32>() * scale;

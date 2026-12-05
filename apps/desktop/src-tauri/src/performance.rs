@@ -1626,6 +1626,7 @@ mod tests {
     #[test]
     #[ignore = "measurement (T-006-07), 5 min, needs a microphone"]
     fn perf_live_5_minutes_cpu_memory_and_tick_latency() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::time::{Duration, Instant};
         let minutes: f64 = std::env::var("PERF_MINUTES")
             .ok()
@@ -1641,6 +1642,44 @@ mod tests {
                 .args(["-NoProfile", "-Command", &script])
                 .status();
         }
+        // T-016-03 (SPEC-016 R7): PERF_PREPARE_MODEL=<installed .onnx> keeps the vocal
+        // separation (>99% of prepare_song's cost) running on a background thread for the
+        // whole measurement, with prepare's thread count or PERF_PREPARE_THREADS.
+        let stop = Arc::new(AtomicBool::new(false));
+        let prep = std::env::var_os("PERF_PREPARE_MODEL").map(|path| {
+            let threads = std::env::var("PERF_PREPARE_THREADS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or_else(crate::prepare::intra_threads);
+            let stop = stop.clone();
+            let handle = std::thread::spawn(move || {
+                const MODEL_SR: u32 = 44_100; // the model's rate (the mic test uses SR)
+                // 60 s of audio (the separation cost does not depend on the content).
+                let mix: Vec<f32> = (0..60 * MODEL_SR as usize)
+                    .map(|i| {
+                        (0.2 * (std::f64::consts::TAU * 220.0 * i as f64 / MODEL_SR as f64).sin())
+                            as f32
+                    })
+                    .collect();
+                let model = song_analysis::known_models()[0];
+                let mut sep = song_analysis::Separator::load_with_threads(
+                    std::path::Path::new(&path),
+                    &model,
+                    threads,
+                )
+                .expect("model loads");
+                let (t, mut chunks) = (Instant::now(), 0u32);
+                loop {
+                    match sep.vocals(&mix, MODEL_SR, &mut |f| chunks += u32::from(f > 0.0), &stop) {
+                        Ok(_) => {}
+                        Err(song_analysis::AnalysisError::Cancelled) => break,
+                        Err(e) => panic!("separation: {e}"),
+                    }
+                }
+                (chunks, t.elapsed().as_secs_f64())
+            });
+            (threads, handle)
+        });
         let session = Arc::new(Mutex::new(Session::new(&song_config(false))));
         let ticks = Arc::new(Mutex::new(Vec::<(Instant, u64)>::with_capacity(40_000)));
         let (s2, t2) = (session.clone(), ticks.clone());
@@ -1689,8 +1728,21 @@ mod tests {
         }
         let mid = mid_stats.join().ok();
         let end_stats = proc_stats();
+        stop.store(true, Ordering::SeqCst);
+        if let Some((threads, (chunks, secs))) =
+            prep.map(|(n, h)| (n, h.join().expect("background separation ran")))
+        {
+            eprintln!(
+                "PERF separation in background, {threads} ONNX threads: {chunks} chunks of 5.75 s in {secs:.0} s = {:.2}x real time",
+                chunks as f64 * 5.747 / secs
+            );
+        }
         let err = cap.take_error();
         let captured_end = cap.captured_samples();
+        eprintln!(
+            "PERF ring drops (analysis stalled): {} samples",
+            cap.dropped_samples()
+        );
         drop(cap);
         let t_fin = Instant::now();
         let sum = lock(&session).summary(captured_end);

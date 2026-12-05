@@ -52,9 +52,9 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | review |
-| T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | review |
-| T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | review |
+| T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | done |
+| T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | done |
+| T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | done |
 | T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | review |
 
 ## STATUS

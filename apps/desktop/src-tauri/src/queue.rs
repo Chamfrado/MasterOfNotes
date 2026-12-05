@@ -362,14 +362,7 @@ pub fn start(conn: &mut Connection, id: i64) -> AppResult<QueueStart> {
 
     let tx = conn.transaction()?;
     close_playing(&tx, session_id, Some(id))?;
-    let participant_id = match tx
-        .query_row(
-            "SELECT id FROM participants WHERE name = ?1",
-            [&singer],
-            |r| r.get(0),
-        )
-        .optional()?
-    {
+    let participant_id = match sessions::find_participant(&tx, &singer)? {
         Some(pid) => pid,
         None => sessions::create_participant(&tx, &singer)?.id,
     };

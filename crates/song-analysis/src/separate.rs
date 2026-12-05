@@ -69,6 +69,10 @@ impl Separator {
             .map_err(model_err)?
             .with_intra_threads(intra_threads)
             .map_err(model_err)?
+            // Idle ONNX workers sleep instead of spinning: under full CPU load the spin starved
+            // live capture (2.96% vs 15.7% missing mic audio, docs/testing/performance.md, T-016-03).
+            .with_intra_op_spinning(false)
+            .map_err(model_err)?
             .with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()])
             .map_err(model_err)?
             .commit_from_file(model_path)

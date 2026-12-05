@@ -159,6 +159,22 @@ pub fn difficulty_str(d: Difficulty) -> &'static str {
     }
 }
 
+/// Invisible characters that let one name pass for another on the scoreboard (QA B2): bidi
+/// embeddings/overrides/isolates, zero-width spaces/joiners/marks, word joiner, BOM.
+fn is_format_char(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
+/// Combining diacritical marks (the blocks real names use).
+fn is_combining(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}' | '\u{20D0}'..='\u{20FF}' | '\u{FE20}'..='\u{FE2F}')
+}
+
+/// A letter takes at most this many combining marks in a row (e.g. Vietnamese "ệ" decomposed).
+const MAX_COMBINING_RUN: usize = 2;
+
+/// Trimmed name, 1..=MAX_NAME characters, no control/format characters, short accent runs.
+/// ponytail: no NFC (unicode-normalization is not a dependency); "é" and "e\u{301}" stay distinct.
 pub fn clean_name(name: &str, what: &str) -> AppResult<String> {
     let n = name.trim();
     if n.is_empty() || n.chars().count() > MAX_NAME {
@@ -166,7 +182,32 @@ pub fn clean_name(name: &str, what: &str) -> AppResult<String> {
             "O nome {what} deve ter entre 1 e {MAX_NAME} caracteres."
         )));
     }
+    let mut run = 0;
+    let bad = n.chars().any(|c| {
+        run = if is_combining(c) { run + 1 } else { 0 };
+        c.is_control() || is_format_char(c) || run > MAX_COMBINING_RUN
+    });
+    if bad {
+        return Err(AppError::invalid_input(
+            "O nome tem caracteres não permitidos.",
+        ));
+    }
     Ok(n.to_owned())
+}
+
+/// Participant with this name, ignoring case in any script: the column's NOCASE folds ASCII
+/// only, so "érica" and "ÉRICA" were two people (QA B3).
+/// ponytail: full scan of a table with one row per singer; an index on a folded column if it grows.
+pub fn find_participant(conn: &Connection, name: &str) -> AppResult<Option<i64>> {
+    let key = name.to_lowercase();
+    let mut stmt = conn.prepare("SELECT id, name FROM participants")?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        if r.get::<_, String>(1)?.to_lowercase() == key {
+            return Ok(Some(r.get(0)?));
+        }
+    }
+    Ok(None)
 }
 
 // ---------- Participants ----------
@@ -187,12 +228,7 @@ pub fn list_participants(conn: &Connection) -> AppResult<Vec<Participant>> {
 
 pub fn create_participant(conn: &Connection, name: &str) -> AppResult<Participant> {
     let name = clean_name(name, "do participante")?;
-    let exists: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM participants WHERE name = ?1)",
-        [&name],
-        |r| r.get(0),
-    )?;
-    if exists {
+    if find_participant(conn, &name)?.is_some() {
         return Err(AppError::new(
             "participant_exists",
             format!("Já existe um participante chamado \"{name}\"."),
@@ -441,14 +477,14 @@ pub fn get_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
     })
 }
 
-/// Night scoreboard of a session: every scored performance of its rounds, competitive or not
-/// (SPEC-016 R6; ranking rules in `game::night_scoreboard`).
+/// Night scoreboard of a session: every scored performance of its rounds, competitive or not,
+/// except rounds the host skipped (QA I3). SPEC-016 R6; ranking rules in `game::night_scoreboard`.
 pub fn night_scoreboard(conn: &Connection, session_id: i64) -> AppResult<Vec<NightScoreRow>> {
     let mut stmt = conn.prepare(
         "SELECT p.participant_id, pa.name, p.score, p.created_ms FROM performances p
          JOIN rounds r ON r.id = p.round_id
          JOIN participants pa ON pa.id = p.participant_id
-         WHERE r.session_id = ?1
+         WHERE r.session_id = ?1 AND r.status != 'skipped'
          ORDER BY p.created_ms, p.id",
     )?;
     let mut names: Vec<(i64, String)> = Vec::new();
@@ -543,10 +579,16 @@ fn duel_result(conn: &Connection, rounds: &[Round]) -> AppResult<Option<DuelResu
     }))
 }
 
+/// History, newest first. A queue session without rounds is left out: `get_queue` creates
+/// the next one as soon as the Fila screen opens, before anyone sings.
 pub fn list_sessions(conn: &Connection) -> AppResult<Vec<GameSession>> {
     let ids: Vec<i64> = conn
-        .prepare("SELECT id FROM game_sessions ORDER BY started_ms DESC, id DESC")?
-        .query_map([], |r| r.get(0))?
+        .prepare(
+            "SELECT id FROM game_sessions g
+             WHERE g.mode <> ?1 OR EXISTS (SELECT 1 FROM rounds r WHERE r.session_id = g.id)
+             ORDER BY started_ms DESC, id DESC",
+        )?
+        .query_map([QUEUE_MODE], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     ids.into_iter().map(|id| get_session(conn, id)).collect()
 }
@@ -1068,6 +1110,8 @@ mod tests {
             )
             .unwrap();
         let sid = e.conn.last_insert_rowid();
+        // Opened by the Fila screen, nobody sang yet: not in the history.
+        assert!(list_sessions(&e.conn).unwrap().is_empty());
         let run = |e: &Env, pos: i64, song: &str, pid: i64, competitive: bool, score: f64| {
             e.conn
                 .execute(
@@ -1110,7 +1154,8 @@ mod tests {
             [Some(60.0), Some(70.0), Some(80.0)],
             "training counts"
         );
-        assert_eq!(list_sessions(&e.conn).unwrap()[0].mode, "queue");
+        let listed = list_sessions(&e.conn).unwrap();
+        assert_eq!((listed.len(), listed[0].mode.as_str()), (1, "queue"));
         // Other sessions: no scoreboard; the official ranking only has the competitive run.
         let solo = create_session(&mut e.conn, args(GameMode::Solo, &[], &["s4"])).unwrap();
         assert_eq!((solo.mode.as_str(), solo.scoreboard), ("solo", None));
@@ -1301,5 +1346,93 @@ mod tests {
                 .is_empty(),
             "no reference"
         );
+    }
+
+    #[test]
+    fn names_refuse_invisible_control_and_stacked_marks() {
+        // QA B2 PoC: zero-width, RTL override, BOM, isolate, BEL, three combining marks in a row.
+        for n in [
+            "Ana\u{200B}",
+            "\u{202E}anA",
+            "\u{FEFF}Ana",
+            "Bo\u{2066}b",
+            "Ana\u{7}",
+            "A\u{301}\u{302}\u{303}na",
+        ] {
+            let e = clean_name(n, "de quem canta").unwrap_err();
+            assert_eq!(e.code, "invalid_input", "{n:?}");
+            assert_eq!(e.message, "O nome tem caracteres não permitidos.", "{n:?}");
+        }
+        for n in ["Érica", "José da Silva", "Zoë", "Nguye\u{302}\u{303}n"] {
+            assert_eq!(clean_name(n, "de quem canta").unwrap(), n);
+        }
+    }
+
+    #[test]
+    fn participant_names_match_case_beyond_ascii() {
+        // QA B3: NOCASE folds ASCII only; "ÉRICA" must be the existing "érica".
+        let e = env();
+        let erica = create_participant(&e.conn, "érica").unwrap().id;
+        assert_eq!(
+            create_participant(&e.conn, "ÉRICA").unwrap_err().code,
+            "participant_exists"
+        );
+        assert_eq!(find_participant(&e.conn, "Érica").unwrap(), Some(erica));
+        assert_eq!(
+            find_participant(&e.conn, "erica").unwrap(),
+            None,
+            "accents still tell names apart"
+        );
+    }
+
+    #[test]
+    fn queue_singer_in_another_case_is_the_same_person_on_the_scoreboard() {
+        use crate::queue::{self, AddToQueue};
+        let mut e = env();
+        let erica = create_participant(&e.conn, "érica").unwrap().id;
+        for (singer, song) in [("érica", "s1"), ("ÉRICA", "s2")] {
+            let item = AddToQueue {
+                singer: singer.into(),
+                song_id: Some(song.into()),
+                url: None,
+                original_url: None,
+                title: None,
+            };
+            queue::add_item(&mut e.conn, item).unwrap();
+        }
+        let ids: Vec<i64> = queue::queue_state(&e.conn)
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.id)
+            .collect();
+        for (id, score) in ids.into_iter().zip([60.0, 80.0]) {
+            let st = queue::start(&mut e.conn, id).unwrap();
+            assert_eq!(
+                st.participant_id, erica,
+                "\"Cantar\" reuses the participant"
+            );
+            // What live.rs does at the end of the song.
+            e.conn
+                .execute(
+                    "INSERT INTO performances (round_id, song_id, participant_id, algorithm_version, difficulty, competitive,
+                     score, metrics_json, capture_json, created_ms) VALUES (?1, ?2, ?3, 1, 'normal', 0, ?4, '{}', '{}', ?5)",
+                    (st.round_id, &st.song_id, st.participant_id, score, now_ms()),
+                )
+                .unwrap();
+            e.conn
+                .execute(
+                    "UPDATE rounds SET status = 'completed' WHERE id = ?1",
+                    [st.round_id],
+                )
+                .unwrap();
+        }
+        let board: Vec<_> = queue::queue_state(&e.conn)
+            .unwrap()
+            .scoreboard
+            .into_iter()
+            .map(|r| (r.name, r.best, r.runs))
+            .collect();
+        assert_eq!(board, [("érica".to_string(), 80.0, 2)]);
     }
 }

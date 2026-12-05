@@ -65,10 +65,10 @@ Critérios:
 |---|---|---|---|
 | T-016-01 | `song-analysis`: `instrumental(left, right, vocals)` + `intra_threads` em `Separator::load`; testes sintéticos | Agente 2 | done |
 | T-016-02 | `prepare.rs`: `prepare_song` (com voz / sem voz) e `reference_from_clip` (transcrição + alinhamento); testes sintéticos | Agente 2 | done |
-| T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | todo |
-| T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | review |
+| T-016-03 | Medição de desempenho: preparo + performance ao vivo (R7) | Agente 2 | done |
+| T-016-04 | `jobs.rs`: worker, prioridade da fila, retomada ao abrir, temporários, comandos dos jobs, `queue://changed` | Agente 1 | done |
 | T-016-05 | `queue.rs` + `crates/game::night_scoreboard` + sessões `queue` em `sessions.rs` | Agente 4 | done |
-| T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | review |
+| T-016-06 | UI: tela Fila, escolha do clipe oficial, próxima música, placar; fake-backend + E2E + a11y | Agente 3 | done |
 | T-016-07 | Guia: capítulo "Fila e celular" (parte da fila), FAQ | Agente 5 | review |
 
 ## STATUS
@@ -116,6 +116,25 @@ Criada em 2026-12-05 (coordenador).
   - ⏳ **Não executado:** o fluxo de ponta a ponta com o modelo de separação real (R3/R4 com voz, clipe, ±50 ms). Esta máquina não tem modelo nem ONNX Runtime. O caminho sem modelo e os passos isolados (download, decode, remux, `add_to_library`) foram executados com as ferramentas reais.
   - ❓ **Decisão sem regra na spec:** "Tentar de novo" num job cuja música ficou na biblioteca com voz (por exemplo, instalou o modelo depois) gera **só a referência**. O arquivo fica como está; não é trocado pelo instrumental.
 - 2026-12-05, Agente 3 (interpretação da R5, aceita pelo coordenador): no fim da música aparece o Resultado com a nota; "Voltar para a fila" volta à Fila e só então começa a contagem de 10 s (com "Cancelar"). A sugestão do clipe antes de existir job usa no TS a mesma limpeza da R4 (karaoke/karaokê/playback/instrumental/sem voz) + " clipe oficial".
+- 2026-12-05 — T-016-03 em `review` (Agente 2): a R7 foi medida (`docs/testing/performance.md` §e).
+  - **Antes das correções, a R7 reprovava sob carga.** Com a máquina carregada, 5,28% do áudio do microfone se perdia; com a CPU saturada, mais de 33%.
+  - Causa: a thread de captura rodava em prioridade normal. O cpal 0.15.3 erra o handle quando tenta subir a prioridade.
+  - Correções:
+    - prioridade TIME_CRITICAL no primeiro callback de captura (`audio-engine`);
+    - `with_intra_op_spinning(false)` (`song-analysis`);
+    - `intra_threads` = ¼ dos núcleos lógicos (3 em 6/12).
+  - Resultado na máquina comum: 0,03–0,49% de áudio perdido, p99 de 5,8–9,1 ms e preparo a 1,26–1,47× do tempo real.
+  - Com a CPU saturada por outros programas: 2,96% de áudio perdido, contra 3,46–5,11% sem preparo.
+- 2026-12-05, Agente 1: T-018-03 (QA independente) corrigido em `jobs.rs` e `youtube.rs`.
+  - **M2:** `choose_original` só aceita os status `waiting`, `needs_original` e `no_reference`.
+    - `ready` é recusado com "já está pronta"; `failed` manda usar "Tentar de novo".
+    - `waiting` continua aceito porque o celular e a fila escolhem o clipe logo depois de adicionar o link (testes do `queue.rs`/`lan.rs`), e ainda não existe referência a rebaixar.
+    - No worker, uma referência ativa `validated` nunca é substituída: o job fica `ready` e a substituição só vai para o log.
+  - **B4:** download com `--match-filter "!is_live & duration <=? 1200"` e `--max-filesize 2G`.
+    - O motivo da recusa vem do `pre_process`, que o yt-dlp imprime antes do filtro: "Vídeo longo demais (máximo de 20 minutos)." ou "Transmissões ao vivo e estreias não são aceitas.".
+    - Conferido com o binário real: acima do limite, sai com código 0 sem arquivo; dentro dele, baixa.
+  - **B5:** o worker relê o job depois de esperar a trava das ferramentas.
+  - **I2:** ao abrir, o `resume` apaga só os `*.part` de `<biblioteca>/YouTube/`.
 - T-016-07 `review` (Agente 5, 2026-12-05), só o texto. Parte da fila em [16-fila-e-celular.md](../docs/user/16-fila-e-celular.md):
   - montar a fila (nome de 1 a 40, biblioteca ou YouTube, até 100);
   - tabela de estados (preparando, pronta, sem referência, precisa do clipe oficial, falhou);
