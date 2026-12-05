@@ -147,7 +147,7 @@ describe("Settings", () => {
     vi.mocked(ipc.updateSettings).mockImplementation((p) => Promise.resolve({ ...base, ...p }));
     wrap(<Settings />);
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Dificuldade" }), "hard");
-    expect(screen.getByText("Nada é instalado sem você confirmar. Os outros usos da internet (YouTube, letras, modelo de fala) só acontecem quando você pede.")).toBeInTheDocument();
+    expect(screen.getByText("Nada é instalado sem você confirmar. O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala).")).toBeInTheDocument();
     expect(ipc.updateSettings).toHaveBeenCalledWith({ difficulty: "hard" });
     await userEvent.click(screen.getByRole("switch", { name: /Procurar também nas subpastas/ }));
     expect(ipc.updateSettings).toHaveBeenCalledWith({ recursiveScan: false });
@@ -192,7 +192,7 @@ describe("Home update consent", () => {
     const { unmount } = wrap(<Home />);
     // Updates are not the only internet use (YouTube since 0.2.0; lyrics and the speech model since 0.3.0).
     expect(await screen.findByRole("region", { name: "Atualizações automáticas" })).toHaveTextContent(
-      "Os outros usos da internet (YouTube, letras, modelo de fala) só acontecem quando você pede.",
+      "O app só usa a internet quando você pede ou liga a opção (YouTube, busca de letras, modelo de fala).",
     );
     await userEvent.click(await screen.findByRole("button", { name: "Sim, verificar" }));
     expect(ipc.updateSettings).toHaveBeenCalledWith({ autoCheckUpdates: true, updateConsentAsked: true });
@@ -373,6 +373,8 @@ describe("Settings → Pontuação da letra (SPEC-018 R6/R10, SPEC-019 R2)", () 
     vi.mocked(ipc.removeSpeechModel).mockResolvedValue();
     wrap(<Settings />);
     const list = await screen.findByRole("list", { name: "Modelos de fala" });
+    // QA #18: says where the download really comes from (not "the official site").
+    expect(screen.getByText(/conversão ONNX da onnx-community no Hugging Face \(pesos da OpenAI, licença MIT\)/)).toBeInTheDocument();
     expect(within(list).getByText("Fala Base")).toBeInTheDocument();
     expect(within(list).getByText("· 144 MB")).toBeInTheDocument();
     expect(within(list).getByText("Licença: MIT")).toBeInTheDocument();

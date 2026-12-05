@@ -229,6 +229,25 @@ test("análise da letra falha: grava só afinação, com o motivo no resultado",
   expect(pageErrors).toEqual([]);
 });
 
+test("pular a análise da letra: grava só afinação, com o motivo no resultado", async ({ page }) => {
+  test.setTimeout(60_000);
+  await installFakeBackend(page, [68], { lyrics: [validated("c3")], lyricsScoring: "gate", speechModel, lyricsStepMs: 3000 });
+  const { pageErrors } = await mockTauri(page, fullSpec({ get_settings: { ok: competitiveSettings } }));
+  await page.goto("/");
+  await useSyntheticVideo(page);
+  await openSong(page, "Pôr do Sol em Óculos");
+  await page.getByRole("button", { name: "Cantar", exact: true }).click();
+  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Analisando a letra…" })).toBeVisible({ timeout: 15_000 });
+  await expectAccessible(page, "Análise da letra");
+  await page.getByRole("button", { name: "Pular análise da letra" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("note")).toHaveText("A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação.");
+  await expect(page.getByLabel("68 pontos")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Letra:/ })).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
+
 test("sem o teste de vazamento aprovado: modo letra desligado nesta execução, com o motivo no Player", async ({ page }) => {
   test.setTimeout(60_000);
   await installFakeBackend(page, [64], { lyrics: [validated("c3")], lyricsScoring: "combined", speechModel, lyricsStepMs: 50 });

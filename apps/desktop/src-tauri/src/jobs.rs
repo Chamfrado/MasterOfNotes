@@ -769,15 +769,11 @@ fn done(status: JobStatus, message: Option<&str>) -> Outcome {
     (status, message.map(str::to_owned))
 }
 
-/// SPEC-018 R2: with the consent on, a song without lyrics gets them from LRCLIB after the
-/// preparation. Never fails the job (logged only).
-/// How often a waiting job looks at the live performance again.
-const YIELD_POLL: Duration = Duration::from_millis(200);
-
-/// Lyrics from the voice in the background, the singer first (T-018-16b): it does not start
-/// while a live run with lyrics scoring (or its end-of-song analysis) needs the recognizer,
-/// and it stops as soon as that analysis asks for it (`preempt`). Preempted = Ok(None) and a
-/// log line, no retry: "Gerar da voz" stays available.
+/// Lyrics from the voice in the background, the singer first (T-018-16b): skipped while a
+/// live run with lyrics scoring (or its end-of-song analysis) needs the recognizer (QA #6:
+/// waiting kept the song `preparing` and the worker busy), and stopped as soon as that
+/// analysis asks for it (`preempt`). Skipped or preempted = Ok(None) and a log line, no
+/// retry: "Gerar da voz" stays available.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn recognize_yielding(
     live: &LiveState,
@@ -789,11 +785,9 @@ pub(crate) fn recognize_yielding(
     progress: &mut dyn FnMut(f32),
     job_cancel: &AtomicBool,
 ) -> AppResult<Option<lyrics::SongLyrics>> {
-    while live.lyrics_busy() {
-        if job_cancel.load(Ordering::Relaxed) {
-            return Err(AppError::new("cancelled", "Operação cancelada."));
-        }
-        std::thread::sleep(YIELD_POLL);
+    if live.lyrics_busy() {
+        log::info!("lyrics from the voice of {song_id}: skipped, the singer has the recognizer");
+        return Ok(None);
     }
     let preempt = live.preempt_flag();
     // `transcribe` takes one flag: job cancel OR preempt, merged by a watcher.

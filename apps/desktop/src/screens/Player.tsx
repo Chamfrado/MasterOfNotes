@@ -448,6 +448,10 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
             <h2 className="font-display text-4xl font-bold">Analisando a letra…</h2>
             <Progress label="Análise da letra" value={analysis} />
             <p className="text-muted">Conferindo as palavras que você cantou. Isso leva alguns segundos.</p>
+            {/* Rust cancels the analysis and stores the run with the pitch score only (lyricsReason says why). */}
+            <Button variant="secondary" onClick={() => abortPerformance().catch(warn("abort_performance"))}>
+              Pular análise da letra
+            </Button>
           </div>
         </div>
       )}

@@ -161,7 +161,7 @@ describe("Player", () => {
     expect(replace).toHaveBeenCalledWith({ name: "result", songId: "s1", outcome, round: undefined });
   });
 
-  it("lyrics mode (SPEC-018): badge while singing, then 'Analisando a letra…' with progress before the result; Esc can't leave", async () => {
+  it("lyrics mode (SPEC-018): badge while singing, then 'Analisando a letra…' with progress before the result; Esc can't leave, skip cancels it", async () => {
     vi.mocked(ipc.startPerformance).mockResolvedValue({ competitive: true, reason: null, lyricsMode: "gate", lyricsReason: null });
     let report: (f: number) => void = () => {};
     let finish: (o: ipc.PerformanceOutcome) => void = () => {};
@@ -179,6 +179,10 @@ describe("Player", () => {
     window.dispatchEvent(esc);
     expect(esc.defaultPrevented).toBe(true); // App's Esc = back ignores prevented events
     expect(replace).not.toHaveBeenCalled();
+    // #15: skipping cancels the analysis in Rust; finish_performance then resolves with the pitch-only run.
+    vi.mocked(ipc.abortPerformance).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Pular análise da letra" }));
+    expect(ipc.abortPerformance).toHaveBeenCalledTimes(1);
     const outcome = { performanceId: 8, competitive: true, result: null, exploratory: null, personalBest: null, songRecord: null };
     await act(async () => finish(outcome));
     expect(replace).toHaveBeenCalledWith({ name: "result", songId: "s1", outcome, round: undefined });
