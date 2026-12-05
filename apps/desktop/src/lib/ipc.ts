@@ -401,6 +401,8 @@ export interface InstalledTools {
   ytDlpVersion: string;
   ffmpegVersion: string;
   acceptedMs: number;
+  /** SHA-256 of the yt-dlp binary in use: the pinned one, or the one `yt-dlp -U` installed (Law 09 traceability). */
+  ytDlpSha256?: string | null;
 }
 export interface ToolsStatus {
   known: KnownTool[];
