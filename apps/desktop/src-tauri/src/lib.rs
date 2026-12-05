@@ -6,6 +6,7 @@ mod library;
 mod live;
 mod mic;
 mod performance;
+mod prepare;
 mod reference;
 mod sessions;
 mod settings;
