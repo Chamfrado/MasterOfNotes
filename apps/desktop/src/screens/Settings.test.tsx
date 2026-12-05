@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
@@ -14,6 +14,11 @@ vi.mock("../lib/ipc", () => ({
   listKnownSeparationModels: vi.fn(),
   installSeparationModel: vi.fn(),
   removeSeparationModel: vi.fn(),
+  getToolsStatus: vi.fn(),
+  installTools: vi.fn(),
+  updateYtDlp: vi.fn(),
+  removeTools: vi.fn(),
+  getLanStatus: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { open } from "@tauri-apps/plugin-dialog";
@@ -47,6 +52,10 @@ const model: ipc.KnownSeparationModel = {
   sourceUrl: "https://example.org/vocals-x/model.onnx",
   license: "MIT; pesos de terceiros",
 };
+const tools: ipc.KnownTool[] = [
+  { name: "ytDlp", version: "2026.11.01", sizeBytes: 18_874_368, sourceUrl: "https://example.org/yt-dlp/releases", license: "Unlicense (domínio público)" },
+  { name: "ffmpeg", version: "7.1", sizeBytes: 83_886_080, sourceUrl: "https://example.org/ffmpeg/builds", license: "GPL; código-fonte na página oficial" },
+];
 const nav = { route: { name: "settings" as const }, navigate: vi.fn(), replace: vi.fn(), back: vi.fn() };
 const wrap = (ui: React.ReactNode) =>
   render(
@@ -61,6 +70,8 @@ beforeEach(() => {
   delete document.documentElement.dataset.reducedMotion;
   vi.mocked(ipc.getSettings).mockResolvedValue(base);
   vi.mocked(ipc.listKnownSeparationModels).mockResolvedValue([model]);
+  vi.mocked(ipc.getToolsStatus).mockResolvedValue({ known: tools, installed: null });
+  vi.mocked(ipc.getLanStatus).mockResolvedValue(null);
 });
 
 describe("Settings → Referência automática (SPEC-012 R1)", () => {
@@ -248,5 +259,67 @@ describe("Updates", () => {
     expect(screen.queryByText(/Não foi possível verificar/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Abrir página de versões" }));
     expect(openUrl).toHaveBeenCalledWith("https://github.com/Chamfrado/MasterOfNotes/releases");
+  });
+});
+
+describe("Settings → YouTube (SPEC-015 R1/R2)", () => {
+  it("shows each tool with version, size, license and official link; installs only after the acceptance, with progress", async () => {
+    let report: ((p: ipc.ToolsProgress) => void) | undefined;
+    let finish: ((s: ipc.ToolsStatus) => void) | undefined;
+    vi.mocked(ipc.installTools).mockImplementation((_accept, onProgress) => {
+      report = onProgress;
+      return new Promise((resolve) => (finish = resolve));
+    });
+    wrap(<Settings />);
+    const list = await screen.findByRole("list", { name: "Ferramentas do YouTube" });
+    expect(list).toHaveTextContent("yt-dlp · versão 2026.11.01 · 18 MB");
+    expect(list).toHaveTextContent("Licença: GPL; código-fonte na página oficial");
+    await userEvent.click(screen.getByRole("link", { name: "Fonte oficial: https://example.org/ffmpeg/builds" }));
+    expect(openUrl).toHaveBeenLastCalledWith("https://example.org/ffmpeg/builds");
+    expect(screen.getByRole("note")).toHaveTextContent("Os Termos de Serviço do YouTube proíbem baixar conteúdo");
+
+    const install = screen.getByRole("button", { name: "Instalar" });
+    expect(install).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade",
+      }),
+    );
+    await userEvent.click(install);
+    expect(ipc.installTools).toHaveBeenCalledWith(true, expect.any(Function));
+    act(() => report?.({ tool: "ytDlp", fraction: 0.5 }));
+    expect(screen.getByRole("progressbar", { name: "Download do yt-dlp" })).toHaveAttribute("value", "0.5");
+    await act(async () => finish?.({ known: tools, installed: { ytDlpVersion: "2026.11.01", ffmpegVersion: "7.1", acceptedMs: Date.UTC(2026, 11, 5, 12) } }));
+    expect(await screen.findByText(/Instaladas em 05\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Atualizar yt-dlp" })).toBeInTheDocument();
+  });
+
+  it("updates yt-dlp (shows the new version) and removes the tools", async () => {
+    const installed = { ytDlpVersion: "2026.11.01", ffmpegVersion: "7.1", acceptedMs: 0 };
+    vi.mocked(ipc.getToolsStatus).mockResolvedValue({ known: tools, installed });
+    vi.mocked(ipc.updateYtDlp).mockResolvedValue({ known: tools, installed: { ...installed, ytDlpVersion: "2026.12.01" } });
+    vi.mocked(ipc.removeTools).mockResolvedValue(undefined);
+    wrap(<Settings />);
+    await userEvent.click(await screen.findByRole("button", { name: "Atualizar yt-dlp" }));
+    expect(await screen.findByText("yt-dlp atualizado: versão 2026.12.01.")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Ferramentas do YouTube" })).toHaveTextContent("versão 2026.12.01");
+    const card = screen.getByRole("heading", { name: "YouTube" }).parentElement as HTMLElement;
+    await userEvent.click(within(card).getByRole("button", { name: "Remover" }));
+    expect(ipc.removeTools).toHaveBeenCalled();
+    expect(await within(card).findByRole("button", { name: "Instalar" })).toBeDisabled(); // the acceptance is asked again
+  });
+
+  it("shows the checksum refusal and stays uninstalled", async () => {
+    vi.mocked(ipc.installTools).mockRejectedValue({ code: "tool_checksum_mismatch", message: "O download do ffmpeg veio corrompido. Nada foi instalado." });
+    wrap(<Settings />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Entendo que baixar vídeos/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Instalar" }));
+    expect(await screen.findByText("O download do ffmpeg veio corrompido. Nada foi instalado.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Instalar" })).toBeEnabled();
+  });
+
+  it("focuses the section when opened from Adicionar do YouTube", async () => {
+    wrap(<Settings section="youtube" />);
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "YouTube" })).toHaveFocus());
   });
 });

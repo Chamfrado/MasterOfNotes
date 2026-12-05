@@ -54,11 +54,13 @@ Critérios:
 |---|---|---|---|
 | T-015-01 | `tools.rs`: ferramentas fixadas (versão + SHA-256), download com progresso, checksum, instalar, atualizar o yt-dlp, remover; helpers do ffmpeg (decodificar mono/estéreo 44,1 kHz por pipe, remux de áudio) | Agente 1 | todo |
 | T-015-02 | `youtube.rs`: validação e normalização de URL, busca, download de vídeo e de áudio, metadados, nome saneado, entrada na biblioteca com `source_url` | Agente 1 | todo |
-| T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | todo |
+| T-015-03 | UI: Ajustes → YouTube; Biblioteca → Adicionar do YouTube; selo e links de origem | Agente 3 | review |
 | T-015-04 | Guia do usuário: capítulo "Músicas do YouTube", aviso de responsabilidade, FAQ | Agente 5 | review |
 
 ## STATUS
 Criada em 2026-12-05 (coordenador), com as decisões do proprietário no ADR-0005.
+
+- 2026-12-05, Agente 3: T-015-03 em `review`. Ajustes → YouTube (lista, aviso, aceite R1, instalar com progresso, atualizar, remover), Biblioteca → "Adicionar do YouTube" (busca ou link; karaokê pede o clipe oficial), seção "Do YouTube" com os preparos, selo e links na página da música. Vitest + `e2e/youtube.e2e.ts` (com axe). O backend real (T-015-01/02) ainda não existe: tudo testado contra o fake.
 - T-015-04 `review` (Agente 5, 2026-12-05), só o texto. Capítulo novo [15-musicas-do-youtube.md](../docs/user/15-musicas-do-youtube.md), escrito a partir da SPEC-015/016 e do ADR-0005:
   - aviso de responsabilidade no topo (termos do YouTube proíbem baixar; direitos autorais; responsabilidade de quem usa);
   - instalar as ferramentas (aceite com o texto exato do R1, conferência do SHA-256, `tools\`, Remover);

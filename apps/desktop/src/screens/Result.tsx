@@ -105,7 +105,20 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
         </>
       )}
       <div className="flex flex-wrap justify-center gap-4">
-        {round ? (
+        {round?.queue ? (
+          // Back to the queue, which counts down to the next playable song (SPEC-016 R5).
+          <Button
+            variant="primary"
+            size="lg"
+            autoFocus
+            onClick={() => {
+              back();
+              replace({ name: "queue", next: true });
+            }}
+          >
+            Voltar para a fila
+          </Button>
+        ) : round ? (
           // The round is settled by Rust (completed only if competitive). Player was replaced by
           // this screen, so the previous one is the session; it reloads on mount.
           <Button variant="primary" size="lg" autoFocus onClick={back}>

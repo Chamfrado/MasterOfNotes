@@ -5,6 +5,8 @@
 //! - [`voice_level_db`] / [`NO_VOICE_DB`]: "this video has no sung melody".
 //! - [`transcribe`]: our YIN (`audio_engine::analyze_buffer`) + `scoring_engine::segment_notes`.
 //! - [`align_offset_ms`]: offset between reference notes and the video audio (chroma).
+//! - [`align_audio_ms`]: offset between two recordings of the same song (chroma × chroma).
+//! - [`instrumental`]: the mix minus the separated voice.
 //!
 //! No network I/O; the model is never downloaded, bundled or sent anywhere.
 //! Evidence for every constant: docs/testing/auto-reference.md.
@@ -19,7 +21,7 @@ use audio_engine::{CaptureConfig, analyze_buffer, window_len};
 use scoring_engine::{Note, VoiceFrame, segment_notes};
 use sha2::{Digest, Sha256};
 
-pub use align::{AlignResult, align_offset_ms};
+pub use align::{AlignResult, align_audio_ms, align_offset_ms};
 pub use separate::Separator;
 
 /// A separation model the app accepts (identified by the SHA-256 of the file).
@@ -146,6 +148,19 @@ fn stem_gate_dbfs(x: &[f32], sample_rate: u32) -> f64 {
     db[k] - STEM_FLOOR_DB
 }
 
+/// Instrumental from a stereo mix and its separated (mono, centred) voice:
+/// L − v and R − v, same length as `left`/`right`, clamped to ±1. Missing
+/// `vocals` samples count as silence (SPEC-016 R3).
+pub fn instrumental(left: &[f32], right: &[f32], vocals: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let minus = |ch: &[f32]| -> Vec<f32> {
+        ch.iter()
+            .enumerate()
+            .map(|(i, &s)| (s - vocals.get(i).copied().unwrap_or(0.0)).clamp(-1.0, 1.0))
+            .collect()
+    };
+    (minus(left), minus(right))
+}
+
 /// Periodic Hann window of length `n` (computed in f64).
 fn hann(n: usize) -> Vec<f32> {
     (0..n)
@@ -189,6 +204,31 @@ mod tests {
             (notes[1].start_ms as f64 - 1000.0).abs() < 40.0,
             "{notes:?}"
         );
+    }
+
+    #[test]
+    fn instrumental_removes_the_centred_voice_and_keeps_the_sides() {
+        let sr = 44_100;
+        let voice = tone(440.0, 0.5, 0.4, sr);
+        let (side_l, side_r) = (tone(110.0, 0.5, 0.3, sr), tone(165.0, 0.5, 0.3, sr));
+        let left: Vec<f32> = side_l.iter().zip(&voice).map(|(a, v)| a + v).collect();
+        let right: Vec<f32> = side_r.iter().zip(&voice).map(|(a, v)| a + v).collect();
+        let (l, r) = instrumental(&left, &right, &voice);
+        assert_eq!((l.len(), r.len()), (left.len(), right.len()));
+        let max_err = |x: &[f32], y: &[f32]| {
+            x.iter()
+                .zip(y)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max)
+        };
+        assert!(max_err(&l, &side_l) < 1e-6 && max_err(&r, &side_r) < 1e-6);
+    }
+
+    #[test]
+    fn instrumental_never_clips_and_tolerates_a_short_stem() {
+        let (l, r) = instrumental(&[0.9, -0.9, 0.5], &[0.0, 0.0, -0.5], &[-0.5, 0.5]);
+        assert_eq!(l, vec![1.0, -1.0, 0.5]);
+        assert_eq!(r, vec![0.5, -0.5, -0.5]);
     }
 
     #[test]

@@ -61,6 +61,8 @@ pub struct AppSettings {
     pub update_consent_asked: bool,
     /// Installed third-party separation model (SPEC-012). Read-only for `update_settings`.
     pub separation_model: Option<SeparationModel>,
+    /// Installed yt-dlp + ffmpeg (SPEC-015). Read-only for `update_settings`.
+    pub youtube_tools: Option<InstalledTools>,
 }
 
 /// Written only by `install_separation_model` / `remove_separation_model`.
@@ -70,6 +72,15 @@ pub struct SeparationModel {
     /// SHA-256 hex of the model file (= `KnownModel::id`).
     pub id: String,
     pub name: String,
+    pub accepted_ms: i64,
+}
+
+/// Written only by `install_tools` / `update_yt_dlp` / `remove_tools` (tools.rs).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledTools {
+    pub yt_dlp_version: String,
+    pub ffmpeg_version: String,
     pub accepted_ms: i64,
 }
 
@@ -90,6 +101,7 @@ impl Default for AppSettings {
             tv_mode: false,
             update_consent_asked: false,
             separation_model: None,
+            youtube_tools: None,
         }
     }
 }
@@ -176,6 +188,11 @@ pub fn update(conn: &mut Connection, patch: Map<String, Value>) -> AppResult<App
     if patch.contains_key("separationModel") {
         return Err(AppError::invalid_setting(
             "O modelo de separação é instalado ou removido pela tela de Ajustes.",
+        ));
+    }
+    if patch.contains_key("youtubeTools") {
+        return Err(AppError::invalid_setting(
+            "As ferramentas do YouTube são instaladas ou removidas pela tela de Ajustes.",
         ));
     }
     write(conn, patch)
@@ -267,6 +284,7 @@ mod tests {
             json!({"noiseFloorDbfs": 3}),
             json!({"unknownKey": true}),
             json!({"libraryFolder": "C:/x"}),
+            json!({"youtubeTools": null}),
             json!({"videoVolume": 0.3, "reducedMotion": "maybe"}),
         ] {
             let err = update(&mut conn, patch(bad.clone())).unwrap_err();

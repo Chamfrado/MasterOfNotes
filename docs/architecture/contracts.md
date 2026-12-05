@@ -188,6 +188,9 @@ impl Separator {
 }
 /// Instrumental estéreo: L − v e R − v (voz estimada no centro), mesmo tamanho da entrada; sem clipping (|x| ≤ 1).
 pub fn instrumental(left: &[f32], right: &[f32], vocals: &[f32]) -> (Vec<f32>, Vec<f32>);
+/// Áudio × áudio (croma × croma), mesma busca de ±15 s do align_offset_ms; offset de `reference` dentro de `target`.
+/// Similaridade média no pico < 0,5 (outro tom, outro arranjo) limita a confiança a 0,3.
+pub fn align_audio_ms(reference: &[f32], target: &[f32], sample_rate: u32) -> AlignResult;
 ```
 
 ### 2.6 `src-tauri`: ferramentas e YouTube (Agente 1, SPEC-015)
@@ -223,7 +226,8 @@ pub enum Prepared {
 /// Separa a mistura estéreo (44,1 kHz): voz → notas + instrumental; abaixo de NO_VOICE_DB → NoVoice.
 pub fn prepare_song(model_path: &Path, model: &KnownModel, left: &[f32], right: &[f32], progress: &mut dyn FnMut(JobStage, f32), cancel: &AtomicBool) -> Result<Prepared, AnalysisError>;
 pub struct ClipReference { pub notes: Vec<Note>, pub offset_ms: i32, pub confidence: f32, pub voice_level_db: f32 }
-/// Referência de um karaokê a partir do áudio do clipe oficial, alinhada ao áudio do karaokê (mono 44,1 kHz). None = clipe sem voz.
+/// Referência de um karaokê a partir do áudio do clipe oficial (mono 44,1 kHz). None = clipe sem voz.
+/// As notas ficam no tempo do clipe; offset_ms vem de align_audio_ms(clipe − voz, karaokê), ou seja, acompanhamento × acompanhamento.
 pub fn reference_from_clip(model_path: &Path, model: &KnownModel, clip_mono: &[f32], karaoke_mono: &[f32], progress: &mut dyn FnMut(JobStage, f32), cancel: &AtomicBool) -> Result<Option<ClipReference>, AnalysisError>;
 ```
 O limiar de confiança 0,5 e o mínimo de notas ficam no `jobs.rs` (usa `analysis::store_generated` + `reference::set_offset`).
@@ -348,4 +352,5 @@ Toda rota `/api/*` exige `Authorization: Bearer <token>` e origem de IP privado.
 | `POST /api/queue` | `AddToQueue` | `201 QueueState` |
 | `POST /api/jobs/<id>/original` | `{ url }` | `SongJob` |
 
-Códigos HTTP: 400 entrada inválida, 401 token, 403 origem, 404, 413 corpo > 4 KB, 429 limite (SPEC-017 R5), 503 ferramentas ausentes (para a busca no YouTube).
+Códigos de erro: 400 entrada inválida, 401 `unauthorized`, 403 `forbidden` (origem), 404, 409 `busy` (escolher o clipe de um job em preparo), 413 `too_large` (corpo > 4 KB), 429 `rate_limited`, 503 `tools_not_installed` (busca e sugestões).
+Limites por IP e minuto: 20 adições (escolher clipe também conta) e 10 buscas no YouTube (sugestões também contam). `GET /api/library` com `q` vazio lista as 50 primeiras músicas; as sugestões só valem para jobs de itens da fila ativa.

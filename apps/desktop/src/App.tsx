@@ -9,6 +9,7 @@ import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
 import { Mic } from "./screens/Mic";
 import { Player } from "./screens/Player";
+import { Queue } from "./screens/Queue";
 import { Ranking } from "./screens/Ranking";
 import { Reference } from "./screens/Reference";
 import { History } from "./screens/History";
@@ -21,10 +22,11 @@ import { Settings } from "./screens/Settings";
 import { Updates } from "./screens/Updates";
 import { Result } from "./screens/Result";
 
-type TopLevel = "home" | "modes" | "library" | "mic" | "ranking" | "settings";
+type TopLevel = "home" | "modes" | "queue" | "library" | "mic" | "ranking" | "settings";
 const navItems: { key: TopLevel; label: string }[] = [
   { key: "home", label: "Início" },
   { key: "modes", label: "Jogar" },
+  { key: "queue", label: "Fila" },
   { key: "library", label: "Biblioteca" },
   { key: "mic", label: "Microfone" },
   { key: "ranking", label: "Ranking" },
@@ -63,6 +65,8 @@ function Screen({ route }: { route: Route }) {
       return <Settings section={route.section} />;
     case "updates":
       return <Updates />;
+    case "queue":
+      return <Queue next={route.next} />;
   }
 }
 
