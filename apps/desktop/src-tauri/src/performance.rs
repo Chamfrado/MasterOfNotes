@@ -106,6 +106,13 @@ impl LyricsVoice {
         t.round().clamp(0.0, u32::MAX as f64) as u32
     }
 
+    /// Song ms where the buffer reached [`MAX_VOICE_MS`]; `None` when it never did.
+    /// Read it before taking `pcm`.
+    pub fn full_until(&self) -> Option<u32> {
+        (self.pcm.len() as u64 >= MAX_VOICE_MS * VOICE_RATE / 1000)
+            .then(|| self.song_ms(MAX_VOICE_MS as u32))
+    }
+
     /// Fraction of the analysis frames (one per 10 ms) in `[t0, t1)` song ms where
     /// the singer was voiced; frames that never arrived count as unvoiced.
     pub fn voiced_fraction(&self, t0: u32, t1: u32) -> f32 {
@@ -137,7 +144,13 @@ struct VoiceTap {
     /// starts a new mark.
     anchor: Option<Anchor>,
     next: u64,
+    /// Noise gate: sample index up to which the gate stays open, and the gated block.
+    open_until: u64,
+    gated: Vec<f32>,
 }
+
+/// The gate stays open this long after a stretch above it (word tails, soft consonants).
+const GATE_HOLD_MS: u64 = 150;
 
 /// Outcome of a latency probe run.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -478,6 +491,8 @@ impl Session {
                 resampler: None,
                 anchor: None,
                 next: 0,
+                open_until: 0,
+                gated: Vec::new(),
             }),
         }
     }
@@ -612,6 +627,7 @@ impl Session {
             .min(block.len() as u64);
         let (first, block) = (first + skip, &block[skip as usize..]);
         let song_ms = self.video_ms_at(a, first) - self.latency_ms;
+        let cfg = self.capture_cfg;
         let Some(tap) = &mut self.lyrics else {
             return;
         };
@@ -624,9 +640,32 @@ impl Session {
             tap.anchor = Some(a);
         }
         tap.next = first + block.len() as u64;
+        // QA #8: the recognizer hears only what passes the noise gate of the pitch
+        // analysis (noise floor + margin), so a guide voice leaking below it is silence.
+        // 10 ms stretches (aligned to the stream) below it, past the hold, become zeros.
+        // ponytail: no look-ahead, a soft consonant before a word's first vowel may be cut;
+        // delay the buffer by the hold if the sung-accuracy test shows it matters.
+        let gate_ms = 10f64.powf((cfg.noise_floor_dbfs + cfg.gate_margin_db) as f64 / 10.0);
+        let hop = (sample_rate as u64 / 100).max(1);
+        let hold = sample_rate as u64 * GATE_HOLD_MS / 1000;
+        tap.gated.clear();
+        tap.gated.extend_from_slice(block);
+        let mut i = 0;
+        while i < block.len() {
+            let at = first + i as u64;
+            let end = ((at / hop + 1) * hop - first).min(block.len() as u64) as usize;
+            let part = &mut tap.gated[i..end];
+            let power = part.iter().map(|&s| s as f64 * s as f64).sum::<f64>() / part.len() as f64;
+            if power >= gate_ms {
+                tap.open_until = first + end as u64 + hold;
+            } else if at >= tap.open_until {
+                part.fill(0.0);
+            }
+            i = end;
+        }
         tap.resampler
             .get_or_insert_with(|| Resampler16k::new(sample_rate))
-            .push(block, &mut tap.voice.pcm);
+            .push(&tap.gated, &mut tap.voice.pcm);
         tap.voice.pcm.truncate(max);
     }
 
@@ -992,6 +1031,38 @@ mod tests {
         }
         let voice = s.summary(0).voice.unwrap();
         assert_eq!(voice.pcm.len() as u64, MAX_VOICE_MS * 16);
+        // QA #10: the song time where it filled, so later lines stay out of the score.
+        assert_eq!(voice.full_until(), Some(MAX_VOICE_MS as u32));
+        assert_eq!(LyricsVoice::default().full_until(), None);
+    }
+
+    /// QA #8: below the noise gate (floor −60 + margin 10 dBFS) the buffer is silence,
+    /// except within the 150 ms hold after a stretch above it.
+    #[test]
+    fn lyrics_voice_is_silent_below_the_noise_gate() {
+        let mut s = lyrics_session(0.0);
+        s.sync(0.0, true, false, 0);
+        let level = |dbfs: f64, n: usize| vec![10f32.powf(dbfs as f32 / 20.0); n];
+        // 16 kHz device: input = output samples. 1 s at −55 dBFS (a quiet guide voice),
+        // 0.5 s sung at −20, 1 s at −55 again; odd block sizes.
+        let audio = [
+            level(-55.0, 16_000),
+            level(-20.0, 8_000),
+            level(-55.0, 16_000),
+        ]
+        .concat();
+        let mut at = 0;
+        for block in audio.chunks(333) {
+            s.on_voice(at as u64, 16_000, block);
+            at += block.len();
+        }
+        let pcm = s.summary(at as u64).voice.unwrap().pcm;
+        let silent = |r: std::ops::Range<usize>| pcm[r].iter().all(|v| *v == 0.0);
+        let passes = |r: std::ops::Range<usize>| pcm[r].iter().all(|v| *v != 0.0);
+        assert!(silent(0..15_900), "quiet guide before the singer");
+        assert!(passes(16_100..24_000), "the singer");
+        assert!(passes(24_100..26_300), "hold: 150 ms = 2 400 samples");
+        assert!(silent(26_600..39_900), "quiet guide after the hold");
     }
 
     #[test]
@@ -1514,6 +1585,8 @@ mod tests {
             resampler: None,
             anchor: None,
             next: 0,
+            open_until: 0,
+            gated: Vec::new(),
         });
         let voice = run_audio(s, &audio).voice.expect("lyrics voice");
         let worst = notes

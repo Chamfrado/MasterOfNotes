@@ -259,7 +259,11 @@ pub struct LyricLine { pub start_ms: u32, pub end_ms: u32, pub text: String }
 pub struct Segment { pub start_ms: u32, pub end_ms: u32, pub text: String }   // saída do reconhecedor, em tempo da música
 pub fn normalize(text: &str) -> Vec<String>;   // minúsculas, sem acentos, só letras/dígitos
 /// `voiced(t0, t1)` = fração de quadros vozeados do cantor no trecho. Linha com < 0,3 vale 0.
-pub fn score_lyrics(lines: &[LyricLine], recognized: &[Segment], voiced: &dyn Fn(u32, u32) -> f32) -> LyricsScore; // ratio, palavras, por linha
+/// Um alinhamento global (LCS) esperadas × reconhecidas em ordem de tempo; cada palavra reconhecida acerta uma vez, só dentro da janela ±1 s da linha;
+/// extras acima de ceil(0,5 × palavras da linha) cancelam acertos. Voz ativa da linha medida da 1ª à última nota dela (QA v0.3.0).
+pub fn score_lyrics(lines: &[LyricLine], recognized: &[Segment], notes: &[NoteScore], voiced: &dyn Fn(u32, u32) -> f32) -> LyricsScore; // ratio, palavras, por linha
+/// Só os segmentos que tocam alguma linha ±1 s: é o que vai para metrics_json.transcript (Lei 14) e basta para recalcular (Lei 12).
+pub fn scored_segments(lines: &[LyricLine], recognized: &[Segment]) -> Vec<Segment>;
 pub enum LyricsMode { Off, Gate, Combined }    // serde: "off" | "gate" | "combined"
 /// Combined: 0,7 × pitch + 0,3 × 100 × ratio. Gate: precisa de ScoreResult.notes (pontos por nota) × ratio da linha da nota.
 pub fn final_score(mode: LyricsMode, pitch: &ScoreResult, lyrics: &LyricsScore, lines: &[LyricLine]) -> f32;

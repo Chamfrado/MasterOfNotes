@@ -11,7 +11,7 @@ mod ultrastar;
 pub use exploratory::{ExploratoryMetrics, exploratory_metrics};
 pub use lyrics::{
     LYRICS_ALGORITHM_VERSION, LyricLine, LyricsLineResult, LyricsMode, LyricsResult, LyricsScore,
-    NoteScore, Segment, final_score, normalize, score_lyrics,
+    NoteScore, Segment, final_score, normalize, score_lyrics, scored_segments,
 };
 pub use reference::{
     MelodyReference, MidiTrackInfo, Note, REFERENCE_FORMAT_VERSION, RefError, import_midi,

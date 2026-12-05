@@ -4,7 +4,7 @@
 use scoring_engine::{
     Difficulty, LYRICS_ALGORITHM_VERSION, LyricLine, LyricsMode, LyricsScore, MelodyReference,
     Note, ScoreResult, Scorer, Segment, VoiceFrame, final_score, import_ultrastar,
-    import_ultrastar_lyrics, score_lyrics,
+    import_ultrastar_lyrics, score_lyrics, scored_segments,
 };
 
 const TEXTS: [&str; 4] = [
@@ -154,6 +154,7 @@ fn right_words_keep_the_pitch_score() {
             "Meu barco, segue o rio",
             "e volta pra casa",
         ]),
+        &pitch.notes,
         &voiced(0.8),
     );
     assert_eq!((l.words_hit, l.words_total, l.ratio), (18, 18, 1.0));
@@ -166,7 +167,12 @@ fn right_words_keep_the_pitch_score() {
 fn lalala_on_the_right_melody_earns_no_lyrics() {
     let pitch = sing(&reference(&[]), 0.0);
     for syllables in ["la la la la la", "lalala lalala", "aaa aaa", "na na na na"] {
-        let l = score_lyrics(&lines(), &heard(&[syllables; 4]), &voiced(0.9));
+        let l = score_lyrics(
+            &lines(),
+            &heard(&[syllables; 4]),
+            &pitch.notes,
+            &voiced(0.9),
+        );
         let (gate, combined) = scores(&pitch, &l);
         assert!(l.ratio <= 0.15, "{syllables}: {}", l.ratio);
         assert!(gate <= 15.0, "{syllables}: gate {gate}");
@@ -179,7 +185,7 @@ fn lalala_on_the_right_melody_earns_no_lyrics() {
 fn leaking_guide_with_a_silent_singer_scores_zero() {
     let pitch = sing(&reference(&[]), 0.0);
     // The recognizer hears every right word, but the singer is voiced on 10% of the frames.
-    let l = score_lyrics(&lines(), &heard(&TEXTS), &voiced(0.1));
+    let l = score_lyrics(&lines(), &heard(&TEXTS), &pitch.notes, &voiced(0.1));
     assert_eq!((l.words_hit, l.ratio), (0, 0.0));
     assert!(
         l.lines
@@ -188,7 +194,7 @@ fn leaking_guide_with_a_silent_singer_scores_zero() {
     );
     assert_eq!(scores(&pitch, &l).0, 0.0);
     // At exactly the threshold the line counts.
-    let l = score_lyrics(&lines(), &heard(&TEXTS), &voiced(0.3));
+    let l = score_lyrics(&lines(), &heard(&TEXTS), &pitch.notes, &voiced(0.3));
     assert_eq!(l.ratio, 1.0);
 }
 
@@ -205,6 +211,7 @@ fn golden_partial_transcript() {
             "meu barco segue o rio", // singer not voiced: 0/5
             "e volta pra cá",        // "ca" vs "casa" (0.5): 3/4
         ]),
+        &pitch.notes,
         &voiced_by_line,
     );
     let got: Vec<_> = l
@@ -237,18 +244,27 @@ fn window_is_one_second_either_side() {
             text: "a chuva cai devagar".into(),
         }]
     };
-    let hits = |by| score_lyrics(&lines()[1..2], &shifted(by), &voiced(1.0)).words_hit;
+    let hits = |by| score_lyrics(&lines()[1..2], &shifted(by), &[], &voiced(1.0)).words_hit;
     assert_eq!(hits(2900), 4, "starts 100 ms before the window ends");
     assert_eq!(hits(3000), 0, "starts where the window ends");
     assert_eq!(hits(-2900), 4);
     assert_eq!(hits(-3000), 0);
+    // A word sung near another line does not pay this one, even in the right order.
+    let l = score_lyrics(
+        &lines(),
+        &heard(&["", "", "", "sol casa"]),
+        &[],
+        &voiced(1.0),
+    );
+    let got: Vec<_> = l.lines.iter().map(|x| x.words_hit).collect();
+    assert_eq!(got, [0, 0, 0, 1]);
 }
 
 #[test]
 fn gate_counts_notes_outside_lines_normally() {
     // An instrumental-section note after the last line (hummed perfectly).
     let pitch = sing(&reference(&[(12_500, 500, 67.0)]), 0.0);
-    let l = score_lyrics(&lines(), &heard(&["la la"; 4]), &voiced(0.9));
+    let l = score_lyrics(&lines(), &heard(&["la la"; 4]), &pitch.notes, &voiced(0.9));
     assert_eq!(l.ratio, 0.0);
     // 16 gated notes at 0 + one free note: 100 · 500 / 8500.
     assert_eq!(scores(&pitch, &l).0, 5.9);
@@ -313,11 +329,154 @@ fn a_chorus_line_sung_three_times_scores_all_three() {
             text: s.text,
         })
         .collect();
-    let l = score_lyrics(&expected, &heard(&[chorus; 3]), &voiced(0.9));
+    let l = score_lyrics(&expected, &heard(&[chorus; 3]), &[], &voiced(0.9));
     assert_eq!((l.words_hit, l.words_total, l.ratio), (21, 21, 1.0));
     assert!(
         l.lines
             .iter()
             .all(|r| r.words_hit == 7 && r.missed.is_empty())
     );
+}
+
+/// Voiced fraction of a singer voiced exactly on `[from, to)` (frames every 10 ms).
+fn voiced_on(from: u32, to: u32) -> impl Fn(u32, u32) -> f32 {
+    move |t0, t1| {
+        let overlap = t1.min(to).saturating_sub(t0.max(from));
+        overlap as f32 / t1.saturating_sub(t0).max(1) as f32
+    }
+}
+
+/// QA #2 golden: an LRC line lasts until the next one, here 10 s with the last 8 s
+/// instrumental. Singing its notes right must score, judged where the notes are.
+#[test]
+fn long_lrc_line_is_judged_where_its_notes_are() {
+    let line = [LyricLine {
+        start_ms: 0,
+        end_ms: 10_000,
+        text: TEXTS[0].into(),
+    }];
+    let r = MelodyReference {
+        format_version: 1,
+        notes: (0..4u32)
+            .map(|i| Note {
+                start_ms: 500 * i,
+                dur_ms: 500,
+                midi: MIDIS[i as usize],
+                lyric: None,
+            })
+            .collect(),
+    };
+    let pitch = sing(&r, 0.0);
+    let said = [Segment {
+        start_ms: 0,
+        end_ms: 2000,
+        text: "o sol nasceu na serra".into(),
+    }];
+    let l = score_lyrics(&line, &said, &pitch.notes, &voiced_on(0, 2000));
+    assert!(l.lines[0].voiced);
+    assert_eq!((l.words_hit, l.ratio), (5, 1.0));
+    assert_eq!(final_score(LyricsMode::Gate, &pitch, &l, &line), 100.0);
+    // Without notes (no melody in the line) the whole line counts: 2 s of 10 s.
+    assert!(!score_lyrics(&line, &said, &[], &voiced_on(0, 2000)).lines[0].voiced);
+}
+
+/// QA #3 golden: the same stopwords sung on every line, in tune, score ≤ 15%.
+#[test]
+fn stopword_spam_earns_almost_nothing() {
+    let pitch = sing(&reference(&[]), 0.0);
+    let spam = "o a e de que meu na pra um eu se no";
+    let l = score_lyrics(&lines(), &heard(&[spam; 4]), &pitch.notes, &voiced(0.9));
+    let (gate, _) = scores(&pitch, &l);
+    assert!(l.ratio <= 0.15, "ratio {}", l.ratio);
+    assert!(gate <= 15.0, "gate {gate}");
+}
+
+/// QA #3 golden: the whole lyric backwards (line order) in one long segment.
+#[test]
+fn lyrics_in_reverse_order_score_low() {
+    let pitch = sing(&reference(&[]), 0.0);
+    let mut backwards = TEXTS;
+    backwards.reverse();
+    let one = [Segment {
+        start_ms: 0,
+        end_ms: 11_000,
+        text: backwards.join(" "),
+    }];
+    let l = score_lyrics(&lines(), &one, &pitch.notes, &voiced(0.9));
+    assert!(l.ratio <= 0.2, "ratio {}", l.ratio); // 3 of 18
+    // The same segment in the right order scores in full.
+    let right = [Segment {
+        text: TEXTS.join(" "),
+        ..one[0].clone()
+    }];
+    assert_eq!(
+        score_lyrics(&lines(), &right, &pitch.notes, &voiced(0.9)).ratio,
+        1.0
+    );
+}
+
+/// QA #3: one recognized word pays one expected word. Two identical lines, the
+/// recognizer heard it once (its segment reaches both windows): one line only.
+#[test]
+fn a_recognized_word_counts_in_one_line_only() {
+    let twice = [
+        LyricLine {
+            start_ms: 0,
+            end_ms: 2000,
+            text: "vem o sol".into(),
+        },
+        LyricLine {
+            start_ms: 2500,
+            end_ms: 4500,
+            text: "vem o sol".into(),
+        },
+    ];
+    let once = [Segment {
+        start_ms: 1000,
+        end_ms: 3000,
+        text: "vem o sol".into(),
+    }];
+    let l = score_lyrics(&twice, &once, &[], &voiced(1.0));
+    assert_eq!((l.words_hit, l.words_total), (3, 6));
+}
+
+/// Honest singer with a few recognizer extras ("oh", a split word) keeps the hits.
+#[test]
+fn a_few_extra_words_cost_nothing() {
+    let pitch = sing(&reference(&[]), 0.0);
+    let l = score_lyrics(
+        &lines(),
+        &heard(&[
+            "oh o sol nasceu na serra yeah",
+            "a chuva cai de vagar",
+            "meu barco segue o rio",
+            "e volta pra casa",
+        ]),
+        &pitch.notes,
+        &voiced(0.9),
+    );
+    let got: Vec<_> = l.lines.iter().map(|x| x.words_hit).collect();
+    assert_eq!(got, [5, 3, 5, 4], "split \"de vagar\" misses one word only");
+}
+
+/// QA #7: only segments near a line are kept, and they give the same score.
+#[test]
+fn kept_segments_recompute_the_same_score() {
+    let pitch = sing(&reference(&[]), 0.0);
+    let mut all = heard(&TEXTS);
+    all.push(Segment {
+        start_ms: 20_000,
+        end_ms: 23_000,
+        text: "conversa no intervalo".into(),
+    });
+    all.push(Segment {
+        start_ms: 10_500,
+        end_ms: 11_200,
+        text: "e".into(), // 0.5 s after the last line: kept
+    });
+    let kept = scored_segments(&lines(), &all);
+    assert_eq!(kept.len(), 5);
+    assert!(kept.iter().all(|s| s.text != "conversa no intervalo"));
+    let score = |segs: &[Segment]| score_lyrics(&lines(), segs, &pitch.notes, &voiced(0.9));
+    assert_eq!(score(&kept), score(&all));
 }

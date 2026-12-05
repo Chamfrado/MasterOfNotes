@@ -217,3 +217,24 @@ Critérios:
   - Caps. 02, 10, 12 e 13: "só usa a internet quando você pede ou liga a opção"; LRCLIB sozinho no preparo, com o aceite ligado; origem do modelo de fala (onnx-community no Hugging Face).
   - Cap. 17 + FAQ: **Pular análise da letra**; a fila pula a letra pela voz com alguém cantando no modo letra; idioma deduzido (pt/en/es, `#LANGUAGE`); a letra do UltraStar segue o offset (também no cap. 05); novos limites (refrão repetitivo, Festa/Desafio); regras de comparação (ordem, cada palavra ouvida uma vez, palavras a mais custam), sem números.
   - Capturas refeitas: inicio-primeira-vez, letra-ajustes, letra-analisando. CHANGELOG [Unreleased] atualizado.
+- 2026-12-05 — Correções da QA independente da v0.3.0 (Agente 4, `agent-4/qa-fixes`). `LYRICS_ALGORITHM_VERSION` continua 1, porque a v1 nunca foi publicada.
+  - **#2 (cantor honesto):** a voz ativa da linha passa a ser medida do início da primeira nota ao fim da última nota da linha (nota = linha que contém o ponto médio). Só a linha sem nota usa o trecho inteiro. Uma linha de LRC seguida de pausa instrumental não fica mais abaixo de 0,3, e no gate as notas dela mantêm os pontos. É o mesmo trecho que a varredura de vazamento (`lyrics_voiced_gate_evidence`) já media.
+  - **#3 (anti-trapaça):**
+    - um alinhamento só para a música inteira (LCS): as palavras esperadas, em ordem de linha, contra as reconhecidas, em ordem de tempo;
+    - cada palavra reconhecida acerta uma vez só, e os pares nunca se cruzam;
+    - um par só vale se o segmento da palavra reconhecida tocar a janela de ±1 s da linha esperada;
+    - a palavra reconhecida que sobra é extra da linha mais próxima (pelo tempo estimado dentro do segmento);
+    - cada extra além de metade das palavras da linha (arredondada para cima) cancela um acerto.
+  - **#7 (Lei 14):** o `metrics_json.transcript` guarda só os segmentos que tocam alguma linha ±1 s (`scoring_engine::scored_segments`). Teste: recalcular com o que foi guardado dá o mesmo resultado.
+  - **#8:** no buffer de 16 kHz, cada trecho de 10 ms abaixo do noise gate (`noise_floor + gate_margin`, o mesmo da afinação) vira zero, a não ser nos 150 ms seguintes a um trecho acima do gate. Esse tempo de espera protege o fim das palavras.
+  - **#10:** numa música com mais de 20 min, as linhas que terminam depois do fim do buffer ficam fora da pontuação. No gate, as notas delas contam normalmente.
+  - **#12:** os números por extenso (pt/en: 0–20 e as dezenas) comparam como dígitos ("dois" = "2"). A normalização mostrada em "Faltou" não muda. Compostos ("vinte e dois" × "22") continuam errando.
+  - **Testes (goldens novos):** linha de LRC de 10 s, que agora pontua; spam de stopwords nas 4 linhas (ratio 0); letra em ordem inversa num segmento só (3/18 = 0,17, e a ordem certa no mesmo segmento dá 1,0); uma palavra paga uma linha só; poucos extras não custam nada; a janela impede que uma palavra pague outra linha; números; transcrição filtrada; gate de ruído; corte de 20 min. O refrão ×3 honesto continua 21/21, e os goldens antigos não mudaram.
+  - **Mutação:** cada uma de 6 regressões introduzidas de propósito (sem penalidade de extras, voz ativa na linha inteira, sem restrição de janela, sem corte de 20 min, transcrição inteira, sem gate) derruba um teste.
+  - **Limites conhecidos:**
+    - quem canta o número certo de palavras curtas comuns na linha ainda pode acertar algumas delas (parecido com cantar parte da letra);
+    - o gate não olha para a frente, então uma consoante fraca antes da primeira vogal de uma palavra pode ser cortada;
+    - #11, #9 e #17 ficaram como o coordenador decidiu.
+  - **Contrato:**
+    - `score_lyrics(lines, recognized, notes: &[NoteScore], voiced)` ganhou `notes` (= `ScoreResult::notes`);
+    - entrou `scored_segments(lines, recognized)`.
