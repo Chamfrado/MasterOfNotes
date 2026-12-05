@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::ops::RangeInclusive;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -32,9 +32,11 @@ use crate::youtube;
 /// First free port of this range (SPEC-017 R2).
 pub const PORTS: RangeInclusive<u16> = 41420..=41429;
 /// Connections served at once, one short thread each (a slow YouTube search holds only
-/// one); more are closed right away. ponytail: global cap, so one LAN client can hold all
-/// slots for up to IO_TIMEOUT at a time; add a per-IP cap if that ever matters.
+/// one); more are closed right away.
 const MAX_CONNECTIONS: usize = 16;
+/// Per IP: one device (with or without the QR code) cannot take every slot (T-018-05 N1).
+/// ponytail: 4 devices on the Wi-Fi can still fill the 16 for up to IO_TIMEOUT at a time.
+const MAX_PER_IP: usize = 4;
 /// Request line + headers, read into a fixed buffer: 431 beyond it.
 const MAX_HEAD: usize = 8 * 1024;
 const MAX_HEADERS: usize = 32;
@@ -195,12 +197,42 @@ pub fn start_on<R: Runtime>(
     })
 }
 
+/// Open connections, in total and per IP (entries removed at zero).
+#[derive(Default)]
+struct Slots {
+    total: usize,
+    per_ip: HashMap<IpAddr, usize>,
+}
+
+impl Slots {
+    /// Takes a slot for `ip`; `false` when the server or that IP is full.
+    fn take(&mut self, ip: IpAddr) -> bool {
+        let n = self.per_ip.get(&ip).copied().unwrap_or(0);
+        if self.total >= MAX_CONNECTIONS || n >= MAX_PER_IP {
+            return false;
+        }
+        self.per_ip.insert(ip, n + 1);
+        self.total += 1;
+        true
+    }
+
+    fn free(&mut self, ip: IpAddr) {
+        self.total = self.total.saturating_sub(1);
+        if let Some(n) = self.per_ip.get_mut(&ip) {
+            *n -= 1;
+            if *n == 0 {
+                self.per_ip.remove(&ip);
+            }
+        }
+    }
+}
+
 /// Frees a connection slot when its thread ends (or never starts).
-struct Slot(Arc<AtomicUsize>);
+struct Slot(Arc<Mutex<Slots>>, IpAddr);
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        lock(&self.0).free(self.1);
     }
 }
 
@@ -210,7 +242,7 @@ fn accept_loop<R: Runtime>(
     shared: &Arc<Shared<R>>,
     stop: &Arc<AtomicBool>,
 ) {
-    let active = Arc::new(AtomicUsize::new(0));
+    let slots = Arc::new(Mutex::new(Slots::default()));
     while !stop.load(Ordering::Relaxed) {
         let (stream, addr) = match listener.accept() {
             Ok(c) => c,
@@ -222,10 +254,11 @@ fn accept_loop<R: Runtime>(
                 continue;
             }
         };
-        let slot = Slot(active.clone());
-        if active.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
-            continue; // `stream` and `slot` drop: closed right away
+        let ip = addr.ip();
+        if !lock(&slots).take(ip) {
+            continue; // `stream` drops: closed right away
         }
+        let slot = Slot(slots.clone(), ip);
         let (shared, stop) = (shared.clone(), stop.clone());
         let spawned = std::thread::Builder::new()
             .name("lan-conn".into())
@@ -277,13 +310,34 @@ fn serve<R: Runtime>(shared: &Shared<R>, stop: &AtomicBool, mut stream: TcpStrea
     }
 }
 
+/// A reader whose next wait can be bounded: the socket (byte slices in tests never wait).
+trait TimedRead: Read {
+    fn wait_at_most(&mut self, d: Duration) -> std::io::Result<()>;
+}
+
+impl TimedRead for TcpStream {
+    fn wait_at_most(&mut self, d: Duration) -> std::io::Result<()> {
+        self.set_read_timeout(Some(d))
+    }
+}
+
+impl TimedRead for &[u8] {
+    fn wait_at_most(&mut self, _: Duration) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// One read that cannot wait past `deadline` (each read used to wait a full IO_TIMEOUT,
+/// so the 5 s budget became ~10 s, T-018-05 N2).
 /// `Err(None)`: closed, timed out or past the deadline (just close).
 fn read_before(
-    stream: &mut impl Read,
+    stream: &mut impl TimedRead,
     buf: &mut [u8],
     deadline: Instant,
 ) -> Result<usize, Option<Reply>> {
-    if Instant::now() >= deadline {
+    let left = deadline.saturating_duration_since(Instant::now());
+    // `Some(Duration::ZERO)` is an error for set_read_timeout: zero left means done.
+    if left.is_zero() || stream.wait_at_most(left).is_err() {
         return Err(None);
     }
     match stream.read(buf) {
@@ -304,7 +358,7 @@ fn too_large() -> Reply {
 /// beyond it), the body only by `Content-Length` and at most `MAX_BODY` (bigger is never
 /// read). No chunked bodies: the phone sends small JSON with a length.
 /// `Err(Some(reply))`: answer it; `Err(None)`: just close.
-fn read_request(stream: &mut impl Read, remote: IpAddr) -> Result<Req, Option<Reply>> {
+fn read_request(stream: &mut impl TimedRead, remote: IpAddr) -> Result<Req, Option<Reply>> {
     let deadline = Instant::now() + IO_TIMEOUT;
     let mut buf = [0u8; MAX_HEAD];
     let mut filled = 0;
@@ -337,9 +391,11 @@ fn read_request(stream: &mut impl Read, remote: IpAddr) -> Result<Req, Option<Re
             if h.name.eq_ignore_ascii_case("Transfer-Encoding") {
                 return Err(Some(bad_request()));
             } else if h.name.eq_ignore_ascii_case("Content-Length") {
+                // ASCII digits only: no sign, no spaces (usize parsing alone takes "+5").
                 let n = std::str::from_utf8(h.value)
                     .ok()
-                    .and_then(|v| v.trim().parse().ok())
+                    .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|v| v.parse().ok())
                     .ok_or_else(|| Some(bad_request()))?;
                 if length.replace(n).is_some_and(|old| old != n) {
                     return Err(Some(bad_request()));
@@ -1189,6 +1245,53 @@ mod tests {
         assert!(!bundled(keys.iter(), "assets/app-1a2b"));
     }
 
+    /// N1: 4 slots per IP under the global 16; freed slots come back, empty IPs leave the map.
+    #[test]
+    fn connection_slots_per_ip_and_total() {
+        let ip = |n: u8| IpAddr::from([192, 168, 1, n]);
+        let mut s = Slots::default();
+        for _ in 0..MAX_PER_IP {
+            assert!(s.take(ip(1)));
+        }
+        assert!(!s.take(ip(1)), "this IP is full");
+        assert!(s.take(ip(2)), "another IP is not blocked");
+        s.free(ip(1));
+        assert!(s.take(ip(1)), "a freed slot comes back");
+        for n in 2..=4 {
+            while s.per_ip.get(&ip(n)).copied().unwrap_or(0) < MAX_PER_IP {
+                assert!(s.take(ip(n)));
+            }
+        }
+        assert_eq!(s.total, MAX_CONNECTIONS);
+        assert!(!s.take(ip(5)), "server full");
+        for n in 1..=4 {
+            for _ in 0..MAX_PER_IP {
+                s.free(ip(n));
+            }
+        }
+        assert_eq!((s.total, s.per_ip.len()), (0, 0));
+    }
+
+    /// N2: a client trickling its head is cut at IO_TIMEOUT, not IO_TIMEOUT per read.
+    #[test]
+    fn slow_head_is_cut_at_the_deadline() {
+        let (_d, app) = app();
+        let running = start_on(app, "192.168.1.20".parse().unwrap(), 0..=0, no_tools).unwrap();
+        let port = running.info().unwrap().port;
+        let t0 = Instant::now();
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(b"GET /api/state HTTP/1.1\r\nHost:").unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        s.write_all(b"x").unwrap(); // used to restart a full 5 s wait (closed at ~9 s)
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut out = Vec::new();
+        let _ = s.read_to_end(&mut out);
+        let took = t0.elapsed();
+        assert!(out.is_empty(), "no reply to a cut request");
+        assert!(took < Duration::from_millis(6500), "{took:?}");
+        drop(running);
+    }
+
     fn parse(raw: &[u8]) -> Result<Req, Option<u16>> {
         read_request(&mut &raw[..], IpAddr::from(LAN)).map_err(|r| r.map(|r| r.status))
     }
@@ -1230,6 +1333,9 @@ mod tests {
                 400,
             ),
             (b"POST /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n", 400),
+            (b"POST /a HTTP/1.1\r\nContent-Length: +5\r\n\r\nabcde", 400),
+            (b"POST /a HTTP/1.1\r\nContent-Length: 5 5\r\n\r\nabcde", 400),
+            (b"POST /a HTTP/1.1\r\nContent-Length: 0x5\r\n\r\nabcde", 400),
             (b"\x00\x01 garbage\r\n\r\n", 400),
         ] {
             assert_eq!(parse(raw).err(), Some(Some(status)), "{raw:?}");
@@ -1316,16 +1422,24 @@ mod tests {
         assert!(t0.elapsed() < Duration::from_secs(3), "closed promptly");
 
         // M1: slow clients (head never finished) hold only their own thread.
-        let slow: Vec<TcpStream> = (0..6)
-            .map(|_| {
-                let mut s = TcpStream::connect(("127.0.0.1", info.port)).unwrap();
-                s.write_all(b"GET /api/state HTTP/1.1\r\nHost:").unwrap();
-                s
-            })
-            .collect();
+        std::thread::sleep(Duration::from_millis(300)); // earlier connections free their slots
+        let slow_client = || {
+            let mut s = TcpStream::connect(("127.0.0.1", info.port)).unwrap();
+            s.write_all(b"GET /api/state HTTP/1.1\r\nHost:").unwrap();
+            s
+        };
+        let mut slow: Vec<TcpStream> = (0..3).map(|_| slow_client()).collect();
         let t0 = Instant::now();
         assert!(get(info.port, &token).starts_with("HTTP/1.1 200"));
         assert!(t0.elapsed() < Duration::from_secs(1), "served in parallel");
+        // N1: a 4th slow client fills this IP's slots; its next connection is closed at once.
+        std::thread::sleep(Duration::from_millis(200));
+        slow.push(slow_client());
+        std::thread::sleep(Duration::from_millis(200));
+        let t0 = Instant::now();
+        let refused = raw(info.port, b"GET /api/state HTTP/1.1\r\n\r\n");
+        assert!(refused.is_empty(), "{refused}");
+        assert!(t0.elapsed() < Duration::from_secs(1), "closed at once");
 
         // Stop does not wait for the slow clients.
         let port = info.port;
