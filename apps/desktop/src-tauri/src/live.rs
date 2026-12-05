@@ -1194,7 +1194,7 @@ mod tests {
             latency_probe: None,
             reference_capture: false,
         };
-        let (_, ctx, _) = prepare(&mut conn, &args).unwrap();
+        let (_, ctx, _) = prepare(&conn, &args).unwrap();
         conn.execute("UPDATE rounds SET status = 'skipped' WHERE id = ?1", [q])
             .unwrap(); // queue::skip
         let out = persist(&mut conn, &ctx, summary(false, 9_000, Some(70.0))).unwrap();
