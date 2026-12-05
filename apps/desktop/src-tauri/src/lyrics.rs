@@ -99,8 +99,22 @@ pub struct SongLyrics {
     pub created_ms: i64,
 }
 
-const SELECT: &str = "SELECT id, song_id, source, language, lines_json, status, revision, active,
-    offset_confidence, source_ref, created_ms FROM song_lyrics";
+/// UltraStar lyrics are stored in the file's time and read with the offset of the song's
+/// latest UltraStar reference (like its notes), so moving the offset never loses lines.
+macro_rules! ultrastar_offset {
+    () => {
+        "CASE WHEN source = 'ultrastar' THEN COALESCE((SELECT r.offset_ms FROM melody_references r
+         WHERE r.song_id = song_lyrics.song_id AND r.source = 'ultrastar'
+         ORDER BY r.id DESC LIMIT 1), 0) ELSE 0 END"
+    };
+}
+
+const SELECT: &str = concat!(
+    "SELECT id, song_id, source, language, lines_json, status, revision, active,
+    offset_confidence, source_ref, created_ms, ",
+    ultrastar_offset!(),
+    " FROM song_lyrics"
+);
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<SongLyrics> {
     let bad = |i: usize, what: String| {
@@ -114,7 +128,10 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<SongLyrics> {
         song_id: r.get(1)?,
         source: LyricsSource::from_db(&source).ok_or_else(|| bad(2, source.clone()))?,
         language: r.get(3)?,
-        lines: serde_json::from_str(&lines).map_err(|e| bad(4, e.to_string()))?,
+        lines: offset_lines(
+            serde_json::from_str(&lines).map_err(|e| bad(4, e.to_string()))?,
+            r.get(11)?,
+        ),
         status: match status.as_str() {
             "validated" => LyricsStatus::Validated,
             _ => LyricsStatus::Experimental,
@@ -298,6 +315,17 @@ fn update_lines(
         Some(l) => language_or_guess(l.map(str::to_owned), &lines),
         None => current.language,
     };
+    // Back to stored time (UltraStar: the reference offset is added on read).
+    let read_offset: i32 = conn.query_row(
+        concat!(
+            "SELECT ",
+            ultrastar_offset!(),
+            " FROM song_lyrics WHERE id = ?1"
+        ),
+        [id],
+        |r| r.get(0),
+    )?;
+    let lines = offset_lines(lines, -read_offset);
     conn.execute(
         "UPDATE song_lyrics SET lines_json = ?2, language = ?3, status = ?4, revision = revision + 1
          WHERE id = ?1",

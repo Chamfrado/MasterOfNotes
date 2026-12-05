@@ -244,3 +244,11 @@ Critérios:
   - O fake devolve `extraWords: 0`.
   - Testes: Vitest, uma linha dentro da tolerância e outra acima.
 - 2026-12-05 — `extraWords` (Agente 4, `agent-4/extra-words`): `LyricsLineResult.extra_words` (`#[serde(default)]`, `extraWords` no JSON) = as palavras reconhecidas sem par que foram contadas para a linha. São as mesmas que a penalidade do #3 usa. Linha gravada antes do campo lê 0. Testes: spam (≥ 10 extras por linha), extras honestos [2, 2, 0, 0] e serde (nome e valor padrão).
+- 2026-12-05, Agente 1: re-QA N4 (T-018-15). A letra UltraStar não perde mais linhas com o offset.
+  - **Antes:** o `set_offset` aplicava o `lyrics::shift` na letra gravada. As linhas empurradas para antes de 0 se perdiam, e uma falha do shift deixava a letra fora de sincronia.
+  - **Agora:**
+    - a letra `ultrastar` fica gravada no tempo do arquivo e é lida com o offset da referência UltraStar mais recente da música (`lyrics::SELECT`), como as notas da referência;
+    - o `set_offset` só faz revisão + 1 e volta a letra a `experimental`, sem erro possível no caminho;
+    - um ajuste manual por cima (`shift_lyrics`) é gravado de volta no tempo do arquivo e sobrevive às mudanças de offset;
+    - o `live.rs` passa a ler a letra ativa por `lyrics::active`, para que a pontuação veja o mesmo offset.
+  - **Teste:** offset −10 s mostra só a linha que sobra; de volta a 0, as linhas e a versão são as originais. Também cobre o ajuste manual por cima e uma letra manual, que não se move. A contraprova (sem o offset na leitura) falha.
