@@ -123,8 +123,10 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
     lines: [
       // 2 extra words = half of 5: within the tolerance, nothing said.
       { startMs: 12_000, endMs: 15_000, expected: "Luz de vela no quintal", recognized: "luz de vela no quintal sol mar", wordsTotal: 5, wordsHit: 5, missed: [], extraWords: 2, voiced: true },
-      // 2 extra words > half of 3: they cancelled a hit, so the card says why.
-      { startMs: 16_000, endMs: 18_000, expected: "Leva a canção", recognized: "lava a sol", wordsTotal: 3, wordsHit: 1, missed: ["leva", "cancao"], extraWords: 3, voiced: true },
+      // 4 extras − 1 miss ("lava" for "leva") = 3 > ceil(3/2): one hit cancelled, so the card says why (net number).
+      { startMs: 16_000, endMs: 18_000, expected: "Leva a canção", recognized: "lava a canção sol mar céu", wordsTotal: 3, wordsHit: 1, missed: ["leva"], extraWords: 4, voiced: true },
+      // QA N2: 1 right and 3 swapped = 3 extras − 3 misses = 0: nothing extra to say.
+      { startMs: 19_000, endMs: 22_000, expected: "Sol na janela aberta", recognized: "sal na panela certa", wordsTotal: 4, wordsHit: 1, missed: ["sol", "janela", "aberta"], extraWords: 3, voiced: true },
     ],
     lyricsId: 7,
     lyricsRevision: 2,
@@ -140,12 +142,12 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
     expect(screen.getByLabelText("78,5 pontos")).toBeInTheDocument(); // the FINAL score of the mode
     expect(screen.getByText("Nota combinada: 70% de 80 (afinação) + 30% de 75% (letra) = 78,5.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Letra: 6 de 8 palavras (75%)" })).toBeInTheDocument();
-    const missed = screen.getByText("Faltou: leva, cancao");
+    const missed = screen.getByText("Faltou: leva");
     expect(missed).not.toBeVisible(); // collapsed
     await userEvent.click(screen.getByText("Ver linha por linha"));
     expect(missed).toBeVisible();
-    expect(screen.getByText("Ouvido: “lava a sol”")).toBeInTheDocument();
-    // QA v0.3.0 #3: only the line over the tolerance explains its extra words.
+    expect(screen.getByText("Ouvido: “lava a canção sol mar céu”")).toBeInTheDocument();
+    // QA v0.3.0 #3 / N2: only the line whose extras net of misses pass the tolerance explains them.
     expect(screen.getAllByText(/^Palavras a mais:/)).toHaveLength(1);
     expect(screen.getByText("Palavras a mais: 3 (tiram pontos)")).toBeVisible();
     expect(screen.getByText("1 de 3")).toBeInTheDocument();
@@ -154,7 +156,7 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
   });
 
   it("gate: says what pitch alone would have been; silent lines are flagged", () => {
-    const l = lyricsResult({ mode: "gate", ratio: 0.1, wordsHit: 1, lines: [{ ...lyricsResult().lines[0], recognized: "", wordsHit: 0, missed: ["luz"], extraWords: 4, voiced: false }] });
+    const l = lyricsResult({ mode: "gate", ratio: 0.1, wordsHit: 1, lines: [{ ...lyricsResult().lines[0], recognized: "", wordsHit: 0, missed: ["luz"], extraWords: 6, voiced: false }] });
     renderResult(withLyrics(l, 12));
     expect(screen.getByText("Afinação só vale com a letra certa: 12 pontos. Só pela afinação, seriam 80.")).toBeInTheDocument();
     expect(screen.getByText("Você não estava cantando nesta linha.")).toBeInTheDocument();
