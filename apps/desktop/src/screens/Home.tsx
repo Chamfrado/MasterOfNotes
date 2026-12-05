@@ -78,8 +78,8 @@ function UpdateConsent() {
   return (
     <Card role="region" aria-label="Atualizações automáticas" className="flex flex-wrap items-center gap-4">
       <p className="flex-1">
-        Quer que o Master Of Notes verifique se há versão nova ao abrir? Nada é instalado sem você confirmar. Fora isso, o app só
-        usa a internet quando você baixa músicas do YouTube.
+        Quer que o Master Of Notes verifique se há versão nova ao abrir? Nada é instalado sem você confirmar. Os outros usos da
+        internet (YouTube, letras, modelo de fala) só acontecem quando você pede.
       </p>
       <div className="flex gap-3">
         <Button variant="ghost" onClick={() => answer(false)}>

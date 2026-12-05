@@ -257,3 +257,44 @@ test("sem o teste de vazamento aprovado: modo letra desligado nesta execução, 
   expect(noLyrics).toMatchObject({ lyricsMode: "off", lyricsReason: "Faça o teste de vazamento (Ajustes) para pontuar pela letra." });
   expect(pageErrors).toEqual([]);
 });
+
+test("letra não validada: conta a letra mas é treino, fora do ranking com letra; depois de Validar, compete", async ({ page }) => {
+  test.setTimeout(90_000);
+  const reason = "A letra desta música ainda não foi validada: a apresentação é só treino.";
+  await installFakeBackend(page, [80, 90], { lyrics: [{ ...validated("c3"), status: "experimental" }], lyricsScoring: "combined", speechModel, lyricsStepMs: 50 });
+  const { pageErrors } = await mockTauri(page, fullSpec({ get_settings: { ok: competitiveSettings } }));
+  await page.goto("/");
+  await useSyntheticVideo(page);
+  await openSong(page, "Pôr do Sol em Óculos");
+  const ranking = page.getByRole("table", { name: "Ranking de Pôr do Sol em Óculos" });
+
+  // 1st run: lyrics scored, but training (live.rs REASON_LYRICS_UNVALIDATED).
+  await page.getByRole("button", { name: "Cantar", exact: true }).click();
+  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await expect(page.getByText(reason)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Modo letra", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(reason)).toHaveCount(1);
+  await expect(page.getByText("Treino — fora do ranking")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Letra: 9 de 10 palavras (90%)" })).toBeVisible();
+  await page.getByRole("button", { name: "Ver ranking" }).click();
+  await expect(page.getByLabel("Pontuação")).toHaveValue("combined");
+  await expect(page.getByText("Ninguém pontuou nesta música ainda. Seja o primeiro!")).toBeVisible();
+  await page.keyboard.press("Escape"); // → Resultado
+  await page.keyboard.press("Escape"); // → página da música
+
+  // Validar → the next run competes and enters the "Combinada" ranking.
+  await page.getByRole("region", { name: "Letra", exact: true }).getByRole("button", { name: "Validar letra" }).click();
+  await expect(page.getByText("Letra validada.")).toBeVisible();
+  await page.getByRole("button", { name: "Cantar", exact: true }).click();
+  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await expect(page.getByText("Modo letra", { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(reason)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Treino — fora do ranking")).toHaveCount(0);
+  await expect(page.getByLabel("90 pontos")).toBeVisible(); // 0,7 × 90 + 30 × 0,9
+  await page.getByRole("button", { name: "Ver ranking" }).click();
+  await expect(ranking.getByRole("row")).toHaveCount(2); // header + the validated run only
+  await expect(ranking.getByRole("row").nth(1)).toContainText("Anônimo90");
+  expect(pageErrors).toEqual([]);
+});

@@ -140,7 +140,7 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
         <h2 className="font-display text-2xl font-semibold">Atualizações</h2>
         <Toggle
           label="Verificar atualizações ao abrir"
-          hint="Nada é instalado sem você confirmar. Fora isso, o app só usa a internet quando você baixa músicas do YouTube."
+          hint="Nada é instalado sem você confirmar. Os outros usos da internet (YouTube, letras, modelo de fala) só acontecem quando você pede."
           checked={s.autoCheckUpdates}
           onChange={(v) => patch({ autoCheckUpdates: v })}
         />

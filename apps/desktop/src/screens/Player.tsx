@@ -363,7 +363,8 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
         <div
           className={`absolute inset-x-0 bottom-0 flex flex-col gap-3 bg-linear-to-t from-bg/90 to-transparent px-8 pt-16 pb-6 transition-opacity duration-(--duration-base) ${showControls ? "opacity-100" : "pointer-events-none opacity-0"}`}
         >
-          {state.status === "paused" && perf && !perf.competitive && perf.reason && (
+          {/* Unvalidated lyrics: reason === lyricsReason (live.rs), shown once below. */}
+          {state.status === "paused" && perf && !perf.competitive && perf.reason && perf.reason !== perf.lyricsReason && (
             <p className="self-start rounded-md bg-bg/80 px-4 py-2 text-warning">{perf.reason}</p>
           )}
           {state.status === "paused" && leakPending && <div className="self-start">{leakShortcut}</div>}
