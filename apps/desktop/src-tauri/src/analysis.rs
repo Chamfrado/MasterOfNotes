@@ -129,7 +129,7 @@ impl AnalysisState {
 
     /// Takes the single job slot. A cancelled job still finishing its current chunk is waited
     /// for (never two separators at once: ~1.2 GB each); a live job → `busy`.
-    fn acquire(&self, wait: Duration) -> AppResult<JobGuard<'_>> {
+    pub fn acquire(&self, wait: Duration) -> AppResult<JobGuard<'_>> {
         let deadline = Instant::now() + wait;
         while self
             .busy
@@ -151,14 +151,14 @@ impl AnalysisState {
 
 /// Clears `busy` even if the job panics.
 #[derive(Debug)]
-struct JobGuard<'a>(&'a AtomicBool);
+pub struct JobGuard<'a>(&'a AtomicBool);
 impl Drop for JobGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::SeqCst);
     }
 }
 
-fn analysis_err(e: AnalysisError) -> AppError {
+pub fn analysis_err(e: AnalysisError) -> AppError {
     match e {
         AnalysisError::Cancelled => AppError::new("cancelled", "Geração cancelada."),
         e => {
@@ -196,6 +196,18 @@ fn models_dir(app: &AppHandle) -> AppResult<PathBuf> {
         .app_data_dir()
         .map(|d| d.join("models"))
         .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+}
+
+/// The installed separation model (file present), or None.
+pub fn installed_model(app: &AppHandle) -> AppResult<Option<(PathBuf, &'static KnownModel)>> {
+    let installed = settings::load(&lock(app.state::<AppState>().db()?))?.separation_model;
+    let Some(model) =
+        installed.and_then(|m| song_analysis::known_models().iter().find(|k| k.id == m.id))
+    else {
+        return Ok(None);
+    };
+    let path = model_file(&models_dir(app)?, model.id);
+    Ok(path.is_file().then_some((path, model)))
 }
 
 fn model_file(dir: &Path, id: &str) -> PathBuf {
@@ -404,20 +416,12 @@ pub async fn generate_reference(
 
         let mix = analysis.get(&audio_token, &song_id)?;
         let state = app.state::<AppState>();
-        let installed = settings::load(&lock(state.db()?))?.separation_model;
-        let missing = || {
+        let (path, model) = installed_model(&app)?.ok_or_else(|| {
             AppError::new(
                 "model_not_installed",
                 "Instale o modelo de separação em Ajustes → Referência automática.",
             )
-        };
-        let model = installed
-            .and_then(|m| song_analysis::known_models().iter().find(|k| k.id == m.id))
-            .ok_or_else(missing)?;
-        let path = model_file(&models_dir(&app)?, model.id);
-        if !path.is_file() {
-            return Err(missing());
-        }
+        })?;
 
         progress(Stage::Separating, 0.0);
         let mut separator = Separator::load(&path, model).map_err(analysis_err)?;

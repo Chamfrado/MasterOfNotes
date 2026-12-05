@@ -40,6 +40,10 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Only picks flate2's pure-Rust backend (miniz_oxide, already in the graph) for zip.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
+# Kill-on-close Job Object around yt-dlp/ffmpeg (tools.rs); already in the graph.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
 [dev-dependencies]
 tempfile = "3"
 tauri = { version = "2", features = ["test"] }

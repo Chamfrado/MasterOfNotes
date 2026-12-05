@@ -479,8 +479,8 @@ type Feed<'a> = &'a (dyn Fn(&mut ChildStdin) -> std::io::Result<()> + Sync);
 /// Runs `cmd`, handing its stdout to `consume` on this thread (so it may borrow non-Send
 /// callbacks) while `feed` writes stdin on another. The process is killed on `cancel`, on
 /// `timeout`, or when `consume` fails.
-// ponytail: grandchildren (yt-dlp → ffmpeg) are not killed with the child; a Job Object
-// would fix that if a cancelled download ever leaves an ffmpeg behind for long.
+/// The whole process tree (yt-dlp → ffmpeg) lives in a kill-on-close Job Object: killed on
+/// cancel/timeout, and by Windows when this run ends or the app exits.
 pub fn run<T>(
     mut cmd: Command,
     timeout: Duration,
@@ -492,6 +492,7 @@ pub fn run<T>(
         cmd.stdin(Stdio::piped());
     }
     let mut child = cmd.spawn().map_err(ProcError::Io)?;
+    let tree = ProcessTree::new(&child);
     let stdin = child.stdin.take();
     let stderr = child.stderr.take();
     let Some(mut stdout) = child.stdout.take() else {
@@ -520,6 +521,7 @@ pub fn run<T>(
                 };
                 if why != 0 {
                     stop.store(why, Ordering::Release);
+                    tree.kill();
                     let _ = lock(&child).kill();
                     return;
                 }
@@ -529,6 +531,7 @@ pub fn run<T>(
         let consumed = consume(&mut stdout);
         drop(stdout);
         if consumed.is_err() {
+            tree.kill();
             let _ = lock(&child).kill();
         }
         let status = loop {
@@ -553,6 +556,77 @@ pub fn run<T>(
         }
         Ok(value)
     })
+}
+
+/// Kill-on-close Job Object holding one tool process and everything it starts.
+#[cfg(windows)]
+struct ProcessTree(Option<windows_sys::Win32::Foundation::HANDLE>);
+
+#[cfg(windows)]
+impl ProcessTree {
+    fn new(child: &std::process::Child) -> Self {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+            SetInformationJobObject,
+        };
+        // SAFETY: plain Win32 calls on a handle we own; `info` outlives the call. A failure
+        // leaves the child without a job (killed alone, as before), never unsafe.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                log::warn!("CreateJobObjectW failed");
+                return Self(None);
+            }
+            let tree = Self(Some(job));
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const info).cast(),
+                std::mem::size_of_val(&info) as u32,
+            ) != 0
+                && AssignProcessToJobObject(job, child.as_raw_handle()) != 0;
+            if !ok {
+                log::warn!("tool process not placed in a job object");
+            }
+            tree
+        }
+    }
+
+    fn kill(&self) {
+        if let Some(job) = self.0 {
+            // SAFETY: `job` is open until drop.
+            unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(job, 1) };
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        if let Some(job) = self.0.take() {
+            // SAFETY: closing our own handle; kill-on-close ends what is still running.
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(job) };
+        }
+    }
+}
+
+// SAFETY: a job handle may be used from any thread.
+#[cfg(windows)]
+unsafe impl Sync for ProcessTree {}
+
+#[cfg(not(windows))]
+struct ProcessTree;
+
+#[cfg(not(windows))]
+impl ProcessTree {
+    fn new(_: &std::process::Child) -> Self {
+        Self
+    }
+    fn kill(&self) {}
 }
 
 /// Last ~4 KB of a stream, lossy UTF-8.
@@ -839,6 +913,43 @@ mod tests {
         assert_eq!(BusyGuard::acquire().err().unwrap().code, "busy");
         drop(g);
         drop(BusyGuard::acquire().unwrap());
+    }
+
+    /// cmd.exe → ffmpeg (a grandchild, like yt-dlp → ffmpeg): cancel must stop both.
+    #[test]
+    #[ignore = "needs ffmpeg.exe in MON_TOOLS_DIR"]
+    fn cancel_kills_grandchildren() {
+        let dir = PathBuf::from(std::env::var("MON_TOOLS_DIR").expect("MON_TOOLS_DIR"));
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("g.wav");
+        let mut cmd = command(Path::new("cmd.exe"));
+        // cmd.exe reads "/" as a switch: backslashes only.
+        let ffmpeg = dir.join("ffmpeg.exe").to_string_lossy().replace('/', "\\");
+        cmd.arg("/c")
+            .arg(ffmpeg)
+            .args(["-nostdin", "-v", "error", "-re", "-f", "lavfi", "-i"])
+            .args(["sine=duration=60", "-y"])
+            .arg(&out);
+        let cancel = AtomicBool::new(false);
+        let started = Instant::now();
+        let r = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_secs(4));
+                cancel.store(true, Ordering::Relaxed);
+            });
+            run(cmd, Duration::from_secs(120), &cancel, None, read_to_end)
+        });
+        assert!(matches!(r, Err(ProcError::Cancelled)), "{r:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "returned promptly"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+        let size = || std::fs::metadata(&out).map_or(0, |m| m.len());
+        let a = size();
+        std::thread::sleep(Duration::from_millis(1500));
+        assert!(a > 0, "ffmpeg ran");
+        assert_eq!(size(), a, "ffmpeg stopped writing");
     }
 
     /// Network: downloads the pinned yt-dlp (23 MB) over HTTPS and verifies it.
