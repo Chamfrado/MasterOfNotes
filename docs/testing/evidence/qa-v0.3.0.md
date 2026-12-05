@@ -28,4 +28,29 @@ Revisor independente (subagente sem o contexto das decisões), sobre `v0.2.0..ma
 `LYRICS_ALGORITHM_VERSION` continua 1 depois das correções: a v1 nunca foi publicada.
 
 ## Re-revisão
-⏳ depois das correções.
+Revisor independente (novo subagente), sobre `9518185..main @ b79b25c`, em 2026-12-05.
+
+**Rodado:** `cargo test -p scoring-engine -p audio-engine`, `-p speech --lib` (17/17), `-p master-of-notes --lib` com os filtros lyrics/reference/live/jobs/performance (94 ok, 10 ignorados) e `pnpm --filter desktop test` (279/279). Sondas temporárias, removidas depois.
+
+**Resultado:**
+- \#1–#8, #10, #12–#16 e #18 corrigidos ✅. No #4, a restrição aos idiomas do pacote não foi exercida sem o modelo ❓.
+- \#9, #11 e #17 aceitos. A regra do #17 está em contracts.md §2.10.
+
+Achados novos:
+
+| # | Sev. | Achado | Conf. | Destino |
+|---|---|---|---|---|
+| N1 | MÉDIO | A LCS global não tem limite. Uma LRC hostil (~300 mil palavras) leva 481 MB e 8,3 s com 400 palavras ouvidas, e chega a GB numa música longa. "Pular" não interrompe essa fase | ✅ | Agente 4 |
+| N2 | MÉDIO | Uma palavra trocada conta como falta e também como extra (1 certa + 3 trocadas → 0). Um comentário até 1 s depois de uma linha certa derruba a linha de 3/3 para 0/3 | ✅ | Agente 4: extras − faltas + tempo estimado da palavra dentro do segmento |
+| N3 | BAIXO | Extras numa linha com 0 acertos não custam nada. Numa linha não vozeada, o cartão diz "tiram pontos" sem ter tirado | ❓ | Agente 3 (texto); o custo marginal é aceito |
+| N4 | MÉDIO | A letra do UltraStar é deslocada de forma destrutiva. Offset −10 s e volta a 0 perde as linhas; uma falha do `shift` só vai para o log | ✅ | Agente 1 |
+| N5 | BAIXO | O guia promete que a conversa nas partes instrumentais não é guardada, mas um segmento que encosta na janela é guardado inteiro | ❓ | Agente 5, depois do N2 |
+| N6 | BAIXO | `lyrics_busy()` fica falso entre `running.take()` e o preempt, durante `perf.finish()` | ❓ | Agente 4 |
+| N7 | BAIXO | "Pular" pode chegar ao Rust antes do `finish_performance`, e aí a apresentação inteira se perde | ❓ | Agente 3 |
+
+Conferido sem defeito:
+- privacidade: o buffer só existe em memória;
+- ordem dos locks e o vigia;
+- overflow em `first_voiced_frame`, `NoiseGate`, `parse_lrc` e `ultrastar_language`;
+- limite do `extraWords` igual no Rust e no TS;
+- `acapella.rs` lê de uma pasta externa, como manda a Lei 19.

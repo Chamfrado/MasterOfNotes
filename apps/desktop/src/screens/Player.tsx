@@ -105,6 +105,9 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   const practice = seekedAway || (perf != null && !perf.competitive);
   const lyricsOn = perf?.lyricsMode != null && perf.lyricsMode !== "off";
   const [analysis, setAnalysis] = useState<number | null>(null); // SPEC-018 R7: end-of-song lyrics analysis, 0..1
+  // Re-QA N7: an abort that reaches Rust before finish_performance took the run drops the whole run.
+  // The first progress message proves finish is already analyzing, so only then can it be skipped.
+  const [skippable, setSkippable] = useState(false);
   // T-004-06: a validated song still needs a passed leak check to count for the ranking.
   const leakPending = song.referenceStatus === "validated" && leakCheckState(settings) !== "passed";
   const leakShortcut = (
@@ -188,7 +191,11 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
     active.current = false;
     try {
       if (lyricsOn) setAnalysis(0);
-      replace({ name: "result", songId: song.id, outcome: await finishPerformance(setAnalysis), round });
+      const onProgress = (f: number) => {
+        setAnalysis(f);
+        setSkippable(true);
+      };
+      replace({ name: "result", songId: song.id, outcome: await finishPerformance(onProgress), round });
     } catch (e) {
       setAnalysis(null);
       dispatch({ type: "FAIL", message: errorMessage(e) });
@@ -449,9 +456,11 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
             <Progress label="Análise da letra" value={analysis} />
             <p className="text-muted">Conferindo as palavras que você cantou. Isso leva alguns segundos.</p>
             {/* Rust cancels the analysis and stores the run with the pitch score only (lyricsReason says why). */}
-            <Button variant="secondary" onClick={() => abortPerformance().catch(warn("abort_performance"))}>
-              Pular análise da letra
-            </Button>
+            {skippable && (
+              <Button variant="secondary" onClick={() => abortPerformance().catch(warn("abort_performance"))}>
+                Pular análise da letra
+              </Button>
+            )}
           </div>
         </div>
       )}

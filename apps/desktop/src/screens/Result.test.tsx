@@ -154,10 +154,11 @@ describe("Result → letra (SPEC-018 R6/R7)", () => {
   });
 
   it("gate: says what pitch alone would have been; silent lines are flagged", () => {
-    const l = lyricsResult({ mode: "gate", ratio: 0.1, wordsHit: 1, lines: [{ ...lyricsResult().lines[0], recognized: "", wordsHit: 0, missed: ["luz"], voiced: false }] });
+    const l = lyricsResult({ mode: "gate", ratio: 0.1, wordsHit: 1, lines: [{ ...lyricsResult().lines[0], recognized: "", wordsHit: 0, missed: ["luz"], extraWords: 4, voiced: false }] });
     renderResult(withLyrics(l, 12));
     expect(screen.getByText("Afinação só vale com a letra certa: 12 pontos. Só pela afinação, seriam 80.")).toBeInTheDocument();
     expect(screen.getByText("Você não estava cantando nesta linha.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Palavras a mais:/)).toBeNull(); // re-QA N3-B: leakage on an unvoiced line costs nothing
   });
 
   it("unvalidated lyrics: training with the lyrics card; the shared reason is said once", async () => {

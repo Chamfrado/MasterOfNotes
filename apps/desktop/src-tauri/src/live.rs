@@ -334,26 +334,18 @@ fn resolve_lyrics(
     if !leak_ok {
         return Ok((None, Some(REASON_LYRICS_LEAK)));
     }
-    let active = conn
-        .query_row(
-            "SELECT id, revision, status, lines_json, language FROM song_lyrics
-             WHERE song_id = ?1 AND active = 1",
-            [song_id],
-            |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                    r.get::<_, Option<String>>(4)?,
-                ))
-            },
-        )
-        .optional()?;
-    let Some((lyrics_id, revision, status, lines_json, language)) = active else {
+    // Through `lyrics::active`: UltraStar lyrics come with their reference offset applied.
+    let Some(active) = crate::lyrics::active(conn, song_id)? else {
         return Ok((None, Some(REASON_LYRICS_NO_LYRICS)));
     };
-    let lines: Vec<LyricLine> = serde_json::from_str(&lines_json)?;
+    let crate::lyrics::SongLyrics {
+        id: lyrics_id,
+        revision,
+        status,
+        lines,
+        language,
+        ..
+    } = active;
     if lines.is_empty() {
         return Ok((None, Some(REASON_LYRICS_NO_LYRICS)));
     }
@@ -369,7 +361,7 @@ fn resolve_lyrics(
             mode,
             lyrics_id,
             revision,
-            validated: status == "validated",
+            validated: status == crate::lyrics::LyricsStatus::Validated,
             lines,
             language,
             model_id,
