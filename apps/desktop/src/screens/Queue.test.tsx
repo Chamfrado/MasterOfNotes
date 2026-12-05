@@ -181,6 +181,7 @@ describe("Queue", () => {
       expect(ipc.addToQueue).toHaveBeenLastCalledWith({
         singer: "Caio",
         url: "https://www.youtube.com/watch?v=karaokekara",
+        title: "Rua da Chuva Karaokê",
         originalUrl: "https://www.youtube.com/watch?v=clipclipcli",
       }),
     );

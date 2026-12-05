@@ -420,15 +420,16 @@ function AddForm({ onAdded }: { onAdded: () => void }) {
           <ClipChooser
             karaokeTitle={karaoke.title}
             search={searchYoutube}
-            onChoose={(url) => add({ url: karaoke.url, originalUrl: url })}
-            onSkip={() => add({ url: karaoke.url, originalUrl: null })}
+            onChoose={(url) => add({ url: karaoke.url, title: karaoke.title, originalUrl: url })}
+            onSkip={() => add({ url: karaoke.url, title: karaoke.title, originalUrl: null })}
             skipLabel="Adicionar sem o clipe (escolher depois)"
           />
         ) : (
           <YoutubeFinder
             search={searchYoutube}
             pickLabel="Adicionar"
-            onPick={(r) => ("videoId" in r && r.looksKaraoke ? setKaraoke(r) : add({ url: r.url, originalUrl: null }))}
+            // The result's title shows in the queue until the download gives the real one; a bare link has none.
+            onPick={(r) => ("videoId" in r ? (r.looksKaraoke ? setKaraoke(r) : add({ url: r.url, title: r.title, originalUrl: null })) : add({ url: r.url, originalUrl: null }))}
           />
         ))}
     </Card>

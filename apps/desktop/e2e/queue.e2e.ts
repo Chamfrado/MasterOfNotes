@@ -57,7 +57,7 @@ test("fila: biblioteca + karaokê com clipe, preparo em andamento → pronto, re
   const added = (await ipcCalls(page, "add_to_queue")).map((c) => (c.args as { args: unknown }).args);
   expect(added).toEqual([
     { singer: "Ana", songId: "c3" },
-    { singer: "Beto", url: karaoke.url, originalUrl: clip.url },
+    { singer: "Beto", url: karaoke.url, title: karaoke.title, originalUrl: clip.url },
   ]);
   const jobId = (await page.evaluate(() => JSON.parse(localStorage.getItem("e2e-fake-db") ?? "{}").jobs[0].id)) as number;
 

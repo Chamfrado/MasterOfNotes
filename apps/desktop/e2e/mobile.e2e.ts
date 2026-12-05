@@ -100,7 +100,7 @@ test("celular: entra pelo QR, vê a fila, adiciona da biblioteca e um karaokê c
   await page.getByRole("button", { name: "Adicionar: Noite Inventada Karaokê" }).click();
   await page.getByRole("button", { name: "Usar este clipe: Noite Inventada (Clipe Oficial)" }).click();
   await expect(page.getByRole("status")).toHaveText("Pronto! Bia entrou na fila.");
-  expect(api.posts.at(-1)).toEqual({ path: "/api/queue", body: { singer: "Bia", url: karaoke.url, originalUrl: clip.url } });
+  expect(api.posts.at(-1)).toEqual({ path: "/api/queue", body: { singer: "Bia", url: karaoke.url, title: karaoke.title, originalUrl: clip.url } });
 
   // A queued karaoke item: choose its clip from the job's suggestions.
   await page.getByRole("button", { name: "Escolher clipe oficial" }).click();

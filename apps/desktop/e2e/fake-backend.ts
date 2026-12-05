@@ -223,13 +223,13 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
     const songs = () => fromSpec<Song[]>("list_songs") ?? [];
     const findJob = (db: Db, id: unknown) => db.jobs.find((j) => j.id === id) ?? fail("Preparo não encontrado.", "not_found");
     /** jobs.rs create_job: one job per video; an existing one is returned (SPEC-016 R1). */
-    const upsertJob = (db: Db, url: string, originalUrl: string | null): SongJob => {
+    const upsertJob = (db: Db, url: string, originalUrl: string | null, title?: string): SongJob => {
       if (!/^(https?:\/\/)?([a-z]+\.)?(youtube\.com|youtu\.be)\//i.test(url)) fail("Esse link não é de um vídeo do YouTube.", "invalid_input");
       if (!db.tools) fail("Instale as ferramentas do YouTube em Ajustes → YouTube.", "tools_not_installed");
       const existing = db.jobs.find((j) => j.sourceUrl === url);
       if (existing) return existing;
-      const title = [...opts.youtube.results, ...opts.youtube.clips].find((r) => r.url === url)?.title ?? "Vídeo do YouTube";
-      const j: SongJob = { id: db.nextId++, sourceUrl: url, originalUrl, title, status: "waiting", stage: null, fraction: 0, songId: null, message: null };
+      // jobs.rs: the title passed in (search result), else the URL, until the download gives the real one.
+      const j: SongJob = { id: db.nextId++, sourceUrl: url, originalUrl, title: title ?? url, status: "waiting", stage: null, fraction: 0, songId: null, message: null };
       db.jobs.push(j);
       setTimeout(() => emit("queue://changed"));
       return j;
@@ -521,7 +521,9 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       },
 
       // ---------- SPEC-016: preparation jobs ----------
-      add_youtube_song: ({ url, originalUrl }) => tx((db) => upsertJob(db, String(url), (originalUrl as string | null) ?? null)),
+      // ❓ addYoutubeSong carries no title in the contract; the fake shows the search result's (Rust may show the URL until the download).
+      add_youtube_song: ({ url, originalUrl }) =>
+        tx((db) => upsertJob(db, String(url), (originalUrl as string | null) ?? null, [...opts.youtube.results, ...opts.youtube.clips].find((r) => r.url === url)?.title)),
       list_song_jobs: () => load().jobs,
       suggest_original_clips: () => {
         needTools();
@@ -535,12 +537,12 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       get_queue: () => tx((db) => queueState(db)),
       add_to_queue: ({ args }) =>
         changed((db) => {
-          const a = args as { singer: string; songId?: string; url?: string; originalUrl?: string | null };
+          const a = args as { singer: string; songId?: string; url?: string; title?: string; originalUrl?: string | null };
           const singer = String(a.singer ?? "").trim();
           if (!singer || singer.length > 40) fail("O nome de quem canta deve ter de 1 a 40 caracteres.", "invalid_input");
           const q = queueOf(db);
           if (q.items.filter((i) => i.status === "queued").length >= 100) fail("A fila já tem 100 músicas.", "queue_full");
-          const j = a.url ? upsertJob(db, a.url, a.originalUrl ?? null) : null;
+          const j = a.url ? upsertJob(db, a.url, a.originalUrl ?? null, a.title) : null;
           const title = j?.title ?? songs().find((s) => s.id === a.songId)?.title ?? fail("Música não encontrada.", "not_found");
           const position = Math.max(0, ...q.items.map((i) => i.position)) + 1;
           q.items.push({ id: db.nextId++, position, singerName: singer, participantId: null, songId: a.songId ?? null, jobId: j?.id ?? null, title, status: "queued", roundId: null, score: null });

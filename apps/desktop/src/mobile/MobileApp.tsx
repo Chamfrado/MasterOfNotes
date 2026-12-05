@@ -177,8 +177,8 @@ function AddSong({ youtubeAvailable, onAdded }: { youtubeAvailable: boolean; onA
           <ClipChooser
             karaokeTitle={karaoke.title}
             search={youtubeAvailable ? api.search : noSearch}
-            onChoose={(url) => add({ url: karaoke.url, originalUrl: url })}
-            onSkip={() => add({ url: karaoke.url, originalUrl: null })}
+            onChoose={(url) => add({ url: karaoke.url, title: karaoke.title, originalUrl: url })}
+            onSkip={() => add({ url: karaoke.url, title: karaoke.title, originalUrl: null })}
             skipLabel="Adicionar sem o clipe"
           />
         ) : (
@@ -192,7 +192,7 @@ function AddSong({ youtubeAvailable, onAdded }: { youtubeAvailable: boolean; onA
               search={youtubeAvailable ? api.search : noSearch}
               label={youtubeAvailable ? "Buscar no YouTube ou colar um link" : "Colar um link do YouTube"}
               pickLabel="Adicionar"
-              onPick={(r) => ("videoId" in r && r.looksKaraoke ? setKaraoke(r) : add({ url: r.url, originalUrl: null }))}
+              onPick={(r) => ("videoId" in r ? (r.looksKaraoke ? setKaraoke(r) : add({ url: r.url, title: r.title, originalUrl: null })) : add({ url: r.url, originalUrl: null }))}
             />
           </>
         ))}
