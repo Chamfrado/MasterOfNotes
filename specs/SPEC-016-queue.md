@@ -115,3 +115,4 @@ Criada em 2026-12-05 (coordenador).
   - **Testes unitários:** prioridade, retomada, retry, estados, sugestões.
   - ⏳ **Não executado:** o fluxo de ponta a ponta com o modelo de separação real (R3/R4 com voz, clipe, ±50 ms). Esta máquina não tem modelo nem ONNX Runtime. O caminho sem modelo e os passos isolados (download, decode, remux, `add_to_library`) foram executados com as ferramentas reais.
   - ❓ **Decisão sem regra na spec:** "Tentar de novo" num job cuja música ficou na biblioteca com voz (por exemplo, instalou o modelo depois) gera **só a referência**. O arquivo fica como está; não é trocado pelo instrumental.
+- 2026-12-05, Agente 3 (interpretação da R5, aceita pelo coordenador): no fim da música aparece o Resultado com a nota; "Voltar para a fila" volta à Fila e só então começa a contagem de 10 s (com "Cancelar"). A sugestão do clipe antes de existir job usa no TS a mesma limpeza da R4 (karaoke/karaokê/playback/instrumental/sem voz) + " clipe oficial".
