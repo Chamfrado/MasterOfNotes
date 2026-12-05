@@ -11,7 +11,7 @@ use game::CompatKey;
 use rusqlite::{Connection, OptionalExtension};
 use scoring_engine::{
     ExploratoryMetrics, LYRICS_ALGORITHM_VERSION, LyricLine, LyricsMode, LyricsResult, ScoreResult,
-    Segment, final_score, score_lyrics,
+    Segment, final_score, score_lyrics, scored_segments,
 };
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
@@ -773,7 +773,8 @@ pub fn persist(
 
 /// SPEC-018 R7 steps 2–3 (step 1, the pitch score, is already in `result`): run the
 /// recognizer on the voice, discard the voice, then score the lyrics into `result`
-/// (`score` = final score of the mode). Returns the transcript in song time.
+/// (`score` = final score of the mode). Returns the transcript in song time, only the
+/// segments near a lyric line ([`scored_segments`]).
 /// Err = pt-BR reason; `result` is left pitch only.
 pub fn analyze_lyrics(
     run: &LyricsRun,
@@ -783,6 +784,9 @@ pub fn analyze_lyrics(
     progress: &mut dyn FnMut(f32),
     cancel: &AtomicBool,
 ) -> Result<Vec<Segment>, &'static str> {
+    // QA #10: past the 20-min buffer nothing was heard: those lines stay out (their
+    // notes count normally), instead of scoring 0.
+    let full_until = voice.full_until();
     let pcm = std::mem::take(&mut voice.pcm);
     let heard = if pcm.is_empty() {
         Ok(Vec::new()) // nothing was played: nothing to recognize
@@ -805,9 +809,17 @@ pub fn analyze_lyrics(
             text: s.text,
         })
         .collect();
-    let lyrics = score_lyrics(&run.lines, &transcript, &|a, b| voice.voiced_fraction(a, b));
+    let lines: Vec<LyricLine> = run
+        .lines
+        .iter()
+        .filter(|l| full_until.is_none_or(|end| l.end_ms <= end))
+        .cloned()
+        .collect();
+    let lyrics = score_lyrics(&lines, &transcript, &result.notes, &|a, b| {
+        voice.voiced_fraction(a, b)
+    });
     let pitch_score = result.score;
-    result.score = final_score(run.mode, result, &lyrics, &run.lines);
+    result.score = final_score(run.mode, result, &lyrics, &lines);
     result.lyrics = Some(LyricsResult {
         mode: run.mode,
         ratio: lyrics.ratio,
@@ -820,7 +832,8 @@ pub fn analyze_lyrics(
         lyrics_algorithm_version: LYRICS_ALGORITHM_VERSION,
         speech_model_id: run.model_id.clone(),
     });
-    Ok(transcript)
+    // QA #7 (Law 14): keep only what the score reads, not talk in the instrumentals.
+    Ok(scored_segments(&lines, &transcript))
 }
 
 /// Loads the recognizer of a speech model id (Err = log message).
@@ -1919,6 +1932,79 @@ mod tests {
             "{:?}",
             files(dir.path())
         );
+    }
+
+    /// Recognizer double returning fixed segments (buffer time).
+    struct Says(Vec<Segment>);
+
+    impl Transcriber for Says {
+        fn transcribe(
+            &mut self,
+            _: &[f32],
+            _: Option<&str>,
+            _: &mut dyn FnMut(f32),
+            _: &AtomicBool,
+        ) -> Result<Vec<Segment>, TranscribeError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    fn seg(start_ms: u32, end_ms: u32, text: &str) -> Segment {
+        Segment {
+            start_ms,
+            end_ms,
+            text: text.into(),
+        }
+    }
+
+    /// QA #7 and #10: a 20-min buffer (song time = buffer time) with talk in an
+    /// instrumental. Only segments near a line are kept for `metrics_json`, and the
+    /// lines past the buffer stay out of the score instead of counting 0.
+    #[test]
+    fn transcript_keeps_only_line_segments_and_lines_past_the_buffer_stay_out() {
+        let line = |start_ms: u32, text: &str| LyricLine {
+            start_ms,
+            end_ms: start_ms + 2000,
+            text: text.into(),
+        };
+        let run = LyricsRun {
+            mode: LyricsMode::Combined,
+            lyrics_id: 1,
+            revision: 1,
+            validated: true,
+            lines: vec![
+                line(1000, "sol de mar"),
+                line(1_199_000, "no fim do buffer"), // ends after 20 min
+                line(1_300_000, "depois do buffer"),
+            ],
+            language: None,
+            model_id: "m1".into(),
+        };
+        let pcm_len = (crate::performance::MAX_VOICE_MS * 16) as usize;
+        let voice = LyricsVoice::for_test(
+            vec![0.0; pcm_len],
+            vec![(0, 0.0)],
+            (1000..3000).step_by(10).map(f64::from).collect(),
+        );
+        let mut result = summary(true, 9_000, Some(80.0)).result.unwrap();
+        let mut rec = Says(vec![
+            seg(1000, 3000, "sol de mar"),
+            seg(500_000, 503_000, "conversa no intervalo"),
+        ]);
+        let transcript = analyze_lyrics(
+            &run,
+            voice,
+            &mut result,
+            &mut rec,
+            &mut |_| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(transcript, [seg(1000, 3000, "sol de mar")]);
+        let l = result.lyrics.as_ref().unwrap();
+        assert_eq!((l.lines.len(), l.words_hit, l.words_total), (1, 3, 3));
+        // Combined: 0.7 × 80 + 30 × 3/3.
+        assert_eq!(result.score, 86.0);
     }
 
     #[test]
