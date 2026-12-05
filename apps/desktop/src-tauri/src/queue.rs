@@ -226,9 +226,11 @@ pub fn add_item(conn: &mut Connection, args: AddToQueue) -> AppResult<(QueueStat
             let original = args.original_url.as_deref().map(str::trim);
             let mut job =
                 jobs::create_job(&tx, url, args.title.as_deref().unwrap_or(""), original)?;
+            // A ready or failed job keeps its state (QA M2): the item is added without the
+            // clip, so the phone can still use "Tentar de novo" (T-018-05 N3).
             if let Some(clip) = original
                 && job.original_url.is_none()
-                && !job.status.in_progress()
+                && job.status.accepts_original()
             {
                 job = jobs::choose_original(&tx, job.id, clip)?;
             }
@@ -682,6 +684,45 @@ mod tests {
         assert_eq!(s.items[0].reference_status, "experimental");
         let started = start(&mut e.conn, s.items[0].id).unwrap();
         assert_eq!(started.song_id, "s2");
+    }
+
+    /// N3: a clip sent with a link whose job is ready or failed adds the item without the
+    /// clip; the job is untouched (a ready reference is never redone, QA M2).
+    #[test]
+    fn clip_for_a_finished_job_is_ignored_not_an_error() {
+        let mut e = env();
+        let job = add_item(&mut e.conn, link("Ana", KARAOKE, None))
+            .unwrap()
+            .0
+            .items[0]
+            .job
+            .clone()
+            .unwrap();
+        // The ready song's file exists (otherwise create_job downloads it again).
+        let file = e._dir.path().join("s2.mp4");
+        std::fs::write(&file, b"x").unwrap();
+        e.conn
+            .execute(
+                "UPDATE songs SET path = ?1 WHERE id = 's2'",
+                [file.to_string_lossy()],
+            )
+            .unwrap();
+        use jobs::JobStatus::{Failed, Ready};
+        for (status, want, song) in [("ready", Ready, Some("s2")), ("failed", Failed, None)] {
+            e.conn
+                .execute(
+                    "UPDATE song_jobs SET status = ?2, song_id = ?3, original_url = NULL WHERE id = ?1",
+                    (job.id, status, song),
+                )
+                .unwrap();
+            let s = add_item(&mut e.conn, link("Beto", KARAOKE, Some(CLIP)))
+                .unwrap_or_else(|e| panic!("{status}: {}", e.message))
+                .0;
+            let j = s.items.last().unwrap().job.clone().unwrap();
+            assert_eq!(j.id, job.id, "{status}");
+            assert_eq!(j.status, want, "{status}: job untouched");
+            assert_eq!(j.original_url, None, "{status}: clip not applied");
+        }
     }
 
     #[test]

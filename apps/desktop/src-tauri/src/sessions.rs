@@ -162,7 +162,9 @@ pub fn difficulty_str(d: Difficulty) -> &'static str {
 /// Invisible characters that let one name pass for another on the scoreboard (QA B2): bidi
 /// embeddings/overrides/isolates, zero-width spaces/joiners/marks, word joiner, BOM.
 fn is_format_char(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+    // Soft hyphen, combining grapheme joiner, Arabic letter mark, Mongolian vowel separator,
+    // invisible math operators (T-018-05), plus the zero-width/bidi/BOM set (QA B2).
+    matches!(c, '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
 /// Combining diacritical marks (the blocks real names use).
@@ -1358,6 +1360,12 @@ mod tests {
             "Bo\u{2066}b",
             "Ana\u{7}",
             "A\u{301}\u{302}\u{303}na",
+            "A\u{00AD}na",
+            "A\u{034F}na",
+            "A\u{061C}na",
+            "A\u{180E}na",
+            "A\u{2061}na",
+            "A\u{2064}na",
         ] {
             let e = clean_name(n, "de quem canta").unwrap_err();
             assert_eq!(e.code, "invalid_input", "{n:?}");
