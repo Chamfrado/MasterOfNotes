@@ -105,6 +105,8 @@ fn main() {
             "encoder_model_int8.onnx",
             "decoder_model_merged_quantized.onnx",
         ),
+        // Quantized encoder (faster) + fp32 decoder (one-token steps: int8 is slower there).
+        "mix" => ("encoder_model_quantized.onnx", "decoder_model_merged.onnx"),
         other => panic!("variant {other}"),
     };
     let t = Instant::now();

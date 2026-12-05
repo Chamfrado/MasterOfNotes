@@ -43,3 +43,4 @@ Critérios:
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador). T-019-01 iniciada pelo Agente 2.
+- 2026-12-05 — T-019-01 (Agente 2): protótipo em `crates/speech` (branch `agent-2/work`); decisão provisória **base mix** (encoder q + decoder fp32), ~22 s para 4 min com a fila preparando ([speech-model.md](../docs/testing/speech-model.md)). Pendente: acerto em voz cantada real (download bloqueado; com o proprietário).
