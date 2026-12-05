@@ -301,6 +301,7 @@ export const listParticipants = () => invoke<Participant[]>("list_participants")
 export const createParticipant = (name: string) => invoke<Participant>("create_participant", { name });
 export const createSession = (args: CreateSession) => invoke<GameSession>("create_session", { args });
 export const getSession = (id: number) => invoke<GameSession>("get_session", { id });
+/** History and "em andamento": every session except a `queue` session with no rounds yet (an empty night). */
 export const listSessions = () => invoke<GameSession[]>("list_sessions");
 export const setRoundStatus = (roundId: number, status: "pending" | "skipped") =>
   invoke<GameSession>("set_round_status", { roundId, status });
@@ -401,6 +402,8 @@ export interface InstalledTools {
   ytDlpVersion: string;
   ffmpegVersion: string;
   acceptedMs: number;
+  /** SHA-256 of the yt-dlp binary in use: the pinned one, or the one `yt-dlp -U` installed (Law 09 traceability). */
+  ytDlpSha256?: string | null;
 }
 export interface ToolsStatus {
   known: KnownTool[];
@@ -446,9 +449,10 @@ export interface SongJob {
   songId: string | null; // set once the file is in the library
   message: string | null; // pt-BR: why there is no reference / why it failed
 }
-/** Saves a YouTube link in the library (no queue): creates the job, or returns the existing one for that video. */
-export const addYoutubeSong = (url: string, originalUrl: string | null) =>
-  invoke<SongJob>("add_youtube_song", { url, originalUrl });
+/** Saves a YouTube link in the library (no queue): creates the job, or returns the existing one for that video.
+ *  `title` (from a search result) is shown until the download brings the real metadata; display only, never a file name or argument. */
+export const addYoutubeSong = (url: string, originalUrl: string | null, title: string | null = null) =>
+  invoke<SongJob>("add_youtube_song", { url, originalUrl, title });
 export const listSongJobs = () => invoke<SongJob[]>("list_song_jobs");
 /** Candidates for the official clip of a karaoke video, searched by the job's title. */
 export const suggestOriginalClips = (jobId: number) => invoke<YoutubeResult[]>("suggest_original_clips", { jobId });
@@ -492,6 +496,7 @@ export interface AddToQueue {
   singer: string;
   songId?: string; // a library song
   url?: string; // a YouTube link (creates or reuses the job)
+  title?: string; // shown until the download gives the real one (e.g. the search result's title)
   originalUrl?: string | null; // official clip, for a karaoke video
 }
 export interface QueueStart {

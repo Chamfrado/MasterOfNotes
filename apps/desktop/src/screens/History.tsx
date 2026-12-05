@@ -1,4 +1,4 @@
-import { modeLabel, partyWinner, sessionStatusLabel } from "../components/game";
+import { formatScore, modeLabel, partyWinner, sessionStatusLabel } from "../components/game";
 import { Badge, ErrorState, LoadingState } from "../components/ui";
 import { listParticipants, listSessions } from "../lib/ipc";
 import { useNav } from "../nav";
@@ -23,6 +23,7 @@ export function History() {
             <ul className="flex flex-col gap-2">
               {sessions.map((s) => {
                 const w = partyWinner(s);
+                const best = s.mode === "queue" ? s.scoreboard?.[0] : undefined;
                 return (
                   <li key={s.id}>
                     <button
@@ -36,7 +37,13 @@ export function History() {
                           · {modeLabel[s.mode]} · {dateFmt.format(s.startedMs)}
                         </span>
                       </span>
-                      {w && <span>Vencedor: {names.get(w.participantId) ?? `#${w.participantId}`}</span>}
+                      {best ? (
+                        <span>
+                          Melhor da noite: {best.name} ({formatScore(best.best)})
+                        </span>
+                      ) : (
+                        w && s.mode !== "queue" && <span>Vencedor: {names.get(w.participantId) ?? `#${w.participantId}`}</span>
+                      )}
                       <Badge tone={s.status === "active" ? "accent" : "neutral"}>{sessionStatusLabel[s.status]}</Badge>
                     </button>
                   </li>

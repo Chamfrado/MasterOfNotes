@@ -3,21 +3,28 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 import { difficultyOptions, formatMB } from "../components/game";
-import { Button, Card, ErrorState, LoadingState, Select, errorMessage, useToast } from "../components/ui";
+import { Button, Card, ErrorState, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
 import {
   getSettings,
+  getToolsStatus,
   installSeparationModel,
+  installTools,
   listKnownSeparationModels,
   removeSeparationModel,
+  removeTools,
   updateSettings,
+  updateYtDlp,
   type AppSettings,
   type InstalledSeparationModel,
+  type ToolName,
+  type ToolsStatus,
 } from "../lib/ipc";
 import { applyReducedMotion, applyTvMode } from "../display";
-import { useNav } from "../nav";
+import { useNav, type Route } from "../nav";
 import { useAsync } from "../useAsync";
+import { PhoneAccess } from "./Queue";
 
-type SettingsSection = "autoReference";
+type SettingsSection = NonNullable<Extract<Route, { name: "settings" }>["section"]>;
 
 export function Settings({ section }: { section?: SettingsSection }) {
   const [load, reload] = useAsync(getSettings, []);
@@ -141,6 +148,8 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
         onChange={(m) => setS((cur) => ({ ...cur, separationModel: m }))}
         focus={section === "autoReference"}
       />
+      <YoutubeTools focus={section === "youtube"} />
+      <PhoneAccess />
     </>
   );
 }
@@ -269,6 +278,143 @@ function AutoReference({
           </label>
           <Button className="self-start" variant="primary" disabled={!accepted || busy} onClick={install}>
             {busy ? "Conferindo o arquivo…" : "Escolher arquivo baixado…"}
+          </Button>
+        </>
+      )}
+    </Card>
+  );
+}
+
+const toolText: Record<ToolName, { name: string; what: string }> = {
+  ytDlp: { name: "yt-dlp", what: "Busca e baixa os vídeos do YouTube." },
+  ffmpeg: { name: "ffmpeg", what: "Junta áudio e vídeo e lê o áudio para preparar a referência." },
+};
+/** ADR-0005 "Risco aceito": shown before the acceptance checkbox. */
+export const YOUTUBE_NOTICE =
+  "Os Termos de Serviço do YouTube proíbem baixar conteúdo sem permissão do YouTube ou de quem tem os direitos, e o uso pode violar direitos autorais, conforme o conteúdo e o país. Use só com vídeos que você pode baixar. A responsabilidade de cada uso é sua.";
+/** SPEC-015 R1, verbatim. */
+export const YOUTUBE_TERMS =
+  "Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade";
+
+/** SPEC-015 R1/R2: third-party tools downloaded by the app (pinned SHA-256 checked in Rust), after the user accepts. */
+function YoutubeTools({ focus }: { focus: boolean }) {
+  const toast = useToast();
+  const [load, reload] = useAsync(getToolsStatus, []);
+  const [status, setStatus] = useState<ToolsStatus | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState<null | "install" | "update" | "remove">(null);
+  const [progress, setProgress] = useState<Partial<Record<ToolName, number>>>({});
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) title.current?.focus(); // arrived from "Adicionar do YouTube" without the tools
+  }, [focus]);
+  useEffect(() => {
+    if (load.status === "ready") setStatus(load.data);
+  }, [load]);
+
+  const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<ToolsStatus | void>, done: (s: ToolsStatus | void) => string) => {
+    setBusy(kind);
+    try {
+      const s = await fn();
+      if (s) setStatus(s);
+      toast(done(s), "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(null);
+      setProgress({});
+    }
+  };
+  const install = () =>
+    run(
+      "install",
+      () => installTools(accepted, (p) => setProgress((cur) => ({ ...cur, [p.tool]: p.fraction }))),
+      () => "Ferramentas do YouTube instaladas.",
+    );
+  const update = () => run("update", updateYtDlp, (s) => (s?.installed ? `yt-dlp atualizado: versão ${s.installed.ytDlpVersion}.` : "yt-dlp atualizado."));
+  const remove = () =>
+    run(
+      "remove",
+      async () => {
+        await removeTools();
+        setStatus((cur) => (cur ? { ...cur, installed: null } : cur));
+        setAccepted(false);
+      },
+      () => "Ferramentas do YouTube removidas.",
+    );
+
+  const installed = status?.installed ?? null;
+  return (
+    <Card className="flex flex-col gap-5">
+      <h2 ref={title} tabIndex={-1} className="font-display text-2xl font-semibold">
+        YouTube
+      </h2>
+      <p className="text-muted">
+        Com duas ferramentas gratuitas de terceiros, você salva músicas na biblioteca colando um link ou buscando no YouTube, e a fila
+        prepara a referência sozinha. O app baixa as ferramentas dos sites oficiais e confere cada arquivo antes de usar.
+      </p>
+      {load.status === "loading" && !status && <LoadingState label="Carregando ferramentas…" />}
+      {load.status === "error" && !status && <ErrorState title="Não foi possível ver as ferramentas" error={load.error} onRetry={reload} />}
+      {status && (
+        <ul aria-label="Ferramentas do YouTube" className="flex flex-col gap-3">
+          {status.known.map((t) => (
+            <li key={t.name} className="flex flex-col gap-1.5 rounded-md bg-surface-2 px-4 py-3">
+              <p className="font-semibold">
+                {toolText[t.name].name}{" "}
+                <span className="font-normal text-muted">
+                  · versão {installed ? (t.name === "ytDlp" ? installed.ytDlpVersion : installed.ffmpegVersion) : t.version} · {formatMB(t.sizeBytes)}
+                </span>
+              </p>
+              <p className="text-sm">{toolText[t.name].what}</p>
+              <p className="text-sm">Licença: {t.license}</p>
+              <a
+                href={t.sourceUrl}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openUrl(t.sourceUrl).catch((err: unknown) => toast(errorMessage(err), "error"));
+                }}
+                className="self-start text-sm break-all text-info underline"
+              >
+                Fonte oficial: {t.sourceUrl}
+              </a>
+              {busy === "install" && (
+                <Progress label={`Download do ${toolText[t.name].name}`} value={progress[t.name] ?? 0} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {status && installed && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-surface-2 px-4 py-3">
+          <p>
+            Instaladas em {day.format(installed.acceptedMs)}. Se um download do YouTube falhar, atualize o yt-dlp primeiro.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button disabled={busy != null} onClick={update}>
+              {busy === "update" ? "Atualizando…" : "Atualizar yt-dlp"}
+            </Button>
+            <Button variant="danger" disabled={busy != null} onClick={remove}>
+              Remover
+            </Button>
+          </div>
+        </div>
+      )}
+      {status && !installed && (
+        <>
+          <p role="note" className="rounded-md border border-warning/50 px-4 py-3">
+            {YOUTUBE_NOTICE}
+          </p>
+          <label className="flex min-h-12 cursor-pointer items-start gap-4">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(e) => setAccepted(e.currentTarget.checked)}
+              className="mt-1 size-6 shrink-0 accent-(--color-accent)"
+            />
+            <span>{YOUTUBE_TERMS}</span>
+          </label>
+          <Button className="self-start" variant="primary" disabled={!accepted || busy != null} onClick={install}>
+            {busy === "install" ? "Baixando e conferindo…" : "Instalar"}
           </Button>
         </>
       )}

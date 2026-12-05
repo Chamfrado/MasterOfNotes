@@ -1,4 +1,5 @@
-//! Participants, game sessions, rounds and leaderboards (SPEC-007 T-007-02, SPEC-008 T-008-02).
+//! Participants, game sessions, rounds and leaderboards (SPEC-007 T-007-02, SPEC-008 T-008-02),
+//! and the history of karaoke queue sessions with their night scoreboard (SPEC-016 T-016-05).
 //! Ranking rules live in `crates/game`; this module only loads/stores.
 
 use std::collections::HashSet;
@@ -29,7 +30,8 @@ pub struct Round {
     pub song_id: String,
     pub participant_id: Option<i64>,
     pub status: String,
-    /// Score of the latest competitive performance of this round.
+    /// Score of the latest competitive performance of this round; in a queue session, of the
+    /// latest scored performance, competitive or not (SPEC-016 R6).
     pub score: Option<f32>,
 }
 
@@ -49,7 +51,8 @@ pub struct SessionConfig {
 #[serde(rename_all = "camelCase")]
 pub struct GameSession {
     pub id: i64,
-    pub mode: GameMode,
+    /// `GameMode` in snake_case, or `"queue"` (created by `queue::queue_state` only).
+    pub mode: String,
     pub name: Option<String>,
     pub status: String,
     pub config: SessionConfig,
@@ -59,6 +62,19 @@ pub struct GameSession {
     pub standings: Vec<Standing>,
     /// Duel only, once both rounds are completed (T-008-05).
     pub duel: Option<DuelResult>,
+    /// Queue sessions only (SPEC-016 R6).
+    pub scoreboard: Option<Vec<NightScoreRow>>,
+}
+
+/// `game::NightScore` with the participant's name; mirrors `NightScore` in ipc.ts.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NightScoreRow {
+    pub rank: u32,
+    pub participant_id: i64,
+    pub name: String,
+    pub best: f32,
+    pub runs: u32,
 }
 
 /// Mirrors `DuelResult` in ipc.ts.
@@ -108,7 +124,8 @@ pub struct LeaderboardRow {
 }
 
 const ANONYMOUS: &str = "Anônimo";
-const MAX_NAME: usize = 40;
+pub const MAX_NAME: usize = 40;
+pub const QUEUE_MODE: &str = "queue";
 const MAX_SESSION_SONGS: usize = 100;
 const MAX_SESSION_PARTICIPANTS: usize = 20;
 
@@ -142,7 +159,7 @@ pub fn difficulty_str(d: Difficulty) -> &'static str {
     }
 }
 
-fn clean_name(name: &str, what: &str) -> AppResult<String> {
+pub fn clean_name(name: &str, what: &str) -> AppResult<String> {
     let n = name.trim();
     if n.is_empty() || n.chars().count() > MAX_NAME {
         return Err(AppError::invalid_input(format!(
@@ -337,16 +354,17 @@ pub fn get_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
         )
         .optional()?
         .ok_or_else(|| AppError::new("not_found", "Sessão não encontrada."))?;
-    let mode: GameMode = serde_json::from_value(serde_json::Value::String(mode))?;
     let config: SessionConfig = serde_json::from_str(&config_json)?;
+    let queue = mode == QUEUE_MODE;
 
     let mut stmt = conn.prepare(
         "SELECT r.id, r.position, r.song_id, r.participant_id, r.status,
-                (SELECT p.score FROM performances p WHERE p.round_id = r.id AND p.competitive = 1 ORDER BY p.id DESC LIMIT 1)
+                (SELECT p.score FROM performances p WHERE p.round_id = r.id AND (p.competitive = 1 OR ?2)
+                 ORDER BY p.id DESC LIMIT 1)
          FROM rounds r WHERE r.session_id = ?1 ORDER BY r.position",
     )?;
     let rounds: Vec<Round> = stmt
-        .query_map([id], |r| {
+        .query_map((id, queue), |r| {
             Ok(Round {
                 id: r.get(0)?,
                 position: r.get(1)?,
@@ -378,11 +396,16 @@ pub fn get_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
             })
         })
         .collect();
-    let mut standings = game::party_standings(&records, config.min_rounds.unwrap_or(1));
+    // A queue session ranks by its night scoreboard, not by party standings.
+    let mut standings = if queue {
+        Vec::new()
+    } else {
+        game::party_standings(&records, config.min_rounds.unwrap_or(1))
+    };
     // Participants with no completed round yet are shown last, ineligible.
     let mut seen: HashSet<i64> = standings.iter().map(|s| s.participant_id).collect();
     for pid in rounds.iter().filter_map(|r| r.participant_id) {
-        if seen.insert(pid) {
+        if !queue && seen.insert(pid) {
             standings.push(Standing {
                 participant_id: pid,
                 total: 0.0,
@@ -394,9 +417,14 @@ pub fn get_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
         }
     }
 
-    let duel = match mode {
-        GameMode::Duel => duel_result(conn, &rounds)?,
+    let duel = match mode.as_str() {
+        "duel" => duel_result(conn, &rounds)?,
         _ => None,
+    };
+    let scoreboard = if queue {
+        Some(night_scoreboard(conn, id)?)
+    } else {
+        None
     };
     Ok(GameSession {
         id,
@@ -409,7 +437,64 @@ pub fn get_session(conn: &Connection, id: i64) -> AppResult<GameSession> {
         rounds,
         standings,
         duel,
+        scoreboard,
     })
+}
+
+/// Night scoreboard of a session: every scored performance of its rounds, competitive or not
+/// (SPEC-016 R6; ranking rules in `game::night_scoreboard`).
+pub fn night_scoreboard(conn: &Connection, session_id: i64) -> AppResult<Vec<NightScoreRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT p.participant_id, pa.name, p.score, p.created_ms FROM performances p
+         JOIN rounds r ON r.id = p.round_id
+         JOIN participants pa ON pa.id = p.participant_id
+         WHERE r.session_id = ?1
+         ORDER BY p.created_ms, p.id",
+    )?;
+    let mut names: Vec<(i64, String)> = Vec::new();
+    let records: Vec<PerformanceRecord> = stmt
+        .query_map([session_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, f64>(2)?,
+                r.get::<_, i64>(3)?,
+            ))
+        })?
+        .map(|row| {
+            let (pid, name, score, created_ms) = row?;
+            if !names.iter().any(|(id, _)| *id == pid) {
+                names.push((pid, name));
+            }
+            Ok(PerformanceRecord {
+                participant_id: Some(pid),
+                song_id: String::new(),
+                score: score as f32,
+                // The night scoreboard does not compare keys (competitive or not).
+                compat: CompatKey {
+                    reference_id: 0,
+                    reference_revision: 0,
+                    algorithm_version: 0,
+                    difficulty: String::new(),
+                },
+                created_ms,
+            })
+        })
+        .collect::<Result<_, rusqlite::Error>>()?;
+    Ok(game::night_scoreboard(&records)
+        .into_iter()
+        .map(|s| NightScoreRow {
+            rank: s.rank,
+            participant_id: s.participant_id,
+            name: names
+                .iter()
+                .find(|(id, _)| *id == s.participant_id)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_default(),
+            best: s.best,
+            runs: s.runs,
+        })
+        .collect())
 }
 
 /// Compares the latest competitive performance of each duel round (game::duel_outcome).
@@ -458,15 +543,21 @@ fn duel_result(conn: &Connection, rounds: &[Round]) -> AppResult<Option<DuelResu
     }))
 }
 
+/// History, newest first. A queue session without rounds is left out: `get_queue` creates
+/// the next one as soon as the Fila screen opens, before anyone sings.
 pub fn list_sessions(conn: &Connection) -> AppResult<Vec<GameSession>> {
     let ids: Vec<i64> = conn
-        .prepare("SELECT id FROM game_sessions ORDER BY started_ms DESC, id DESC")?
-        .query_map([], |r| r.get(0))?
+        .prepare(
+            "SELECT id FROM game_sessions g
+             WHERE g.mode <> ?1 OR EXISTS (SELECT 1 FROM rounds r WHERE r.session_id = g.id)
+             ORDER BY started_ms DESC, id DESC",
+        )?
+        .query_map([QUEUE_MODE], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     ids.into_iter().map(|id| get_session(conn, id)).collect()
 }
 
-fn require_active(conn: &Connection, session_id: i64) -> AppResult<()> {
+pub fn require_active(conn: &Connection, session_id: i64) -> AppResult<()> {
     let status: Option<String> = conn
         .query_row(
             "SELECT status FROM game_sessions WHERE id = ?1",
@@ -965,6 +1056,84 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!({"kind": "incompatible", "message": "x"})
+        );
+    }
+
+    /// SPEC-016 R6: Ana 60 (training) and 80, Beto 70 → Ana 80 (2), Beto 70 (1); the queue
+    /// session shows in the history with its scoreboard; the official ranking ignores training.
+    #[test]
+    fn queue_session_history_and_night_scoreboard() {
+        let mut e = env();
+        let ana = create_participant(&e.conn, "Ana").unwrap().id;
+        let beto = create_participant(&e.conn, "Beto").unwrap().id;
+        e.conn
+            .execute(
+                r#"INSERT INTO game_sessions (mode, status, config_json, started_ms)
+                   VALUES ('queue', 'active', '{"difficulty":"normal","seed":0}', 1)"#,
+                [],
+            )
+            .unwrap();
+        let sid = e.conn.last_insert_rowid();
+        // Opened by the Fila screen, nobody sang yet: not in the history.
+        assert!(list_sessions(&e.conn).unwrap().is_empty());
+        let run = |e: &Env, pos: i64, song: &str, pid: i64, competitive: bool, score: f64| {
+            e.conn
+                .execute(
+                    "INSERT INTO rounds (session_id, position, song_id, participant_id, status) VALUES (?1, ?2, ?3, ?4, 'completed')",
+                    (sid, pos, song, pid),
+                )
+                .unwrap();
+            e.conn
+                .execute(
+                    "INSERT INTO performances (round_id, song_id, participant_id, reference_id, reference_revision, algorithm_version,
+                     difficulty, competitive, score, metrics_json, capture_json, created_ms)
+                     VALUES (?1, ?2, ?3, 1, 1, ?4, 'normal', ?5, ?6, '{}', '{}', ?7)",
+                    (e.conn.last_insert_rowid(), song, pid, scoring_engine::ALGORITHM_VERSION, competitive, score, pos),
+                )
+                .unwrap();
+        };
+        run(&e, 1, "s3", ana, false, 60.0);
+        run(&e, 2, "s3", beto, false, 70.0);
+        run(&e, 3, "s1", ana, true, 80.0);
+
+        let s = get_session(&e.conn, sid).unwrap();
+        assert_eq!(s.mode, "queue");
+        assert!(s.standings.is_empty() && s.duel.is_none());
+        let board: Vec<_> = s
+            .scoreboard
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.rank, r.name, r.best, r.runs))
+            .collect();
+        assert_eq!(
+            board,
+            [
+                (1, "Ana".to_string(), 80.0, 2),
+                (2, "Beto".to_string(), 70.0, 1)
+            ]
+        );
+        let scores: Vec<_> = s.rounds.iter().map(|r| r.score).collect();
+        assert_eq!(
+            scores,
+            [Some(60.0), Some(70.0), Some(80.0)],
+            "training counts"
+        );
+        let listed = list_sessions(&e.conn).unwrap();
+        assert_eq!((listed.len(), listed[0].mode.as_str()), (1, "queue"));
+        // Other sessions: no scoreboard; the official ranking only has the competitive run.
+        let solo = create_session(&mut e.conn, args(GameMode::Solo, &[], &["s4"])).unwrap();
+        assert_eq!((solo.mode.as_str(), solo.scoreboard), ("solo", None));
+        assert!(
+            leaderboard(&e.conn, "s3", Difficulty::Normal)
+                .unwrap()
+                .is_empty()
+        );
+        // "queue" is not a mode create_session accepts.
+        assert!(
+            serde_json::from_value::<CreateSession>(serde_json::json!({
+                "mode": "queue", "name": null, "participantIds": [], "songIds": ["s4"], "order": "manual"
+            }))
+            .is_err()
         );
     }
 

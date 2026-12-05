@@ -352,4 +352,5 @@ Toda rota `/api/*` exige `Authorization: Bearer <token>` e origem de IP privado.
 | `POST /api/queue` | `AddToQueue` | `201 QueueState` |
 | `POST /api/jobs/<id>/original` | `{ url }` | `SongJob` |
 
-Códigos HTTP: 400 entrada inválida, 401 token, 403 origem, 404, 413 corpo > 4 KB, 429 limite (SPEC-017 R5), 503 ferramentas ausentes (para a busca no YouTube).
+Códigos de erro: 400 entrada inválida, 401 `unauthorized`, 403 `forbidden` (origem), 404, 409 `busy` (escolher o clipe de um job em preparo), 413 `too_large` (corpo > 4 KB), 429 `rate_limited`, 503 `tools_not_installed` (busca e sugestões).
+Limites por IP e minuto: 20 adições (escolher clipe também conta) e 10 buscas no YouTube (sugestões também contam). `GET /api/library` com `q` vazio lista as 50 primeiras músicas; as sugestões só valem para jobs de itens da fila ativa.

@@ -2,14 +2,19 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
+mod jobs;
+mod lan;
 mod library;
 mod live;
 mod mic;
 mod performance;
 mod prepare;
+mod queue;
 mod reference;
 mod sessions;
 mod settings;
+mod tools;
+mod youtube;
 
 use tauri::Manager;
 
@@ -76,7 +81,10 @@ pub fn run() {
             app.manage(mic::MicMonitor::default());
             app.manage(live::LiveState::default());
             app.manage(analysis::AnalysisState::default());
+            app.manage(lan::LanState::default());
+            app.manage(jobs::JobSignal::default());
             commands::restore_library(app.handle());
+            jobs::start_worker(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -104,6 +112,17 @@ pub fn run() {
             sessions::cmd::complete_session,
             sessions::cmd::get_leaderboard,
             sessions::cmd::list_performances,
+            queue::cmd::get_queue,
+            queue::cmd::add_to_queue,
+            queue::cmd::remove_queue_item,
+            queue::cmd::move_queue_item,
+            queue::cmd::skip_queue_item,
+            queue::cmd::start_queue_item,
+            queue::cmd::end_queue,
+            lan::cmd::get_lan_status,
+            lan::cmd::start_lan_server,
+            lan::cmd::stop_lan_server,
+            lan::cmd::regenerate_lan_code,
             live::start_performance,
             live::sync_performance,
             live::finish_performance,
@@ -115,6 +134,16 @@ pub fn run() {
             analysis::generate_reference,
             analysis::cancel_generate_reference,
             analysis::auto_align_reference,
+            tools::get_tools_status,
+            tools::install_tools,
+            tools::update_yt_dlp,
+            tools::remove_tools,
+            youtube::search_youtube,
+            jobs::cmd::add_youtube_song,
+            jobs::cmd::list_song_jobs,
+            jobs::cmd::suggest_original_clips,
+            jobs::cmd::choose_original_clip,
+            jobs::cmd::retry_song_job,
         ])
         .run(context)
         .expect("error while running tauri application");

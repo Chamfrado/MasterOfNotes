@@ -12,12 +12,14 @@ import {
   type Round,
   type Song,
 } from "../lib/ipc";
+import { NightScoreboard } from "../components/youtube";
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
 
 // ---------- pure helpers (tested) ----------
+/** Queue sessions are played from the Fila screen (SPEC-016), never round by round here. */
 export const currentRound = (s: GameSession): Round | null =>
-  s.status !== "active" ? null : ([...s.rounds].sort((a, b) => a.position - b.position).find((r) => r.status === "pending") ?? null);
+  s.status !== "active" || s.mode === "queue" ? null : ([...s.rounds].sort((a, b) => a.position - b.position).find((r) => r.status === "pending") ?? null);
 
 interface ChallengeStatus {
   played: number; // completed + skipped
@@ -99,7 +101,8 @@ function View({ initial, names, songs }: { initial: GameSession; names: Map<numb
         </div>
         <div className="flex items-center gap-3">
           <Badge tone={statusText[s.status].tone}>{statusText[s.status].text}</Badge>
-          {s.status === "active" && (
+          {s.status === "active" && s.mode === "queue" && <Button onClick={() => navigate({ name: "queue" })}>Abrir a fila</Button>}
+          {s.status === "active" && s.mode !== "queue" && (
             <Button variant="ghost" disabled={busy} onClick={() => (pending ? setConfirmEnd(true) : act(() => completeSession(s.id)))}>
               Encerrar
             </Button>
@@ -131,6 +134,15 @@ function View({ initial, names, songs }: { initial: GameSession; names: Map<numb
       {s.mode === "party" && <PartyBoard s={s} names={names} />}
       {s.mode === "duel" && <DuelBoard s={s} who={who} />}
       {s.mode === "challenge" && <ChallengeBoard s={s} />}
+      {s.mode === "queue" && (
+        <section aria-labelledby="night-title" className="flex flex-col gap-3">
+          <h2 id="night-title" className="font-display text-2xl font-semibold">
+            Placar da noite
+          </h2>
+          <p className="text-sm text-muted">Melhor nota de cada pessoa, valendo ranking ou não.</p>
+          <NightScoreboard rows={s.scoreboard ?? []} />
+        </section>
+      )}
 
       <section aria-labelledby="rounds-title" className="flex flex-col gap-3">
         <h2 id="rounds-title" className="font-display text-2xl font-semibold">

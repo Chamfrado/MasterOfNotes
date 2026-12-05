@@ -90,6 +90,7 @@ const controlClass =
   "min-h-12 w-full rounded-md border border-line bg-surface-2 px-4 text-fg placeholder:text-muted aria-invalid:border-danger";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+  ref?: Ref<HTMLInputElement>;
   label: string;
   hint?: string;
   error?: string;
@@ -325,7 +326,7 @@ export function NavBar<K extends string>({
       <span className="bg-(image:--gradient-accent) bg-clip-text font-display text-2xl font-bold text-transparent">
         Master Of Notes
       </span>
-      <ul className="flex flex-1 gap-1">
+      <ul className="flex flex-1 flex-wrap gap-1">
         {items.map((it) => (
           <li key={it.key}>
             <button

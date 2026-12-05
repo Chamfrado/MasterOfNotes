@@ -2,7 +2,6 @@
 //! transcription, instrumental and clip alignment on in-memory PCM (44.1 kHz). No network,
 //! no database: `jobs.rs` downloads, decodes, stores, applies the thresholds and remuxes.
 // Used by the job worker (jobs.rs, Agent 1), which lands after this module.
-#![allow(dead_code)]
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
