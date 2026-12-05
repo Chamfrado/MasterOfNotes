@@ -2,10 +2,8 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
-mod lan;
-// ponytail: allow(dead_code) until the worker, the commands and queue.rs (Agent 4) use the API.
-#[allow(dead_code)]
 mod jobs;
+mod lan;
 mod library;
 mod live;
 mod mic;
@@ -15,9 +13,7 @@ mod queue;
 mod reference;
 mod sessions;
 mod settings;
-#[allow(dead_code)]
 mod tools;
-#[allow(dead_code)]
 mod youtube;
 
 use tauri::Manager;
@@ -88,6 +84,7 @@ pub fn run() {
             app.manage(lan::LanState::default());
             app.manage(jobs::JobSignal::default());
             commands::restore_library(app.handle());
+            jobs::start_worker(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -142,7 +139,11 @@ pub fn run() {
             tools::update_yt_dlp,
             tools::remove_tools,
             youtube::search_youtube,
+            jobs::cmd::add_youtube_song,
+            jobs::cmd::list_song_jobs,
             jobs::cmd::suggest_original_clips,
+            jobs::cmd::choose_original_clip,
+            jobs::cmd::retry_song_job,
         ])
         .run(context)
         .expect("error while running tauri application");

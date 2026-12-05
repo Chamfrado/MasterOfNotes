@@ -78,8 +78,8 @@ test("biblioteca: adicionar do YouTube (com voz e karaokê com clipe), progresso
   await dialog.getByRole("button", { name: "Usar este clipe: Manhã Inventada (Clipe Oficial)" }).click();
   await expect(dialog).toBeHidden();
   expect((await ipcCalls(page, "add_youtube_song")).map((c) => c.args)).toEqual([
-    { url: results[0].url, originalUrl: null },
-    { url: results[1].url, originalUrl: clips[0].url },
+    { url: results[0].url, originalUrl: null, title: results[0].title },
+    { url: results[1].url, originalUrl: clips[0].url, title: results[1].title },
   ]);
 
   // Jobs: progress, then a failure with its message and Tentar de novo.

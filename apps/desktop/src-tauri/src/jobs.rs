@@ -1,20 +1,27 @@
 //! Preparation jobs for songs from YouTube links (SPEC-016): one row per video in `song_jobs`,
 //! processed one at a time by a background worker woken through `JobSignal`.
 
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, OptionalExtension};
+use scoring_engine::Note;
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use song_analysis::AnalysisError;
+use tauri::{AppHandle, Emitter, Manager};
 
+use crate::analysis::{self, AnalysisState};
 use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
-use crate::library::lock;
-use crate::prepare::JobStage;
-use crate::tools::{Tools, installed};
-use crate::youtube::{self, YoutubeResult, normalize_url};
+use crate::library::{self, LibraryChange, Song, lock};
+use crate::prepare::{self, JobStage, Prepared};
+use crate::tools::{self, Tools, installed};
+use crate::youtube::{self, VideoMeta, YoutubeResult, normalize_url};
+use crate::{reference, settings};
 
 /// Mirrors `JobStatus` in ipc.ts. The database stores the snake_case form (`as_db`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -286,9 +293,63 @@ pub fn suggest_original_clips(tools: &Tools, title: &str) -> AppResult<Vec<Youtu
         .collect())
 }
 
-/// IPC commands (names = ipc.ts).
+/// All jobs, newest first.
+pub fn list_jobs(conn: &Connection) -> AppResult<Vec<SongJob>> {
+    let mut stmt = conn.prepare(&format!("{JOB_SELECT} ORDER BY created_ms DESC, id DESC"))?;
+    let jobs = stmt.query_map([], job_row)?.collect::<Result<_, _>>()?;
+    Ok(jobs)
+}
+
+/// "Tentar de novo" (R8): a failed job, or one left without a reference, goes back to waiting.
+pub fn retry(conn: &Connection, id: i64) -> AppResult<SongJob> {
+    let job = get_job(conn, id)?;
+    if !matches!(job.status, JobStatus::Failed | JobStatus::NoReference) {
+        return Err(AppError::invalid_input(
+            "Só dá para tentar de novo um preparo que falhou ou ficou sem referência.",
+        ));
+    }
+    set_state(conn, id, JobStatus::Waiting, None, None)?;
+    get_job(conn, id)
+}
+
+/// IPC commands (names = ipc.ts). Every change emits `queue://changed` and wakes the worker.
 pub mod cmd {
     use super::*;
+
+    fn changed(app: &AppHandle, job: SongJob) -> SongJob {
+        wake(app);
+        emit_changed(app);
+        job
+    }
+
+    #[tauri::command]
+    pub async fn add_youtube_song(
+        app: AppHandle,
+        url: String,
+        original_url: Option<String>,
+        title: Option<String>,
+    ) -> AppResult<SongJob> {
+        let state = app.state::<AppState>();
+        let job = {
+            let conn = lock(state.db()?);
+            let original = original_url.as_deref().map(str::trim);
+            // Display only until the metadata arrives (B5: never a file name or argument).
+            let job = create_job(&conn, &url, title.as_deref().unwrap_or(""), original)?;
+            // Same rule as the queue: a clip given now is applied when the job has none yet.
+            match original {
+                Some(clip) if job.original_url.is_none() && !job.status.in_progress() => {
+                    choose_original(&conn, job.id, clip)?
+                }
+                _ => job,
+            }
+        };
+        Ok(changed(&app, job))
+    }
+
+    #[tauri::command]
+    pub async fn list_song_jobs(app: AppHandle) -> AppResult<Vec<SongJob>> {
+        list_jobs(&lock(app.state::<AppState>().db()?))
+    }
 
     #[tauri::command]
     pub async fn suggest_original_clips(
@@ -299,6 +360,43 @@ pub mod cmd {
         let tools = installed(&app)?;
         blocking(move || super::suggest_original_clips(&tools, &title)).await
     }
+
+    #[tauri::command]
+    pub async fn choose_original_clip(
+        app: AppHandle,
+        job_id: i64,
+        url: String,
+    ) -> AppResult<SongJob> {
+        let job = choose_original(&lock(app.state::<AppState>().db()?), job_id, &url)?;
+        Ok(changed(&app, job))
+    }
+
+    #[tauri::command]
+    pub async fn retry_song_job(app: AppHandle, job_id: i64) -> AppResult<SongJob> {
+        let job = retry(&lock(app.state::<AppState>().db()?), job_id)?;
+        Ok(changed(&app, job))
+    }
+}
+
+pub fn emit_changed(app: &AppHandle) {
+    if let Err(e) = app.emit("queue://changed", ()) {
+        log::warn!("emit queue://changed: {e}");
+    }
+}
+
+fn set_state(
+    conn: &Connection,
+    id: i64,
+    status: JobStatus,
+    stage: Option<JobStage>,
+    message: Option<&str>,
+) -> AppResult<()> {
+    conn.execute(
+        "UPDATE song_jobs SET status = ?2, stage = ?3, fraction = 0, message = ?4, updated_ms = ?5
+         WHERE id = ?1",
+        (id, status.as_db(), stage.map(stage_db), message, now_ms()),
+    )?;
+    Ok(())
 }
 
 /// Wake-up flag for the worker: set by `wake`, consumed by `JobSignal::wait`.
@@ -329,6 +427,418 @@ impl JobSignal {
 /// Wakes the worker (new job, chosen clip, retry).
 pub fn wake(app: &AppHandle) {
     app.state::<JobSignal>().notify();
+}
+
+// ---------- worker (one job at a time, background thread) ----------
+
+/// SPEC-016 R4: below this the clip does not match the karaoke.
+const MIN_CONFIDENCE: f32 = 0.5;
+/// `reference::set_offset` accepts ±10 s.
+const MAX_CLIP_OFFSET_MS: i32 = 10_000;
+const MSG_NO_MODEL: &str = "Instale o modelo de separação em Ajustes para preparar a referência.";
+const MSG_NEEDS_ORIGINAL: &str =
+    "Este vídeo é de karaokê (sem voz). Escolha o videoclipe oficial para gerar a referência.";
+const MSG_MISMATCH: &str = "O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando.";
+const MSG_CLIP_NO_VOICE: &str =
+    "Não encontramos uma voz clara no clipe escolhido. Escolha outro clipe ou use Gravar cantando.";
+
+/// Starts the worker thread (once, at setup).
+pub fn start_worker(app: &AppHandle) {
+    let app = app.clone();
+    if let Err(e) = std::thread::Builder::new()
+        .name("song-jobs".into())
+        .spawn(move || worker(&app))
+    {
+        log::error!("song jobs worker not started: {e}");
+    }
+}
+
+fn downloads_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .map(|d| d.join("downloads"))
+        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+}
+
+/// R2: jobs cut by closing the app go back to waiting; every temporary is deleted.
+fn resume(conn: &Connection, downloads: &Path) -> AppResult<usize> {
+    let n = conn.execute(
+        "UPDATE song_jobs SET status = 'waiting', stage = NULL, fraction = 0, updated_ms = ?1
+         WHERE status IN ('downloading', 'preparing')",
+        [now_ms()],
+    )?;
+    match std::fs::remove_dir_all(downloads) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(n),
+    }
+}
+
+/// R2: waiting jobs of queued items in the active queue session first, in queue order; then
+/// the others by creation.
+fn next_job(conn: &Connection) -> AppResult<Option<SongJob>> {
+    conn.query_row(
+        &format!(
+            "{JOB_SELECT} WHERE status = 'waiting'
+             ORDER BY (SELECT MIN(q.position) FROM queue_items q
+                       JOIN game_sessions g ON g.id = q.session_id
+                       WHERE q.job_id = song_jobs.id AND q.status = 'queued'
+                         AND g.mode = 'queue' AND g.status = 'active') IS NULL,
+                      (SELECT MIN(q.position) FROM queue_items q
+                       JOIN game_sessions g ON g.id = q.session_id
+                       WHERE q.job_id = song_jobs.id AND q.status = 'queued'
+                         AND g.mode = 'queue' AND g.status = 'active'),
+                      created_ms, id
+             LIMIT 1"
+        ),
+        [],
+        job_row,
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+fn worker(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (Ok(db), Ok(downloads)) = (state.db(), downloads_dir(app)) else {
+        log::warn!("song jobs worker: no database/app data, not running");
+        return;
+    };
+    match resume(&lock(db), &downloads) {
+        Ok(0) => {}
+        Ok(n) => {
+            log::info!("song jobs: {n} interrupted job(s) back to waiting");
+            emit_changed(app);
+        }
+        Err(e) => log::warn!("song jobs resume: {e}"),
+    }
+    let signal = app.state::<JobSignal>();
+    loop {
+        let next = next_job(&lock(db));
+        match next {
+            Ok(Some(job)) => run_job(app, db, &downloads, &job),
+            Ok(None) => {
+                signal.wait(Duration::from_secs(300));
+            }
+            Err(e) => {
+                log::error!("song jobs: {e}");
+                signal.wait(Duration::from_secs(60));
+            }
+        }
+    }
+}
+
+/// One job's state writer: status/progress into the row + `queue://changed`.
+struct Ctx<'a> {
+    app: &'a AppHandle,
+    db: &'a Mutex<Connection>,
+    id: i64,
+    // ponytail: no per-job cancel in the contract; closing the app ends the processes.
+    cancel: AtomicBool,
+    last: Cell<(Option<JobStage>, f32)>,
+}
+
+impl Ctx<'_> {
+    fn status(
+        &self,
+        status: JobStatus,
+        stage: Option<JobStage>,
+        msg: Option<&str>,
+    ) -> AppResult<()> {
+        set_state(&lock(self.db), self.id, status, stage, msg)?;
+        self.last.set((stage, 0.0));
+        emit_changed(self.app);
+        Ok(())
+    }
+
+    /// Throttled: a new stage, or at least 2% more.
+    fn progress(&self, stage: JobStage, fraction: f32) {
+        let (last_stage, last) = self.last.get();
+        if last_stage == Some(stage) && fraction - last < 0.02 && fraction < 1.0 {
+            return;
+        }
+        self.last.set((Some(stage), fraction));
+        let r = lock(self.db).execute(
+            "UPDATE song_jobs SET stage = ?2, fraction = ?3, updated_ms = ?4 WHERE id = ?1",
+            (
+                self.id,
+                stage_db(stage),
+                f64::from(fraction.clamp(0.0, 1.0)),
+                now_ms(),
+            ),
+        );
+        match r {
+            Ok(_) => emit_changed(self.app),
+            Err(e) => log::warn!("job {} progress: {e}", self.id),
+        }
+    }
+
+    /// Moves the file into the library (with its source URL) and links it to the job.
+    fn add_song(
+        &self,
+        root: &Path,
+        file: &Path,
+        meta: &VideoMeta,
+        source_url: &str,
+    ) -> AppResult<Song> {
+        let mut conn = lock(self.db);
+        let song = youtube::add_to_library(&mut conn, root, file, meta, source_url)?;
+        conn.execute(
+            "UPDATE song_jobs SET song_id = ?2, title = ?3, updated_ms = ?4 WHERE id = ?1",
+            (self.id, &song.id, &meta.title, now_ms()),
+        )?;
+        drop(conn);
+        let change = LibraryChange {
+            added: vec![song.id.clone()],
+            ..Default::default()
+        };
+        if let Err(e) = self.app.emit("library://changed", &change) {
+            log::warn!("emit library://changed: {e}");
+        }
+        Ok(song)
+    }
+
+    /// Saves the generated reference (offset + clip URL for a karaoke) and finishes the job.
+    fn store_reference(
+        &self,
+        song: &Song,
+        notes: Vec<Note>,
+        voice_level_db: f32,
+        clip: Option<(i32, &str)>,
+    ) -> AppResult<()> {
+        let mut conn = lock(self.db);
+        let (saved, reason) =
+            analysis::store_generated(&mut conn, &song.id, notes, voice_level_db)?;
+        let Some(saved) = saved else {
+            drop(conn);
+            return self.status(JobStatus::NoReference, None, reason.as_deref());
+        };
+        if let Some((offset_ms, _)) = clip {
+            reference::set_offset(&conn, saved.id, offset_ms)?;
+        }
+        conn.execute(
+            "UPDATE songs SET reference_source_url = ?2, updated_ms = ?3 WHERE id = ?1",
+            (&song.id, clip.map(|(_, url)| url), now_ms()),
+        )?;
+        drop(conn);
+        self.status(JobStatus::Ready, None, None)
+    }
+
+    /// Runs `f` holding the analysis slot shared with manual generation (R2): waits while a
+    /// manual generation runs.
+    fn analysis<T>(&self, f: impl FnOnce() -> Result<T, AnalysisError>) -> AppResult<T> {
+        let state = self.app.state::<AnalysisState>();
+        let _slot = loop {
+            match state.acquire(Duration::ZERO) {
+                Ok(slot) => break slot,
+                Err(_) => std::thread::sleep(Duration::from_secs(1)),
+            }
+        };
+        f().map_err(analysis::analysis_err)
+    }
+}
+
+fn run_job(app: &AppHandle, db: &Mutex<Connection>, downloads: &Path, job: &SongJob) {
+    let ctx = Ctx {
+        app,
+        db,
+        id: job.id,
+        cancel: AtomicBool::new(false),
+        last: Cell::new((None, 0.0)),
+    };
+    let tmp = downloads.join(job.id.to_string());
+    // B1: install/update/remove of the tools waits for this job, and this job for them.
+    let _in_use = loop {
+        match tools::ToolsInUse::acquire() {
+            Ok(guard) => break guard,
+            Err(_) => std::thread::sleep(Duration::from_secs(1)),
+        }
+    };
+    let started = Instant::now();
+    let result = prepare_job(&ctx, job, &tmp);
+    if let Err(e) = std::fs::remove_dir_all(&tmp)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        log::warn!("job {} temporaries: {e}", job.id);
+    }
+    match result {
+        Ok(()) => log::info!("job {} done in {:?}", job.id, started.elapsed()),
+        Err(e) => {
+            log::warn!("job {} ({}) failed: {e}", job.id, job.source_url);
+            if let Err(e) = ctx.status(JobStatus::Failed, None, Some(&e.message)) {
+                log::error!("job {}: {e}", job.id);
+            }
+        }
+    }
+}
+
+fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
+    left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
+}
+
+/// SPEC-016 R3/R4 for one job. Every outcome but an error sets the final status itself.
+fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
+    let tools = tools::installed(ctx.app)?;
+    let root = settings::load(&lock(ctx.db))?
+        .library_folder
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| {
+            AppError::new(
+                "no_library_folder",
+                "Escolha a pasta da biblioteca antes de adicionar músicas do YouTube.",
+            )
+        })?;
+    std::fs::create_dir_all(tmp)?;
+    let model = analysis::installed_model(ctx.app)?;
+    let cancel = &ctx.cancel;
+    // The library song of this job, when its file is still there (karaoke or retry).
+    let song = job.song_id.as_deref().and_then(|id| {
+        let song = library::get_song(&lock(ctx.db), id).ok()?;
+        (song.available && Path::new(&song.path).is_file()).then_some(song)
+    });
+
+    let (song, karaoke) = match (song, model.as_ref()) {
+        // Nothing to prepare the reference with: the video as is (R3).
+        (song, None) => {
+            if song.is_none() {
+                ctx.status(JobStatus::Downloading, Some(JobStage::Download), None)?;
+                let (video, meta) = youtube::download_video(
+                    &tools,
+                    &job.source_url,
+                    &tmp.join("video"),
+                    &mut |f| ctx.progress(JobStage::Download, f),
+                    cancel,
+                )?;
+                ctx.add_song(&root, &video, &meta, &job.source_url)?;
+            }
+            return ctx.status(JobStatus::NoReference, None, Some(MSG_NO_MODEL));
+        }
+        // A song already in the library (karaoke waiting for its clip, or a retry).
+        (Some(song), Some((model_path, model))) => {
+            ctx.status(JobStatus::Preparing, Some(JobStage::Decode), None)?;
+            let (l, r) = tools::decode_stereo_44k(&tools, Path::new(&song.path), cancel)?;
+            if job.original_url.is_none() {
+                // Kept as is earlier (e.g. no model then): reference only, the file stays.
+                let prepared = ctx.analysis(|| {
+                    prepare::prepare_song(
+                        model_path,
+                        model,
+                        &l,
+                        &r,
+                        &mut |s, f| ctx.progress(s, f),
+                        cancel,
+                    )
+                })?;
+                return match prepared {
+                    Prepared::Voice {
+                        notes,
+                        voice_level_db,
+                        ..
+                    } => ctx.store_reference(&song, notes, voice_level_db, None),
+                    Prepared::NoVoice { .. } => {
+                        ctx.status(JobStatus::NeedsOriginal, None, Some(MSG_NEEDS_ORIGINAL))
+                    }
+                };
+            }
+            (song, mono(&l, &r))
+        }
+        // New video (R3/R4).
+        (None, Some((model_path, model))) => {
+            ctx.status(JobStatus::Downloading, Some(JobStage::Download), None)?;
+            let (video, meta) = youtube::download_video(
+                &tools,
+                &job.source_url,
+                &tmp.join("video"),
+                &mut |f| ctx.progress(JobStage::Download, f),
+                cancel,
+            )?;
+            ctx.status(JobStatus::Preparing, Some(JobStage::Decode), None)?;
+            let (l, r) = tools::decode_stereo_44k(&tools, &video, cancel)?;
+            let prepared = ctx.analysis(|| {
+                prepare::prepare_song(
+                    model_path,
+                    model,
+                    &l,
+                    &r,
+                    &mut |s, f| ctx.progress(s, f),
+                    cancel,
+                )
+            })?;
+            match prepared {
+                Prepared::Voice {
+                    notes,
+                    voice_level_db,
+                    left,
+                    right,
+                } => {
+                    drop((l, r));
+                    ctx.progress(JobStage::Remux, 0.0);
+                    let out = tmp.join("instrumental.mp4");
+                    tools::remux_audio(&tools, &video, &left, &right, &out)?;
+                    drop((left, right));
+                    let song = ctx.add_song(&root, &out, &meta, &job.source_url)?;
+                    return ctx.store_reference(&song, notes, voice_level_db, None);
+                }
+                Prepared::NoVoice { .. } => {
+                    let song = ctx.add_song(&root, &video, &meta, &job.source_url)?;
+                    if job.original_url.is_none() {
+                        return ctx.status(
+                            JobStatus::NeedsOriginal,
+                            None,
+                            Some(MSG_NEEDS_ORIGINAL),
+                        );
+                    }
+                    (song, mono(&l, &r))
+                }
+            }
+        }
+    };
+
+    // Karaoke + official clip (R4): reference from the clip's voice, aligned to the karaoke.
+    let (Some(clip_url), Some((model_path, model))) = (job.original_url.as_deref(), model.as_ref())
+    else {
+        return ctx.status(JobStatus::NeedsOriginal, None, Some(MSG_NEEDS_ORIGINAL));
+    };
+    ctx.status(JobStatus::Downloading, Some(JobStage::Download), None)?;
+    let audio = youtube::download_audio(
+        &tools,
+        clip_url,
+        &tmp.join("clip"),
+        &mut |f| ctx.progress(JobStage::Download, f),
+        cancel,
+    )?;
+    ctx.status(JobStatus::Preparing, Some(JobStage::Decode), None)?;
+    let (cl, cr) = tools::decode_stereo_44k(&tools, &audio, cancel)?;
+    let clip = mono(&cl, &cr);
+    drop((cl, cr));
+    let found = ctx.analysis(|| {
+        prepare::reference_from_clip(
+            model_path,
+            model,
+            &clip,
+            &karaoke,
+            &mut |s, f| ctx.progress(s, f),
+            cancel,
+        )
+    })?;
+    match found {
+        None => ctx.status(JobStatus::NoReference, None, Some(MSG_CLIP_NO_VOICE)),
+        Some(c) if c.confidence < MIN_CONFIDENCE || c.offset_ms.abs() > MAX_CLIP_OFFSET_MS => {
+            log::info!(
+                "job {}: clip confidence {:.2}, offset {} ms",
+                job.id,
+                c.confidence,
+                c.offset_ms
+            );
+            ctx.status(JobStatus::NoReference, None, Some(MSG_MISMATCH))
+        }
+        Some(c) => ctx.store_reference(
+            &song,
+            c.notes,
+            c.voice_level_db,
+            Some((c.offset_ms, clip_url)),
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -572,6 +1082,142 @@ mod tests {
         }
         let long = suggestion_query(&"a".repeat(300));
         assert!(long.chars().count() <= 100, "fits the search limit");
+    }
+
+    fn job(conn: &Connection, id: &str) -> SongJob {
+        create_job(conn, &format!("https://youtu.be/{id}"), id, None).unwrap()
+    }
+
+    fn set(conn: &Connection, id: i64, status: &str) {
+        conn.execute(
+            "UPDATE song_jobs SET status = ?2 WHERE id = ?1",
+            (id, status),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn next_job_follows_the_active_queue_then_creation() {
+        let (_d, conn) = db();
+        let [a, b, c, d] =
+            ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"].map(|i| job(&conn, i));
+        let next = || next_job(&conn).unwrap().map(|j| j.id);
+        assert_eq!(next(), Some(a.id), "no queue: by creation");
+
+        let session = |mode: &str, status: &str| -> i64 {
+            conn.execute(
+                "INSERT INTO game_sessions (mode, status, started_ms) VALUES (?1, ?2, 0)",
+                (mode, status),
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        let item = |session: i64, pos: i64, job: i64, status: &str| {
+            conn.execute(
+                "INSERT INTO queue_items (session_id, position, job_id, singer_name, status, created_ms)
+                 VALUES (?1, ?2, ?3, 'Ana', ?4, 0)",
+                (session, pos, job, status),
+            )
+            .unwrap();
+        };
+        let old = session("queue", "completed");
+        item(old, 1, b.id, "queued");
+        assert_eq!(next(), Some(a.id), "ended queue session does not count");
+        let q = session("queue", "active");
+        item(q, 1, d.id, "done");
+        item(q, 2, c.id, "queued");
+        item(q, 3, d.id, "queued");
+        assert_eq!(next(), Some(c.id), "first queued item of the active queue");
+        set(&conn, c.id, "ready");
+        assert_eq!(next(), Some(d.id));
+        set(&conn, d.id, "preparing");
+        assert_eq!(next(), Some(a.id), "then the others by creation");
+        for j in [a.id, b.id] {
+            set(&conn, j, "failed");
+        }
+        assert_eq!(next(), None);
+    }
+
+    #[test]
+    fn resume_puts_interrupted_jobs_back_and_clears_temporaries() {
+        let (dir, conn) = db();
+        let [a, b, c] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"].map(|i| job(&conn, i));
+        set(&conn, a.id, "downloading");
+        set(&conn, b.id, "preparing");
+        set(&conn, c.id, "needs_original");
+        conn.execute(
+            "UPDATE song_jobs SET stage = 'separate', fraction = 0.4 WHERE id = ?1",
+            [b.id],
+        )
+        .unwrap();
+        let downloads = dir.path().join("downloads");
+        std::fs::create_dir_all(downloads.join("2")).unwrap();
+        std::fs::write(downloads.join("2").join("video.mp4.part"), b"half").unwrap();
+
+        assert_eq!(resume(&conn, &downloads).unwrap(), 2);
+        assert!(!downloads.exists());
+        let b = get_job(&conn, b.id).unwrap();
+        assert_eq!(
+            (b.status, b.stage, b.fraction),
+            (JobStatus::Waiting, None, 0.0)
+        );
+        assert_eq!(get_job(&conn, a.id).unwrap().status, JobStatus::Waiting);
+        assert_eq!(
+            get_job(&conn, c.id).unwrap().status,
+            JobStatus::NeedsOriginal
+        );
+        assert_eq!(
+            resume(&conn, &downloads).unwrap(),
+            0,
+            "nothing left, no folder"
+        );
+    }
+
+    #[test]
+    fn retry_only_failed_or_without_reference() {
+        let (_d, conn) = db();
+        let j = job(&conn, "aaaaaaaaaaa");
+        for status in ["failed", "no_reference"] {
+            set_state(
+                &conn,
+                j.id,
+                JobStatus::from_db(status).unwrap(),
+                Some(JobStage::Download),
+                Some("erro"),
+            )
+            .unwrap();
+            let r = retry(&conn, j.id).unwrap();
+            assert_eq!(
+                (r.status, r.stage, r.message),
+                (JobStatus::Waiting, None, None)
+            );
+        }
+        for status in [
+            "waiting",
+            "downloading",
+            "preparing",
+            "ready",
+            "needs_original",
+        ] {
+            set(&conn, j.id, status);
+            assert_eq!(
+                retry(&conn, j.id).unwrap_err().code,
+                "invalid_input",
+                "{status}"
+            );
+        }
+        assert_eq!(retry(&conn, 999).unwrap_err().code, "not_found");
+        let k = job(&conn, "bbbbbbbbbbb");
+        let ids: Vec<i64> = list_jobs(&conn).unwrap().iter().map(|j| j.id).collect();
+        assert_eq!(ids, vec![k.id, j.id], "newest first");
+    }
+
+    #[test]
+    fn mono_mix() {
+        assert_eq!(
+            mono(&[1.0, 0.0, -1.0], &[0.0, 1.0, -1.0]),
+            vec![0.5, 0.5, -1.0]
+        );
     }
 
     #[test]
