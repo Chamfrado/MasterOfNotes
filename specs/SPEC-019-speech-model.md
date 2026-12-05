@@ -36,8 +36,8 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-019-01 | Spike: protótipo + medição + escolha do modelo (`docs/testing/speech-model.md`) | Agente 2 | doing |
-| T-019-02 | `crates/speech` (reamostrador, mel, decoder, idioma, timestamps) + testes | Agente 2 | todo |
+| T-019-01 | Spike: protótipo + medição + escolha do modelo (`docs/testing/speech-model.md`) | Agente 2 | review |
+| T-019-02 | `crates/speech` (reamostrador, mel, decoder, idioma, timestamps) + testes | Agente 2 | review |
 | T-019-03 | Instalação do modelo pelo app (download, SHA, progresso, remover; comandos) | Agente 1 | review |
 | T-019-04 | Medição de desempenho (fim da música + fila preparando) | Agente 2 | todo |
 
@@ -52,3 +52,10 @@ Critérios:
 - 2026-12-05 — T-019-01: base mix aprovado como provisório (coordenador); escolha final base × small após o teste com voz cantada. T-019-02 iniciada (Agente 2): `load(dir, model, threads)`, `known_speech_models()` com id = SHA-256 da lista de arquivos, `Resampler16k` em fluxo, gates de repetição (compressão > 4 + laço de n-grama) com teste para cada lado. Pendente: teste `#[ignore]` com acapella real.
 - 2026-12-05 — T-019-04 (Agente 2), primeira medição ([performance.md §f](../docs/testing/performance.md)): captura no modo letra sem regressão; 4 min de voz reconhecidos em 20–22 s sozinho e 22,6–29,5 s com a fila preparando, mais 1,6–2,6 s para carregar o modelo (no limite: propor carregar uma vez por sessão). Pendente: refazer pelo caminho real do `live.rs` quando o Agente 4 integrar.
 - 2026-12-05 — T-019-04 (Agente 2), caminho real (`perf_lyrics_end_of_song`, §f). O reconhecimento leva 18,3–21,2 s sozinho e 23,9–28,6 s com a fila preparando; numa rodada saturada por terceiros, 30,1–31,5 s. O carregamento único fica fora da meta, por decisão do coordenador. O fim da música espera 0,02–0,79 s pelo job de letra auto, que cede a vez. Itens (1) e (2) em review. Pendente (3): a letra cantada real (acapellas).
+- 2026-12-05 — T-019-01/02 + T-019-04 item (3) (Agente 2): **escolha final base mix**.
+  - 4 acapellas en CC BY: acerto de 85–98% limpo e 90–97% separado. "la"/"a" na mesma melodia: 0%.
+  - O small ganha 0–13 pontos, mas leva ~3× o tempo e ~2× a memória.
+  - O pt não foi medido com voz cantada (decisão do proprietário): vai ser conferido no uso real.
+  - Teste `#[ignore]` `tests/acapella.rs`, já com a regra de acerto nova.
+  - Com o noise gate do buffer ao vivo (QA #8, agora `audio_engine::NoiseGate`): 92–99%.
+  - QA #4: o idioma é detectado na primeira janela com voz, só entre os idiomas do pacote. QA #15: avanço mínimo de 1 s por janela.
