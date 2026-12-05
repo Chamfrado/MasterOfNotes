@@ -67,6 +67,16 @@ impl JobStatus {
     pub fn in_progress(self) -> bool {
         matches!(self, Self::Downloading | Self::Preparing)
     }
+
+    /// `choose_original` accepts a clip only here: a job not started yet (the clip is picked
+    /// right after adding the link), a karaoke waiting for one, or one whose clip did not
+    /// match. Never `ready`: its reference may be validated (QA M2).
+    pub fn accepts_original(self) -> bool {
+        matches!(
+            self,
+            Self::Waiting | Self::NeedsOriginal | Self::NoReference
+        )
+    }
 }
 
 /// Mirrors `SongJob` in ipc.ts.
@@ -219,6 +229,14 @@ pub fn choose_original(conn: &Connection, id: i64, url: &str) -> AppResult<SongJ
             "Esta música ainda está sendo preparada. Aguarde terminar para trocar o clipe.",
         ));
     }
+    // A ready job keeps its reference (possibly validated by the user): never redone from
+    // a clip sent later, e.g. from a phone (QA M2).
+    if !job.status.accepts_original() {
+        return Err(AppError::invalid_input(match job.status {
+            JobStatus::Ready => "Esta música já está pronta; o clipe não pode ser trocado.",
+            _ => "O preparo desta música falhou. Use \"Tentar de novo\" antes de trocar o clipe.",
+        }));
+    }
     if url == job.source_url {
         return Err(same_video());
     }
@@ -337,7 +355,7 @@ pub mod cmd {
             let job = create_job(&conn, &url, title.as_deref().unwrap_or(""), original)?;
             // Same rule as the queue: a clip given now is applied when the job has none yet.
             match original {
-                Some(clip) if job.original_url.is_none() && !job.status.in_progress() => {
+                Some(clip) if job.original_url.is_none() && job.status.accepts_original() => {
                     choose_original(&conn, job.id, clip)?
                 }
                 _ => job,
@@ -467,9 +485,32 @@ fn resume(conn: &Connection, downloads: &Path) -> AppResult<usize> {
          WHERE status IN ('downloading', 'preparing')",
         [now_ms()],
     )?;
+    // QA I2: a copy across volumes cut by closing the app leaves `<library>/YouTube/*.part`.
+    if let Some(root) = settings::load(conn)?.library_folder {
+        remove_part_files(&Path::new(&root).join(library::YOUTUBE_DIR));
+    }
     match std::fs::remove_dir_all(downloads) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(n),
+    }
+}
+
+/// Deletes the `*.part` files directly in `dir` (nothing else, no subfolders, no links).
+fn remove_part_files(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_part = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("part"));
+        if is_part && entry.file_type().is_ok_and(|t| t.is_file()) {
+            match std::fs::remove_file(&path) {
+                Ok(()) => log::info!("removed partial copy {}", path.display()),
+                Err(e) => log::warn!("partial copy {}: {e}", path.display()),
+            }
+        }
     }
 }
 
@@ -605,22 +646,9 @@ impl Ctx<'_> {
         voice_level_db: f32,
         clip: Option<(i32, &str)>,
     ) -> AppResult<()> {
-        let mut conn = lock(self.db);
-        let (saved, reason) =
-            analysis::store_generated(&mut conn, &song.id, notes, voice_level_db)?;
-        let Some(saved) = saved else {
-            drop(conn);
-            return self.status(JobStatus::NoReference, None, reason.as_deref());
-        };
-        if let Some((offset_ms, _)) = clip {
-            reference::set_offset(&conn, saved.id, offset_ms)?;
-        }
-        conn.execute(
-            "UPDATE songs SET reference_source_url = ?2, updated_ms = ?3 WHERE id = ?1",
-            (&song.id, clip.map(|(_, url)| url), now_ms()),
-        )?;
-        drop(conn);
-        self.status(JobStatus::Ready, None, None)
+        let (status, message) =
+            save_reference(&mut lock(self.db), &song.id, notes, voice_level_db, clip)?;
+        self.status(status, None, message.as_deref())
     }
 
     /// Runs `f` holding the analysis slot shared with manual generation (R2): waits while a
@@ -653,6 +681,19 @@ fn run_job(app: &AppHandle, db: &Mutex<Connection>, downloads: &Path, job: &Song
             Err(_) => std::thread::sleep(Duration::from_secs(1)),
         }
     };
+    // QA B5: the row may have changed while waiting; work from the current one.
+    let job = match get_job(&lock(db), job.id) {
+        Ok(current) if current.status == JobStatus::Waiting => current,
+        Ok(current) => {
+            log::info!("job {} is {:?} now; skipped", job.id, current.status);
+            return;
+        }
+        Err(e) => {
+            log::warn!("job {}: {e}", job.id);
+            return;
+        }
+    };
+    let job = &job;
     let started = Instant::now();
     let result = prepare_job(&ctx, job, &tmp);
     if let Err(e) = std::fs::remove_dir_all(&tmp)
@@ -669,6 +710,43 @@ fn run_job(app: &AppHandle, db: &Mutex<Connection>, downloads: &Path, job: &Song
             }
         }
     }
+}
+
+/// Stores a generated reference for `song_id` (with the clip's offset and URL for a karaoke)
+/// and returns the job's final status and message. A reference the user validated is never
+/// replaced: the song stays competitive (QA M2).
+fn save_reference(
+    conn: &mut Connection,
+    song_id: &str,
+    notes: Vec<Note>,
+    voice_level_db: f32,
+    clip: Option<(i32, &str)>,
+) -> AppResult<(JobStatus, Option<String>)> {
+    if has_validated_reference(conn, song_id)? {
+        log::info!("song {song_id} keeps its validated reference");
+        return Ok((JobStatus::Ready, None));
+    }
+    let (saved, reason) = analysis::store_generated(conn, song_id, notes, voice_level_db)?;
+    let Some(saved) = saved else {
+        return Ok((JobStatus::NoReference, reason));
+    };
+    if let Some((offset_ms, _)) = clip {
+        reference::set_offset(conn, saved.id, offset_ms)?;
+    }
+    conn.execute(
+        "UPDATE songs SET reference_source_url = ?2, updated_ms = ?3 WHERE id = ?1",
+        (song_id, clip.map(|(_, url)| url), now_ms()),
+    )?;
+    Ok((JobStatus::Ready, None))
+}
+
+fn has_validated_reference(conn: &Connection, song_id: &str) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM melody_references
+         WHERE song_id = ?1 AND active = 1 AND status = 'validated')",
+        [song_id],
+        |r| r.get(0),
+    )?)
 }
 
 fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
@@ -696,6 +774,17 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<()> {
         let song = library::get_song(&lock(ctx.db), id).ok()?;
         (song.available && Path::new(&song.path).is_file()).then_some(song)
     });
+    if let Some(song) = &song {
+        let validated = has_validated_reference(&lock(ctx.db), &song.id)?;
+        if validated {
+            log::info!(
+                "job {}: song {} keeps its validated reference",
+                job.id,
+                song.id
+            );
+            return ctx.status(JobStatus::Ready, None, None);
+        }
+    }
 
     let (song, karaoke) = match (song, model.as_ref()) {
         // Nothing to prepare the reference with: the video as is (R3).
@@ -961,10 +1050,9 @@ mod tests {
         let (_d, conn) = db();
         let j = create_job(&conn, URL, "t", None).unwrap();
         for (status, stage, msg) in [
+            ("waiting", None::<&str>, None),
             ("needs_original", None, None),
             ("no_reference", None, Some("outro tom")),
-            ("ready", None, None),
-            ("failed", Some("download"), Some("erro")),
         ] {
             conn.execute(
                 "UPDATE song_jobs SET status = ?2, stage = ?3, fraction = 0.5, message = ?4 WHERE id = ?1",
@@ -986,6 +1074,20 @@ mod tests {
             )
             .unwrap();
             assert_eq!(choose_original(&conn, j.id, CLIP).unwrap_err().code, "busy");
+        }
+        // QA M2: a ready job (maybe validated by the user) never goes back to waiting.
+        for status in ["ready", "failed"] {
+            set(&conn, j.id, status);
+            let err = choose_original(&conn, j.id, CLIP).unwrap_err();
+            assert_eq!(err.code, "invalid_input", "{status}");
+            assert_eq!(
+                get_job(&conn, j.id).unwrap().status.as_db(),
+                status,
+                "unchanged"
+            );
+            if status == "ready" {
+                assert!(err.message.contains("já está pronta"));
+            }
         }
         conn.execute(
             "UPDATE song_jobs SET status = 'needs_original' WHERE id = ?1",
@@ -1210,6 +1312,141 @@ mod tests {
         let k = job(&conn, "bbbbbbbbbbb");
         let ids: Vec<i64> = list_jobs(&conn).unwrap().iter().map(|j| j.id).collect();
         assert_eq!(ids, vec![k.id, j.id], "newest first");
+    }
+
+    #[test]
+    fn resume_removes_partial_library_copies_only() {
+        let (dir, mut conn) = db();
+        let root = dir.path().join("lib");
+        let yt = root.join("YouTube");
+        std::fs::create_dir_all(yt.join("sub")).unwrap();
+        for f in [
+            "YouTube/a [x].mp4.part",
+            "YouTube/b.mp4",
+            "YouTube/sub/c.part",
+            "d.part",
+        ] {
+            std::fs::write(root.join(f), b"x").unwrap();
+        }
+        let mut patch = serde_json::Map::new();
+        patch.insert("libraryFolder".into(), root.to_str().unwrap().into());
+        settings::write(&mut conn, patch).unwrap();
+
+        resume(&conn, &dir.path().join("downloads")).unwrap();
+        assert!(!yt.join("a [x].mp4.part").exists(), "partial copy removed");
+        for kept in ["YouTube/b.mp4", "YouTube/sub/c.part", "d.part"] {
+            assert!(root.join(kept).exists(), "{kept} kept");
+        }
+    }
+
+    #[test]
+    fn validated_reference_is_detected() {
+        let (_d, conn) = db();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        let reference = |status: &str, active: bool| {
+            conn.execute("UPDATE melody_references SET active = 0", [])
+                .unwrap();
+            conn.execute(
+                "INSERT INTO melody_references (song_id, source, format_version, status, notes_json, active, created_ms, updated_ms)
+                 VALUES ('s1', 'extracted', 1, ?1, '[]', ?2, 0, 0)",
+                (status, active),
+            )
+            .unwrap();
+        };
+        assert!(
+            !has_validated_reference(&conn, "s1").unwrap(),
+            "no reference"
+        );
+        reference("experimental", true);
+        assert!(!has_validated_reference(&conn, "s1").unwrap());
+        reference("validated", true);
+        assert!(has_validated_reference(&conn, "s1").unwrap());
+        reference("experimental", true); // the validated one is now inactive
+        assert!(!has_validated_reference(&conn, "s1").unwrap());
+        assert!(!has_validated_reference(&conn, "other").unwrap());
+    }
+
+    fn notes(n: u32) -> Vec<Note> {
+        (0..n)
+            .map(|i| Note {
+                start_ms: 1000 + i * 500,
+                dur_ms: 400,
+                midi: 60.0 + i as f32,
+                lyric: None,
+            })
+            .collect()
+    }
+
+    /// (id, status, offset) of the active reference of s1.
+    fn active(conn: &Connection) -> Option<(i64, String, i32)> {
+        conn.query_row(
+            "SELECT id, status, offset_ms FROM melody_references WHERE song_id = 's1' AND active = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .unwrap()
+    }
+
+    #[test]
+    fn worker_never_replaces_a_validated_reference() {
+        let (_d, mut conn) = db();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        // Karaoke + clip: experimental reference with the offset and the clip URL.
+        let got = save_reference(&mut conn, "s1", notes(5), -12.0, Some((-1500, CLIP))).unwrap();
+        assert_eq!(got, (JobStatus::Ready, None));
+        let (first, status, offset) = active(&conn).unwrap();
+        assert_eq!((status.as_str(), offset), ("experimental", -1500));
+        let src: Option<String> = conn
+            .query_row(
+                "SELECT reference_source_url FROM songs WHERE id = 's1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(src.as_deref(), Some(CLIP));
+
+        // Too few notes: nothing replaced, job without reference.
+        let (status, msg) = save_reference(&mut conn, "s1", notes(1), -12.0, None).unwrap();
+        assert_eq!(status, JobStatus::NoReference);
+        assert!(msg.is_some());
+        assert_eq!(active(&conn).unwrap().0, first);
+
+        // The user validates it; a later preparation keeps it (song stays competitive).
+        conn.execute(
+            "UPDATE melody_references SET status = 'validated' WHERE id = ?1",
+            [first],
+        )
+        .unwrap();
+        let got = save_reference(
+            &mut conn,
+            "s1",
+            notes(8),
+            -12.0,
+            Some((300, "https://www.youtube.com/watch?v=OTHERclip12")),
+        )
+        .unwrap();
+        assert_eq!(got, (JobStatus::Ready, None));
+        let (id, status, offset) = active(&conn).unwrap();
+        assert_eq!((id, status.as_str(), offset), (first, "validated", -1500));
+        let src: Option<String> = conn
+            .query_row(
+                "SELECT reference_source_url FROM songs WHERE id = 's1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(src.as_deref(), Some(CLIP), "clip URL unchanged");
     }
 
     #[test]

@@ -263,6 +263,8 @@ pub async fn search_youtube(app: AppHandle, query: String) -> AppResult<Vec<Yout
 /// H.264 + AAC in mp4 up to 1080p: what WebView2 plays (SPEC-015 R5).
 const VIDEO_FORMAT: &str = "bv*[height<=1080][vcodec^=avc1][ext=mp4]+ba[ext=m4a]/b[height<=1080][vcodec^=avc1][ext=mp4]/bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]";
 const AUDIO_FORMAT: &str = "ba[ext=m4a]/ba";
+/// Same ceiling as the ffmpeg decode (20 min).
+const MAX_DURATION_S: u32 = 20 * 60;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -303,8 +305,32 @@ impl MetaJson {
 /// What yt-dlp printed: metadata, final file, and overall progress (0..1, monotonic).
 #[derive(Default)]
 struct Fetched {
+    /// Printed before the match filter: explains a skipped video.
+    pre: Option<PreJson>,
     meta: Option<MetaJson>,
     file: Option<PathBuf>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct PreJson {
+    duration: Option<f64>,
+    live_status: Option<String>,
+}
+
+impl PreJson {
+    /// Why the filters (live, length) skipped the video, when that is the reason.
+    fn refusal(&self) -> Option<&'static str> {
+        if matches!(
+            self.live_status.as_deref(),
+            Some("is_live" | "is_upcoming" | "post_live")
+        ) {
+            Some("Transmissões ao vivo e estreias não são aceitas.")
+        } else if self.duration.is_some_and(|d| d > f64::from(MAX_DURATION_S)) {
+            Some("Vídeo longo demais (máximo de 20 minutos).")
+        } else {
+            None
+        }
+    }
 }
 
 /// Overall fraction across the streams of a merged download ("137+140" = 2 streams).
@@ -345,7 +371,9 @@ fn read_output(
     let mut streams = StreamProgress::default();
     for line in out.lines() {
         let line = line?;
-        if let Some(json) = line.strip_prefix("MON_META ") {
+        if let Some(json) = line.strip_prefix("MON_PRE ") {
+            fetched.pre = serde_json::from_str(json).ok();
+        } else if let Some(json) = line.strip_prefix("MON_META ") {
             let meta: MetaJson = serde_json::from_str(json).unwrap_or_default();
             streams.streams = meta
                 .format_id
@@ -378,7 +406,11 @@ fn fetch(
     let mut cmd = yt_dlp(tools);
     cmd.args(["--no-playlist", "--no-simulate", "--newline", "--progress"])
         .args(["--progress-template", "download:MON_PROGRESS %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(info.format_id)s"])
-        .args(["--match-filter", "!is_live"])
+        // B4: no lives, at most 20 min (the decode ceiling) and 2 GB.
+        .arg("--match-filter")
+        .arg(format!("!is_live & duration <=? {MAX_DURATION_S}"))
+        .args(["--max-filesize", "2G"])
+        .args(["--print", "pre_process:MON_PRE %(.{duration,live_status})j"])
         .args(format)
         .arg("-o")
         .arg(dir.join("%(id)s.%(ext)s"))
@@ -402,7 +434,9 @@ fn fetch(
             Ok((file, meta))
         }
         _ => Err(download_failed(
-            "Este vídeo não pôde ser baixado (transmissões ao vivo e estreias não são aceitas).",
+            fetched.pre.as_ref().and_then(PreJson::refusal).unwrap_or(
+                "Este vídeo não pôde ser baixado (o YouTube não entregou o arquivo completo).",
+            ),
         )),
     }
 }
@@ -780,6 +814,34 @@ MON_PROGRESS 200 NA 200 140
 MON_PROGRESS NA NA NA 140
 MON_FILE C:\\dl\\abcdefghijk.mp4
 ";
+
+    /// Synthetic: what yt-dlp prints when the match filter skips a video (exit 0, no file).
+    #[test]
+    fn explains_skipped_videos() {
+        let out = "MON_PRE {\"duration\": 3600, \"live_status\": \"not_live\"}\n";
+        let f = read_output(out.as_bytes(), &mut |_| {}).unwrap();
+        assert!(f.file.is_none() && f.meta.is_none());
+        let pre = f.pre.unwrap();
+        assert_eq!(
+            pre.refusal(),
+            Some("Vídeo longo demais (máximo de 20 minutos).")
+        );
+        for (json, want) in [
+            (
+                r#"{"duration": null, "live_status": "is_live"}"#,
+                Some("Transmissões ao vivo e estreias não são aceitas."),
+            ),
+            (
+                r#"{"duration": 1200, "live_status": "is_upcoming"}"#,
+                Some("Transmissões ao vivo e estreias não são aceitas."),
+            ),
+            (r#"{"duration": 1200, "live_status": "not_live"}"#, None),
+            (r#"{"duration": null, "live_status": null}"#, None),
+        ] {
+            let pre: PreJson = serde_json::from_str(json).unwrap();
+            assert_eq!(pre.refusal(), want, "{json}");
+        }
+    }
 
     #[test]
     fn reads_download_output() {
