@@ -15,6 +15,9 @@
 | `apps/desktop/src/**` (exceto `lib/ipc.ts` e `**/*.e2e.*`), `apps/desktop/index.html`, `apps/desktop/vite.config.ts`, estilos, `apps/desktop/package.json` | Agente 3 | Agente 4 pede dependências de teste ao Agente 3. |
 | `docs/user/**` (guia do usuário + mídia), `apps/desktop/e2e/docs/**` (scripts de captura de screenshots, GIFs e vídeos) | Agente 5 | Pode importar `e2e/fixtures.ts`/`tauri-mock.ts`/`fake-backend.ts` (só leitura; mudanças via Agente 4). Dependências JS via Agente 3. |
 | `crates/game/**`, `apps/desktop/e2e/**`, `apps/desktop/playwright.config.ts`, `.github/workflows/**`, `docs/testing/evidence/**` | Agente 4 | Ciclo v0.2.0: o Agente 3 escreve o fake-backend e os E2E das telas novas (Fila, YouTube, celular). |
+| **Ciclo v0.3.0 (SPEC-018/019):** `crates/speech/**` | Agente 2 | Reconhecimento de fala (SPEC-019). Também: a etapa `Lyrics` em `prepare.rs` e o comando `generate_lyrics` no `analysis.rs`. |
+| **Ciclo v0.3.0:** `apps/desktop/src-tauri/src/lyrics.rs`, `apps/desktop/src-tauri/src/speech_model.rs` | Agente 1 | Letras (CRUD, LRCLIB, legendas, colar) e instalação do modelo de fala; a etapa `Lyrics` no `jobs.rs`. |
+| **Ciclo v0.3.0:** `crates/scoring-engine/src/lyrics.rs`, `crates/scoring-engine/src/ultrastar.rs`, os campos novos de `ScoreResult`/`Scorer` (modo gate), `apps/desktop/src-tauri/src/performance.rs`, `apps/desktop/src-tauri/src/live.rs` | Agente 4 | Pontuação da letra, buffer de 16 kHz e fluxo do fim. O resto do `scoring-engine` segue com o Agente 2; mudança fora disso, avise-o. Cada agente adiciona só as próprias linhas no `lib.rs`/`Cargo.toml`. |
 
 ## 2. APIs dos crates (Rust)
 
@@ -247,7 +250,48 @@ pub fn add(app: &AppHandle, conn: &mut Connection, args: AddToQueue) -> AppResul
 ```
 Os dois emitem `queue://changed` a cada mudança. O `lan.rs` usa só estas funções e as de `youtube.rs`.
 
-## 3. Esquema SQLite (migrações 001 a 004)
+### 2.9 Letras e pontuação pela letra (SPEC-018, ADR-0007)
+
+```rust
+// scoring-engine::lyrics (Agente 4) — puro, determinístico
+pub const LYRICS_ALGORITHM_VERSION: u32 = 1;
+pub struct LyricLine { pub start_ms: u32, pub end_ms: u32, pub text: String }
+pub struct Segment { pub start_ms: u32, pub end_ms: u32, pub text: String }   // saída do reconhecedor, em tempo da música
+pub fn normalize(text: &str) -> Vec<String>;   // minúsculas, sem acentos, só letras/dígitos
+/// `voiced(t0, t1)` = fração de quadros vozeados do cantor no trecho. Linha com < 0,3 vale 0.
+pub fn score_lyrics(lines: &[LyricLine], recognized: &[Segment], voiced: &dyn Fn(u32, u32) -> f32) -> LyricsScore; // ratio, palavras, por linha
+pub enum LyricsMode { Off, Gate, Combined }    // serde: "off" | "gate" | "combined"
+/// Combined: 0,7 × pitch + 0,3 × 100 × ratio. Gate: precisa de ScoreResult.notes (pontos por nota) × ratio da linha da nota.
+pub fn final_score(mode: LyricsMode, pitch: &ScoreResult, lyrics: &LyricsScore, lines: &[LyricLine]) -> f32;
+```
+- `ScoreResult` ganha `notes: Vec<NoteScore { start_ms, dur_ms, points /* 0..1 */ }>` (`#[serde(default)]`, sem mudar a nota de afinação nem `ALGORITHM_VERSION`) e `lyrics: Option<LyricsResult>` (forma do `ipc.ts`). Com `lyrics`, `score` é a nota final do modo, e `lyrics.pitchScore` a de afinação.
+- `game::CompatKey` ganha `lyrics_mode: String` (`"off"` por padrão) e `lyrics: Option<(i64 /*lyrics_id*/, i64 /*revision*/, u32 /*LYRICS_ALGORITHM_VERSION*/)>`. Execução com letra só é competitiva com referência **e** letra `validated`.
+- `lyrics.rs` (Agente 1): `active(conn, song_id) -> AppResult<Option<SongLyrics>>`; `store(conn, song_id, source, language, lines, status, offset_confidence, source_ref) -> AppResult<SongLyrics>` (ativa pela prioridade manual > ultrastar > lrclib > captions > auto; nunca rebaixa uma manual); `parse_lrc`, `parse_vtt`, `fit_offset(lines, notes) -> (i32, f32)` puras e testadas.
+- Fluxo do fim (`live.rs`/`performance.rs`): com o modo em vigor, a thread de análise reamostra o mic para 16 kHz (`speech::resample`) e acumula em memória (≤ 20 min). `finish_performance` calcula a afinação, roda `speech::Recognizer::transcribe` com `onLyricsProgress`, descarta o buffer e grava (`lyrics_mode`, `lyrics_id`, `lyrics_revision`, `lyrics_algorithm_version`; transcrição e `speechModelId` em `metrics_json`). Falha/cancelamento → grava `lyrics_mode = 'off'` + `lyricsReason`. **Nunca** grava áudio.
+- Rede: LRCLIB só com `settings.lyricsOnline = true` (senão `lyrics_online_off`); só título, artista e duração; HTTPS pelo `http_client`, timeout 15 s, resposta ≤ 512 KB.
+- Erros (AppError.code): `lyrics_online_off`, `lyrics_not_found` (só quando a UI pediu e não há nada; `findLyrics`/`fetchCaptions` devolvem `null` no caso normal), `speech_model_not_installed`, `not_found`, `invalid_input`, `download_failed`, `cancelled`, `busy`, `analysis_failed`.
+
+### 2.10 `crates/speech` (Agente 2, SPEC-019) — sem rede e sem banco
+
+```rust
+pub struct KnownSpeechModel { pub id: &'static str /* sha256 hex do pacote */, pub name: &'static str, pub files: &'static [(&'static str /*nome*/, &'static str /*url*/, u64 /*bytes*/, &'static str /*sha256*/)], pub page_url: &'static str, pub license: &'static str, pub languages: &'static [&'static str] }
+pub fn known_speech_models() -> &'static [KnownSpeechModel];
+/// 44,1/48 kHz → 16 kHz, mono; FIR passa-baixa. Pura.
+pub fn resample_to_16k(samples: &[f32], sample_rate: u32) -> Vec<f32>;
+pub struct Segment { pub start_ms: u32, pub end_ms: u32, pub text: String }   // ms a partir do início do buffer; o live.rs converte para scoring_engine::lyrics::Segment (tempo da música)
+pub struct Transcript { pub language: String, pub segments: Vec<Segment> }
+pub struct Recognizer;
+impl Recognizer {
+    pub fn load(dir: &Path, model: &KnownSpeechModel, intra_threads: usize) -> Result<Self, SpeechError>; // spinning off
+    pub fn transcribe(&mut self, pcm16k: &[f32], language: Option<&str>, progress: &mut dyn FnMut(f32), cancel: &AtomicBool) -> Result<Transcript, SpeechError>;
+}
+pub enum SpeechError { Model(String), Input(String), Cancelled }   // Display pt-BR
+```
+- Modelo em `app_data_dir/models/speech/<id>/`; `settings.speechModel: { id, name, acceptedMs } | null` (somente leitura via `update_settings`). Instalação (`speech_model.rs`, Agente 1) no padrão do `tools.rs`: aceite, HTTPS, tamanho + SHA-256 de cada arquivo, troca atômica.
+- Nunca usar a letra esperada como prompt do reconhecedor.
+- `JobStage` ganha `Lyrics` (serde `"lyrics"`), entre `Transcribe` e `Align`.
+
+## 3. Esquema SQLite (migrações 001 a 005)
 
 Dono da implementação: Agente 1 (`src-tauri/migrations/`). Mudanças de esquema = nova migração, nunca editar migração já integrada. A migração 004 (fila e YouTube) foi escrita pelo coordenador na Fase 0 da v0.2.0: [004_youtube_queue.sql](../../apps/desktop/src-tauri/migrations/004_youtube_queue.sql).
 
@@ -325,6 +369,11 @@ CREATE INDEX perf_leaderboard ON performances(song_id, reference_id, reference_r
 - `game_sessions.mode` aceita `'queue'`;
 - tabelas novas `song_jobs` e `queue_items`, como no arquivo. Status no banco em snake_case (`needs_original`, `no_reference`); no IPC em camelCase (`needsOriginal`, `noReference`).
 
+**Migração 005 (v0.3.0, coordenador, backup `.bak-v4`):** [005_lyrics.sql](../../apps/desktop/src-tauri/migrations/005_lyrics.sql).
+- tabela nova `song_lyrics` (fonte, idioma, `lines_json` em tempo da música, status, revisão, uma ativa por música, `offset_confidence`, `source_ref`);
+- `performances` ganha `lyrics_mode` (`'off'` nas linhas antigas), `lyrics_id`, `lyrics_revision`, `lyrics_algorithm_version`;
+- `perf_leaderboard` recriado com `lyrics_mode`.
+
 Áudio do microfone **nunca** é persistido (Lei 14).
 
 ## 4. IPC (Tauri commands e eventos)
@@ -335,7 +384,7 @@ Regras:
 - Nome do comando Rust = nome snake_case da função em `ipc.ts`.
 - Structs com `#[serde(rename_all = "camelCase")]`.
 - Streams de alta frequência usam `tauri::ipc::Channel<T>`, não eventos globais.
-- Eventos globais: `library://changed` (payload `LibraryChange`); `audio://error` (payload `AppError`): emitido quando o dispositivo falha durante o medidor ou a performance; o stream já está parado. `queue://changed` (sem payload, a UI busca de novo): jobs ou fila mudaram (SPEC-016).
+- Eventos globais: `library://changed` (payload `LibraryChange`); `audio://error` (payload `AppError`): emitido quando o dispositivo falha durante o medidor ou a performance; o stream já está parado. `queue://changed` (sem payload, a UI busca de novo): jobs ou fila mudaram (SPEC-016). `lyrics://changed` (payload: `songId`): a letra de uma música mudou (job, busca, edição) (SPEC-018).
 
 ## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
 

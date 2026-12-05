@@ -33,6 +33,12 @@ export interface AppSettings {
   separationModel?: InstalledSeparationModel | null;
   /** yt-dlp + ffmpeg installed by the app (SPEC-015). Read-only via updateSettings. */
   youtubeTools?: InstalledTools | null;
+  /** Lyrics scoring (SPEC-018). Default "off". Only takes effect with active lyrics + speech model installed. */
+  lyricsScoring?: LyricsMode;
+  /** Consent to look lyrics up on LRCLIB (ADR-0007): only title/artist/duration leave the PC. Default false. */
+  lyricsOnline?: boolean;
+  /** Installed speech recognition model (SPEC-019). Read-only via updateSettings. */
+  speechModel?: InstalledSpeechModel | null;
 }
 export interface LeakCheck {
   deviceId: string | null;
@@ -193,6 +199,9 @@ export interface StartPerformance {
 export interface PerformanceStarted {
   competitive: boolean; // false when no validated reference
   reason: string | null; // pt-BR, why not competitive
+  /** Lyrics mode actually in effect for this run (SPEC-018 R5): "off" when the setting is off or lyrics/model are missing. */
+  lyricsMode?: LyricsMode;
+  lyricsReason?: string | null; // pt-BR, why lyrics scoring is off for this run although enabled in settings
 }
 export interface ScoreResult {
   score: number;
@@ -203,6 +212,8 @@ export interface ScoreResult {
   notesTotal: number;
   notesHit: number;
   algorithmVersion: number;
+  /** Lyrics scoring (SPEC-018). Absent/null = pitch only. When set, `score` is the FINAL score of the mode and `lyrics.pitchScore` the pitch-only one. */
+  lyrics?: LyricsResult | null;
 }
 /** Without a reference: informative only, never ranked (SPEC-006 item 9). */
 export interface ExploratoryMetrics {
@@ -221,6 +232,8 @@ export interface PerformanceOutcome {
   capturedReference?: MelodyReference | null; // only on reference capture runs: the new active reference (experimental, source manual); null if too few notes (see reason)
   personalBest: number | null;
   songRecord: number | null;
+  /** pt-BR: lyrics scoring was on but the analysis failed/was cancelled; the run was saved as pitch only. */
+  lyricsReason?: string | null;
 }
 export interface LatencyVerdict {
   offsetMs: number;
@@ -238,7 +251,12 @@ export const startPerformance = (args: StartPerformance, onTick: (t: LiveTick) =
 /** Call on play/pause/seeking/seeked and every ~250ms with video.currentTime (mediaTime). */
 export const syncPerformance = (videoTimeS: number, playing: boolean, seeked: boolean) =>
   invoke<void>("sync_performance", { videoTimeS, playing, seeked });
-export const finishPerformance = () => invoke<PerformanceOutcome>("finish_performance");
+/** With lyrics scoring on, the end-of-song analysis reports 0..1 progress (SPEC-018 R6); it can take several seconds. */
+export const finishPerformance = (onLyricsProgress?: (fraction: number) => void) => {
+  const ch = new Channel<number>();
+  ch.onmessage = (f) => onLyricsProgress?.(f);
+  return invoke<PerformanceOutcome>("finish_performance", { onLyricsProgress: ch });
+};
 export const abortPerformance = () => invoke<void>("abort_performance");
 
 // ---------- Participants, sessions, rankings (SPEC-007, SPEC-008) ----------
@@ -306,9 +324,9 @@ export const listSessions = () => invoke<GameSession[]>("list_sessions");
 export const setRoundStatus = (roundId: number, status: "pending" | "skipped") =>
   invoke<GameSession>("set_round_status", { roundId, status });
 export const completeSession = (id: number) => invoke<GameSession>("complete_session", { id });
-/** Ranking for the song's current active reference revision + current algorithm + difficulty. */
-export const getLeaderboard = (songId: string, difficulty: Difficulty) =>
-  invoke<LeaderboardRow[]>("get_leaderboard", { songId, difficulty });
+/** Ranking for the song's current active reference revision + current algorithm + difficulty + lyrics mode (lyrics modes also: active lyrics revision + LYRICS_ALGORITHM_VERSION). */
+export const getLeaderboard = (songId: string, difficulty: Difficulty, lyricsMode: LyricsMode = "off") =>
+  invoke<LeaderboardRow[]>("get_leaderboard", { songId, difficulty, lyricsMode });
 
 /** Performance history incl. older algorithm/reference versions (SPEC-007 R6). Newest first. */
 export interface PerformanceRow {
@@ -321,6 +339,7 @@ export interface PerformanceRow {
   algorithmVersion: number;
   referenceRevision: number;
   difficulty: Difficulty;
+  lyricsMode?: LyricsMode; // absent = "off"
   createdMs: number;
   /** Same CompatKey as the song's current one (active reference + revision + ALGORITHM_VERSION), for this row's difficulty. false = "versão anterior". */
   isCurrentKey: boolean;
@@ -437,7 +456,7 @@ export const searchYoutube = (query: string) => invoke<YoutubeResult[]>("search_
 
 // ---------- Preparation jobs (SPEC-016) ----------
 export type JobStatus = "waiting" | "downloading" | "needsOriginal" | "preparing" | "ready" | "noReference" | "failed";
-export type JobStage = "download" | "decode" | "separate" | "transcribe" | "align" | "remux";
+export type JobStage = "download" | "decode" | "separate" | "transcribe" | "lyrics" | "align" | "remux";
 export interface SongJob {
   id: number;
   sourceUrl: string;
@@ -527,3 +546,105 @@ export const getLanStatus = () => invoke<LanInfo | null>("get_lan_status");
 export const startLanServer = () => invoke<LanInfo>("start_lan_server");
 export const stopLanServer = () => invoke<void>("stop_lan_server");
 export const regenerateLanCode = () => invoke<LanInfo>("regenerate_lan_code");
+
+// ---------- Lyrics scoring (SPEC-018, SPEC-019, ADR-0007) ----------
+/** "gate": each note's points × the share of right words in its line. "combined": 0.7 × pitch score + 0.3 × lyrics %. */
+export type LyricsMode = "off" | "gate" | "combined";
+export type LyricsSource = "lrclib" | "auto" | "ultrastar" | "captions" | "manual";
+/** Song time (offset already applied). */
+export interface LyricLine {
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+export interface SongLyrics {
+  id: number;
+  songId: string;
+  source: LyricsSource;
+  language: string | null; // "pt", "en", ...
+  lines: LyricLine[];
+  status: "experimental" | "validated";
+  revision: number;
+  active: boolean;
+  offsetConfidence: number | null; // lrclib/captions: 0..1 fit of the timing to the video
+  sourceRef: string | null; // display only
+  createdMs: number;
+}
+/** All lyrics versions of the song, active first, then newest. */
+export const getLyrics = (songId: string) => invoke<SongLyrics[]>("get_lyrics", { songId });
+/** LRCLIB lookup by title/artist (editable) + the song's duration; synced lyrics fitted to the video become the active version (experimental). Requires settings.lyricsOnline. null = not found. */
+export const findLyrics = (songId: string, title: string, artist: string | null) =>
+  invoke<SongLyrics | null>("find_lyrics", { songId, title, artist });
+/** YouTube songs only: the video's subtitles (pt/en, manual or automatic) via yt-dlp. null = none. */
+export const fetchCaptions = (songId: string) => invoke<SongLyrics | null>("fetch_captions", { songId });
+/** Pasted/edited text, one lyric line per text line. Timing transferred from the current timed lyrics, else spread over the reference phrases. Becomes active. */
+export const saveLyrics = (songId: string, text: string, language: string | null) =>
+  invoke<SongLyrics>("save_lyrics", { songId, text, language });
+/** Shifts every line by deltaMs (new revision). */
+export const shiftLyrics = (lyricsId: number, deltaMs: number) => invoke<SongLyrics>("shift_lyrics", { lyricsId, deltaMs });
+export const setActiveLyrics = (lyricsId: number) => invoke<SongLyrics>("set_active_lyrics", { lyricsId });
+/** Marks the lyrics as checked by the user: lyrics-mode runs only rank with validated lyrics. */
+export const validateLyrics = (lyricsId: number) => invoke<SongLyrics>("validate_lyrics", { lyricsId });
+export type AutoLyricsStage = "separating" | "recognizing" | "saving";
+export interface AutoLyricsProgress {
+  stage: AutoLyricsStage;
+  fraction: number;
+}
+/** Lyrics recognized from the song's own voice (separation + speech model), from an uploadSongAudio token. Becomes active only if no other source exists. */
+export const generateLyrics = (songId: string, audioToken: string, onProgress: (p: AutoLyricsProgress) => void) => {
+  const ch = new Channel<AutoLyricsProgress>();
+  ch.onmessage = onProgress;
+  return invoke<SongLyrics | null>("generate_lyrics", { songId, audioToken, onProgress: ch });
+};
+
+export interface LyricsLineResult {
+  startMs: number;
+  endMs: number;
+  expected: string;
+  recognized: string;
+  wordsTotal: number;
+  wordsHit: number;
+  missed: string[]; // expected words not sung (normalized)
+  voiced: boolean; // the singer was singing during the line (else the line scores 0)
+}
+export interface LyricsResult {
+  mode: Exclude<LyricsMode, "off">;
+  ratio: number; // 0..1 words hit / words total
+  wordsTotal: number;
+  wordsHit: number;
+  pitchScore: number; // the pitch-only score of the same run
+  lines: LyricsLineResult[];
+  lyricsId: number;
+  lyricsRevision: number;
+  lyricsAlgorithmVersion: number;
+  speechModelId: string;
+}
+
+// Speech recognition model (SPEC-019): downloaded by the app with consent, SHA-256 pinned.
+export interface KnownSpeechModel {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  license: string; // pt-BR summary
+  pageUrl: string;
+  languages: string[];
+}
+export interface InstalledSpeechModel {
+  id: string;
+  name: string;
+  acceptedMs: number;
+}
+export interface SpeechModelStatus {
+  known: KnownSpeechModel[];
+  installed: InstalledSpeechModel | null;
+}
+export const getSpeechModelStatus = () => invoke<SpeechModelStatus>("get_speech_model_status");
+export const installSpeechModel = (acceptTerms: boolean, onProgress: (fraction: number) => void) => {
+  const ch = new Channel<number>();
+  ch.onmessage = onProgress;
+  return invoke<InstalledSpeechModel>("install_speech_model", { acceptTerms, onProgress: ch });
+};
+export const removeSpeechModel = () => invoke<void>("remove_speech_model");
+/** A song's lyrics changed (job, lookup, edit). Payload: songId. */
+export const onLyricsChanged = (cb: (songId: string) => void): Promise<UnlistenFn> =>
+  listen<string>("lyrics://changed", (e) => cb(e.payload));

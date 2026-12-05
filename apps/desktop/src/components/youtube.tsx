@@ -28,6 +28,7 @@ const stageLabel: Record<NonNullable<SongJob["stage"]>, string> = {
   decode: "lendo o áudio",
   separate: "separando a voz",
   transcribe: "escrevendo as notas",
+  lyrics: "buscando a letra",
   align: "alinhando ao karaokê",
   remux: "gravando o vídeo",
 };

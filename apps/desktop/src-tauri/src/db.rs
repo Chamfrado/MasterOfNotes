@@ -13,6 +13,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/002_ultrastar_source.sql"),
     include_str!("../migrations/003_reference_voice_level.sql"),
     include_str!("../migrations/004_youtube_queue.sql"),
+    include_str!("../migrations/005_lyrics.sql"),
 ];
 
 pub fn open(path: &Path) -> AppResult<Connection> {
@@ -369,6 +370,66 @@ mod tests {
     }
 
     #[test]
+    fn migration_005_keeps_020_data_and_adds_lyrics() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        v013_database(&path);
+        drop(open_with(&path, &MIGRATIONS[..4]).unwrap());
+        let before = dump(&Connection::open(&path).unwrap());
+
+        let conn = open(&path).unwrap();
+        assert_eq!(version(&conn), 5);
+        // Same rows; performances gain lyrics_mode 'off' + three NULLs (pitch-only history).
+        let expected: Vec<String> = before
+            .iter()
+            .map(|l| match l.strip_prefix("performances: ") {
+                Some(row) => format!(
+                    "performances: {}, Text(\"off\"), Null, Null, Null]",
+                    &row[..row.len() - 1]
+                ),
+                None => l.clone(),
+            })
+            .collect();
+        assert_eq!(dump(&conn), expected);
+        let bak = Connection::open(dir.path().join("masterofnotes.db.bak-v4")).unwrap();
+        assert_eq!((version(&bak), dump(&bak)), (4, before));
+
+        let lyrics = |song: &str, source: &str, active: i64| {
+            conn.execute(
+                "INSERT INTO song_lyrics (song_id, source, lines_json, status, active, created_ms)
+                 VALUES (?1, ?2, '[]', 'experimental', ?3, 1)",
+                (song, source, active),
+            )
+        };
+        assert!(lyrics("a1", "bogus", 0).is_err(), "source CHECK");
+        assert!(lyrics("zz", "manual", 0).is_err(), "song FK");
+        lyrics("a1", "lrclib", 1).unwrap();
+        lyrics("a1", "manual", 0).unwrap();
+        assert!(
+            lyrics("a1", "auto", 1).is_err(),
+            "one active lyrics per song"
+        );
+        assert!(
+            conn.execute("UPDATE performances SET lyrics_mode = 'bogus'", [])
+                .is_err(),
+            "lyrics_mode CHECK"
+        );
+        conn.execute(
+            "UPDATE performances SET lyrics_mode = 'gate', lyrics_id = 1, lyrics_revision = 1, lyrics_algorithm_version = 1",
+            [],
+        )
+        .unwrap();
+        let index: String = conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name = 'perf_leaderboard'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(index.contains("lyrics_mode"), "{index}");
+    }
+
+    #[test]
     fn migration_004_keeps_017_data_and_adds_the_queue() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("masterofnotes.db");
@@ -376,7 +437,7 @@ mod tests {
         drop(open_with(&path, &MIGRATIONS[..3]).unwrap());
         let before = dump(&Connection::open(&path).unwrap());
 
-        let conn = open(&path).unwrap();
+        let conn = open_with(&path, &MIGRATIONS[..4]).unwrap();
         assert_eq!(version(&conn), 4);
         // Same rows, ids included; songs gain two trailing NULL columns.
         let expected: Vec<String> = before

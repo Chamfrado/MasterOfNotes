@@ -23,6 +23,8 @@ Status de tarefa: `todo` · `doing` · `review` (entregue, aguardando coordenado
 | [SPEC-015](SPEC-015-youtube.md) | Ferramentas do YouTube e músicas por link (v0.2.0) | Agente 1 | — |
 | [SPEC-016](SPEC-016-queue.md) | Fila com preparo automático e placar da noite (v0.2.0) | Agente 1/4 | — |
 | [SPEC-017](SPEC-017-mobile.md) | Adicionar músicas pelo celular, rede local (v0.2.0) | Agente 4 | — |
+| [SPEC-018](SPEC-018-lyrics-scoring.md) | Pontuação pela letra, opcional (v0.3.0) | Agente 1/4 | — |
+| [SPEC-019](SPEC-019-speech-model.md) | Reconhecimento de fala offline, modelo (v0.3.0) | Agente 2 | — |
 
 ## Matriz de rastreabilidade (AC → spec → teste → evidência)
 
