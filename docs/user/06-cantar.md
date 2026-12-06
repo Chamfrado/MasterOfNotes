@@ -12,7 +12,7 @@ Há três caminhos:
 
 Cantando pela Biblioteca, a apresentação fica **sem nome de cantor** e aparece como *Anônimo* no ranking. Para registrar seu nome, use o modo **Solo** em **Jogar** (veja [Modos de jogo](08-modos-de-jogo.md#solo)).
 
-O player ocupa a janela toda (o menu some). Aparece o nome da música e o botão **Começar**. Clique nele: vem a contagem **3, 2, 1** e o vídeo começa.
+O player ocupa a janela toda (o menu some). Aparece o nome da música e o botão **Começar**. Clique nele (ou aperte Enter: ele já vem selecionado): vem a contagem **3, 2, 1** e o vídeo começa.
 
 Embaixo do botão, uma linha lembra os atalhos: *Espaço pausa · ← → pulam 5 s · ↑ ↓ volume · H painel · F tela cheia · Esc sai*.
 
@@ -76,12 +76,16 @@ Mexa o mouse ou aperte uma tecla para mostrar os controles. Eles somem sozinhos 
 | **Tela cheia** | F | Liga e desliga a tela cheia. |
 | **Sair** | Esc | Sai do player. Com a música já começada, pergunta antes (veja abaixo). **Sair descarta a apresentação: nada é salvo.** |
 
+As teclas valem com o foco em qualquer lugar do player, menos numa barra: com a barra de posição, o **Volume** ou a **Voz guia** selecionados (por exemplo, depois de clicar neles), as setas mexem nessa barra, e na de posição cada toque anda 1 segundo. Com um botão selecionado, Espaço e Enter apertam esse botão. Com uma janela de confirmação aberta, as teclas ficam paradas até você responder.
+
 ### Sair no meio da música
 
 Depois da contagem, **Sair** (ou Esc) pausa a música e pergunta **Sair sem salvar?**: *"Se sair agora, esta apresentação é descartada: não fica nota nem histórico."*
 
 - **Continuar cantando**: fecha a pergunta e a música continua de onde parou.
 - **Sair sem salvar**: sai do player. Não fica nota, nem histórico, nem treino.
+
+Pelo teclado, a janela abre com **Continuar cantando** selecionado: Enter ou Esc continuam a música. Para sair, Tab até **Sair sem salvar** e Enter.
 
 Antes da contagem, Esc sai direto. Para guardar a nota, deixe a música ir até o fim.
 
@@ -93,6 +97,8 @@ Avançar ou voltar a música numa apresentação que vale ranking abre a pergunt
 
 - **Continuar valendo**: não pula, e a apresentação continua valendo.
 - **Pular e virar treino**: pula, e a apresentação passa a ser treino. Aparece o selo **Treino — fora do ranking**.
+
+Pelo teclado, **Continuar valendo** vem selecionado: Enter ou Esc não pulam. Para pular, Tab até **Pular e virar treino** e Enter.
 
 ## Valendo ranking ou treino?
 
@@ -116,7 +122,7 @@ Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o sel
 
 ### Avisos antes de começar
 
-Antes do **Começar**, o player avisa o que impede a apresentação de valer, com um botão que leva à correção. Havendo aviso, o botão vira **Começar como treino**.
+Antes do **Começar**, o player avisa o que impede a apresentação de valer, com um botão que leva à correção. Havendo aviso, o botão vira **Começar como treino**. Pelo teclado, ele vem selecionado, e Shift+Tab leva ao botão do aviso.
 
 | Aviso | Botão | Quando |
 |---|---|---|

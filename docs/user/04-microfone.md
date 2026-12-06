@@ -30,6 +30,7 @@ Cante uma nota. A barra deve subir, o selo **Voz detectada** deve acender e a no
 
 - A barra fica **verde** quando há voz (e o selo **Voz detectada** acende), **vermelha** quando o sinal satura (aparece o aviso **Saturando — afaste o microfone**).
 - Depois de calibrar, uma linha fina na barra marca o nível do ruído do ambiente. Sua voz precisa passar dessa linha para ser ouvida.
+- Com leitor de tela, o medidor se chama **Nível do microfone** e diz o nível em dBFS: o número sobe quando você canta, e perto de 0 o sinal satura. Os selos **Voz detectada** e **Saturando** ficam logo depois dele. O resultado da calibração é lido assim que aparece.
 
 <a id="3-calibração-de-ruído"></a>
 
