@@ -46,7 +46,7 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 | microfone-tela | P | Tela inteira: os quatro cartões numerados (microfone e nível, calibração, teste de vazamento com o volume, latência) | 2 dispositivos (fixture) |
 | microfone-voz-detectada | G | Medidor subindo, selo **Voz detectada** e nota aparecendo | frames sintéticos no canal do monitor |
 | microfone-calibrar | G | **Calibrar** → "Medindo… silêncio, por favor" → "Ambiente bom para cantar." | `calibrate_noise` com atraso de 3 s |
-| microfone-calibrar-problemas | P (recorte) | Resultado com avisos (barulhento / saturando) | `issues:["noisy","clipping"]` |
+| microfone-calibrar-problemas | P (recorte) | Resultado com aviso (saturando; `noisy` saiu na T-022-45) | `issues:["clipping"]` |
 | microfone-latencia-auto | P (recorte) | "Latência medida: … Ajuste salvo." | `finish_performance` com `latency` de exemplo |
 | microfone-vazamento-aprovado, microfone-vazamento-reprovado | P (recorte) | Duas execuções do teste pela UI (10 s cada); o veredito vem do mock | `finish_performance.leak` passed / failed |
 

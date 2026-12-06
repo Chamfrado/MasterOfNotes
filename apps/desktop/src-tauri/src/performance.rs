@@ -462,8 +462,9 @@ struct Session {
     provisional: bool,
     /// The last periodic sync was off by more than `RESYNC_MS` and was set aside: a jump is
     /// believed only when the next one agrees (T-022-31: mid driver burst, the mic count lags
-    /// the wall clock by the lost packets until the gap fill).
-    suspect: bool,
+    /// the wall clock by the lost packets until the gap fill). Holds its offset: a confirmed jump
+    /// restarts the window with both.
+    suspect: Option<f64>,
     /// T-022-11 diagnostics, only with `MON_ANCHOR_LOG` set: one log line per periodic sync
     /// and a summary at the end (the anchor alone, apart from the delivery to the WebView).
     anchor_log: Option<AnchorLog>,
@@ -556,7 +557,7 @@ impl Session {
 
     fn close_segment(&mut self) {
         self.anchor = None;
-        self.suspect = false;
+        self.suspect = None;
     }
 
     /// The guide vocal is audible: hearing the original singer is training, and the
@@ -614,8 +615,8 @@ impl Session {
                 // so does the first periodic sync after the event one. Re-anchoring never
                 // reprocesses frames, and played time stays continuous.
                 let jumped = (self.video_ms_at(a, now) - video_ms).abs() > RESYNC_MS;
-                if jumped && !self.provisional && !self.suspect {
-                    self.suspect = true;
+                if jumped && !self.provisional && self.suspect.is_none() {
+                    self.suspect = Some(offset);
                     let (mic_ms, off_by) = (
                         self.samples_to_ms(now as f64),
                         video_ms - self.video_ms_at(a, now),
@@ -628,9 +629,11 @@ impl Session {
                     }
                     return;
                 }
-                self.suspect = false;
-                if self.provisional || jumped {
+                let confirmed = self.suspect.take().filter(|_| jumped);
+                let restart = self.provisional || jumped;
+                if restart {
                     self.offsets.clear();
+                    self.offsets.extend(confirmed);
                 }
                 self.provisional = false;
                 if self.offsets.len() == SYNC_WINDOW {
@@ -641,7 +644,7 @@ impl Session {
                 w.sort_by(f64::total_cmp);
                 let m = (w[(w.len() - 1) / 2] + w[w.len() / 2]) / 2.0; // len ≥ 1
                 let current = a.video_ms - self.samples_to_ms(a.sample as f64);
-                let jump = self.offsets.len() == 1;
+                let jump = restart;
                 let moved = (m - current).abs() > REANCHOR_MS || jump;
                 if moved {
                     self.anchor = Some(Anchor {
@@ -915,16 +918,13 @@ impl Session {
         let reason = if !self.started_competitive {
             None
         } else if self.seeked {
-            Some(
-                "A música foi avançada ou voltada durante a performance. Esta performance conta como treino."
-                    .to_owned(),
-            )
+            Some("Você avançou ou voltou a música: esta apresentação conta como treino.".to_owned())
         } else if self.guided {
             Some(REASON_GUIDE.to_owned())
         } else if gappy {
             let pct = format!("{:.1}", missing_ratio * 100.0).replace('.', ",");
             Some(format!(
-                "O áudio do microfone teve falhas ({pct}% do áudio não chegou). Esta performance conta como treino."
+                "O áudio do microfone teve falhas ({pct}% do áudio não chegou): esta apresentação conta como treino."
             ))
         } else {
             None
@@ -1339,7 +1339,7 @@ mod tests {
         assert!(!sum.competitive);
         assert!(
             sum.reason
-                .is_some_and(|m| m.contains("avançada ou voltada"))
+                .is_some_and(|m| m.contains("avançou ou voltou a música"))
         );
         assert_eq!((r.notes_total, r.notes_hit), (2, 2));
         assert!(r.score >= 99.0, "{r:?}");
@@ -1503,7 +1503,7 @@ mod tests {
         assert_eq!(
             bad.reason.as_deref(),
             Some(
-                "O áudio do microfone teve falhas (8,3% do áudio não chegou). Esta performance conta como treino."
+                "O áudio do microfone teve falhas (8,3% do áudio não chegou): esta apresentação conta como treino."
             )
         );
         // A run that was never competitive keeps the start reason (none here).
@@ -1539,7 +1539,7 @@ mod tests {
         let sum = s.summary(96_000);
         assert!(
             sum.reason
-                .is_some_and(|m| m.contains("avançada ou voltada"))
+                .is_some_and(|m| m.contains("avançou ou voltou a música"))
         );
         assert!(sum.lyrics_reason.is_none());
         // Never competitive from the start: the start reason covers it (none here).
@@ -3073,6 +3073,31 @@ mod tests {
             },
             |_| false,
         ));
+    }
+
+    /// T-022-43 C: under load (1024-sample packets in groups of 2–4, syncs up to 45 ms stale,
+    /// offset spread ~65 ms) some jumps get confirmed by a second outlier. The window restarts
+    /// with both offsets, not just the last: worst Δ −0.3 (−0.7 with the last only), 3 restarts.
+    #[test]
+    fn a_confirmed_jump_restarts_with_both_offsets() {
+        let rig = MicRig {
+            stale_ms: 45.0,
+            grouped: true,
+            sizes: &[1024],
+            singers: IN_TOLERANCE,
+            ..MicRig::default()
+        };
+        for r in mic_path_runs(&rig, |_| false) {
+            let live = r.summary.result.expect("scored run");
+            assert!(r.summary.competitive, "{}", r.case);
+            assert!(
+                (live.score - r.direct.score).abs() <= 0.301,
+                "{}: session {} vs {}",
+                r.case,
+                live.score,
+                r.direct.score
+            );
+        }
     }
 
     /// Asserts each T-022-24 run is competitive and scores like the given `Scorer` result: total

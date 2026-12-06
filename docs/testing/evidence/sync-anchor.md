@@ -286,3 +286,20 @@ A calibração de latência passa pela mesma âncora e mede a latência mais a m
 - **Cristal −0,1% (lento):** o `GapClock` vê ~1 ms de atraso por segundo e preenche como se fosse perda. São 0,09% de áudio "faltando" e ~4% dos quadros descartados: 2968 contra 3091, porque cada preenchimento faz o `resume_at` jogar fora a janela parcial. O placar não mudou no harness. Um cristal real (20–100 ppm) dá um preenchimento a cada 10–50 s.
 
 **Testes:** `packet_sizes_and_device_rates_keep_the_anchor`, `grouped_delivery_keeps_the_anchor`, `crystal_drift_over_four_minutes_keeps_the_anchor`, `noisy_syncs_keep_the_anchor_at_resync_40` (falha com `RESYNC_MS` = 20: (8, 18) em vez de (2, 0)).
+
+**Limite conhecido: cristal lento** (decisão do coordenador: não corrigir agora).
+- O `GapClock` trata o atraso de um relógio de dispositivo lento como perda: preenche ~1 ms e o `resume_at` descarta uma janela.
+- Com 20–100 ppm reais, isso é uma janela perdida a cada 10–50 s, com o placar igual.
+- **Caminho, se um log real mostrar preenchimentos frequentes de 1–2 ms** (linhas `capture packet: … filled N` no `MON_ANCHOR_LOG`): preenchimentos pequenos (até alguns ms) só avançam a numeração, sem `resume_at`.
+
+**Salto confirmado reinicia com os dois offsets** (T-022-43 C, `a_confirmed_jump_restarts_with_both_offsets`).
+- Antes, a janela recomeçava só com o offset que confirmou o salto. Agora ela recomeça com ele e com o que tinha ficado de lado, e a mediana de dois é a média.
+- Caso de carga (pacotes de 1024 em grupos de 2–4, sincronias até 45 ms atrasadas):
+
+| Janela no salto | Restarts | Postas de lado | Pior Δ contra o direto |
+|---|---|---|---|
+| só o último offset | 6 | 23 | −0,7 |
+| os dois offsets | 3 | 17 | −0,3 |
+
+- O resto não muda: todos os testes do §9 continuam com (2, 0) e Δ ≤ 0,1, e o caso de 480 em grupos com 45 ms também é igual.
+- Sem a mudança (mutação), o teste falha.

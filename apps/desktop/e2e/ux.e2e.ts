@@ -5,6 +5,7 @@ import { expectAccessible } from "./axe";
 import { installFakeBackend } from "./fake-backend";
 import { competitiveSettings, fullSpec, nav, settings, songs } from "./fixtures";
 import { ipcCalls, mockTauri, useSyntheticVideo } from "./tauri-mock";
+import type { CalibrationIssue } from "../src/lib/ipc";
 
 async function open(page: Page, spec = fullSpec({ get_settings: { ok: competitiveSettings } })) {
   await installFakeBackend(page, [80]);
@@ -152,3 +153,24 @@ test("T-022-30: set_reference_notes como o Rust: recusa fora de ordem e sobrepos
   expect(await save(5, notes)).toMatchObject({ revision: 2, status: "validated" }); // same notes: no-op
   expect(await save(5, [a, b, { ...c, startMs: 2500 }])).toMatchObject({ revision: 3, status: "experimental" }); // touching is fine
 });
+
+// T-022-45: the fake's check_voice follows contracts §4 (3–10 s; issues from the test's options, none by default).
+for (const voiceIssues of [undefined, ["tooQuiet"]] satisfies (CalibrationIssue[] | undefined)[]) {
+  test(`T-022-45: check_voice valida a duração e devolve ${JSON.stringify(voiceIssues ?? [])}`, async ({ page }) => {
+    await installFakeBackend(page, [], { voiceIssues });
+    await mockTauri(page, fullSpec());
+    await page.goto("/");
+    const check = (seconds: number) =>
+      page.evaluate(
+        (s) =>
+          (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__
+            .invoke("check_voice", { deviceId: null, seconds: s })
+            .catch((e: unknown) => e),
+        seconds,
+      );
+    expect(await check(2)).toMatchObject({ code: "invalid_input" });
+    expect(await check(11)).toMatchObject({ code: "invalid_input" });
+    expect(await check(3)).toEqual(voiceIssues ?? []);
+    expect(await check(10)).toEqual(voiceIssues ?? []);
+  });
+}

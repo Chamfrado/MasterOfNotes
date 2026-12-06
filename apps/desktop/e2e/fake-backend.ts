@@ -8,6 +8,7 @@ import type {
   AppSettings,
   AutoReferenceOutcome,
   AutoReferenceProgress,
+  CalibrationIssue,
   GameSession,
   GuideVocalProgress, // SPEC-020 (Agente 3)
   InstalledSeparationModel,
@@ -170,6 +171,8 @@ export interface FakeOptions {
   lyricsStepMs?: number;
   /** The lyrics analysis of finish_performance waits, after its progress, for `releaseLyricsAnalysis(page)`. */
   lyricsHold?: boolean;
+  /** What check_voice (T-022-45) finds in the singing: `["tooQuiet"]`, `["clipping"]`; default none. */
+  voiceIssues?: CalibrationIssue[];
 }
 /** What import_ultrastar gives for one file: its P1 notes (and whether it was a duet), or the invalid line. */
 type UltraStarFile = { notes: RefNote[]; duet?: boolean } | { line: number; message: string };
@@ -486,6 +489,12 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         }),
 
       // ---------- SPEC-012: separation model, song audio, automatic reference and alignment ----------
+      // SPEC-022 T-022-45 (contracts §4): a 3–10 s check of the singing against the saved noise floor; saves nothing.
+      check_voice: ({ seconds }) => {
+        const s = Number(seconds);
+        if (!(s >= 3 && s <= 10)) fail("A verificação da voz deve durar entre 3 e 10 segundos.", "invalid_input");
+        return opts.voiceIssues ?? [];
+      },
       get_settings: () => ({ ...fromSpec<AppSettings>("get_settings"), separationModel: load().separationModel, youtubeTools: load().tools, ...lyricsSettings(load()) }),
       update_settings: ({ patch }) =>
         tx((db) => {
