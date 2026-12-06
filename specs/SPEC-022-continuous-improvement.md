@@ -8,6 +8,15 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 - **Dados de teste:** áudio sintético ou CC, nunca commitado se for de terceiros (Lei 19). Nenhum prompt de UAC ou Firewall, nenhum instalador na máquina do proprietário, e processos encerrados só pelo PID próprio.
 - **Sem release nova:** o que entrar forma o candidato v0.4.1, que só é publicado com o OK do proprietário.
 
+## Vocabulário decidido (T-022-12, coordenador, 2026-12-06)
+Vale para a UI, as mensagens do Rust e o guia:
+- **apresentação** = uma vez cantada (Player, histórico, resultado); **partida** só para Festa, Duelo e Desafio;
+- **medidas do treino** (não "métricas de treino" nem "Métricas exploratórias");
+- **medição da latência** (não "sonda");
+- **atraso das notas** (não "offset"; o IPC e o código não mudam);
+- **importe um arquivo (MIDI ou UltraStar)** (não "importe um MIDI");
+- o cartão de Ajustes se chama **Pontuação pela letra**, como o Rust e o guia.
+
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
@@ -20,6 +29,10 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 | T-022-08 | **Margem do gate (SPEC-004 R4).** Detecção em voz × falsos positivos com ruído, para +4/+6/+8/+10 dB, sem enfraquecer o teste de vazamento. Implementar só se houver uma margem claramente melhor; senão, documentar a curva. | Agente 2 | todo |
 | T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | todo |
 | T-022-10 | **Transientes** (teclado, palmas, plosivas, batidas): quantos quadros viram voz e o efeito na nota e no vazamento. Corrigir pela causa só se relevante e sem regressão no banco de vozes. | Agente 2 | todo |
+| T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | todo |
+| T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | todo |
+| T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | todo |
+| T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | todo |
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | todo |
 
 ## STATUS
