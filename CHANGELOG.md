@@ -20,6 +20,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - A **voz da música** (a voz guia) agora fica guardada no seu computador, em `%APPDATA%\com.masterofnotes.karaoke\guides\`. Ela é tirada de um arquivo que você já tem e não sai do computador. **O som do microfone continua nunca sendo gravado.**
 - **Preparar voz guia** numa música do YouTube baixa o vídeo de novo (e apaga o download no fim).
 
+### Corrigido
+- Músicas do YouTube não baixavam quando o nome do usuário do Windows tem acento (por exemplo, `C:\Users\João`): o download terminava com "Não foi possível falar com o YouTube".
+
 ## [0.3.0] - 2026-12-05
 
 ### Adicionado
