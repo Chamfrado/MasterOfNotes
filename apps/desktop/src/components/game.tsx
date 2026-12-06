@@ -162,6 +162,8 @@ export const difficultyOptions = Object.entries(difficultyLabel).map(([value, la
 export const sessionStatusLabel: Record<GameSession["status"], string> = { active: "Em andamento", completed: "Encerrada", abandoned: "Abandonada" };
 /** Winner of a finished party: best eligible average (rank 1). */
 export const partyWinner = (s: GameSession) => (s.status === "completed" ? s.standings.find((x) => x.eligible && x.rank === 1) : undefined);
+/** "1 rodada", "2 rodadas": every count shown to the user goes through this (singular only for exactly 1). */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 export const roundsLeft = (n: number) => (n === 1 ? "falta 1 rodada" : `faltam ${n} rodadas`);
 export const formatMB = (bytes: number) => `${fmt1.format(bytes / 1_048_576)} MB`;
 

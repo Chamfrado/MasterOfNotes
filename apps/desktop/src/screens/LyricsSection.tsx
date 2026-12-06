@@ -23,6 +23,7 @@ import { TV_STOPPED_JOB, useTv } from "../tv/remote";
 import { warn } from "../player/sync";
 import { withSongAudio } from "../songAudio";
 import { useAsync } from "../useAsync";
+import { plural } from "../components/game";
 
 /** Below this, the LRCLIB/captions timing barely matches the reference notes (SPEC-018 R2). */
 export const LOW_CONFIDENCE = 0.5;
@@ -250,7 +251,7 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
               .map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center gap-3 rounded-md bg-surface-2 px-4 py-3">
                   <span className="flex-1">
-                    {lyricsSourceText[v.source]} <span className="text-muted">· {v.lines.length} linhas · versão {v.revision}</span>
+                    {lyricsSourceText[v.source]} <span className="text-muted">· {plural(v.lines.length, "linha", "linhas")} · versão {v.revision}</span>
                   </span>
                   <Badge tone={v.status === "validated" ? "success" : "warning"}>{v.status === "validated" ? "Validada" : "Experimental"}</Badge>
                   <Button disabled={busy != null} onClick={() => run("activate", () => setActiveLyrics(v.id), () => "Versão da letra trocada.")}>

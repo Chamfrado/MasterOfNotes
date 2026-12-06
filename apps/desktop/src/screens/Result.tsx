@@ -1,4 +1,4 @@
-import { ScoreBadge, formatScore } from "../components/game";
+import { ScoreBadge, formatScore, plural } from "../components/game";
 import { LyricsResultCard, scoreComposition } from "../components/lyrics";
 import { Badge, Button, Card } from "../components/ui";
 import { getSettings, listSongs, type AppSettings, type PerformanceOutcome, type Song } from "../lib/ipc";
@@ -77,7 +77,7 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             ))}
           </dl>
           <p className="text-muted">
-            {r.notesHit} de {r.notesTotal} notas acertadas
+            {r.notesHit} de {plural(r.notesTotal, "nota acertada", "notas acertadas")}
             {outcome.songRecord != null && ` · recorde da música: ${formatScore(outcome.songRecord)}`}
           </p>
           {r.lyrics && <LyricsResultCard result={r.lyrics} />}

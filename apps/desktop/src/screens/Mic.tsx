@@ -151,19 +151,21 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
       </Card>
 
       <Card className="flex flex-col gap-6">
-        <Slider
-          label="Volume da música"
-          min={0}
-          max={1}
-          step={0.05}
-          value={settings.videoVolume}
-          onChange={(v) => {
-            setSettings((s) => ({ ...s, videoVolume: v }));
-            void patch({ videoVolume: v });
-          }}
-          format={(v) => `${Math.round(v * 100)}%`}
-        />
-        <LeakTest settings={settings} onFinished={afterRun} />
+        {/* The card's number and title come first; the volume sits inside it (the test holds up to that volume). */}
+        <LeakTest settings={settings} onFinished={afterRun}>
+          <Slider
+            label="Volume da música"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.videoVolume}
+            onChange={(v) => {
+              setSettings((s) => ({ ...s, videoVolume: v }));
+              void patch({ videoVolume: v });
+            }}
+            format={(v) => `${Math.round(v * 100)}%`}
+          />
+        </LeakTest>
       </Card>
 
       <Card className="flex flex-col gap-6">

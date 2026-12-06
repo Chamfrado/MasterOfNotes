@@ -1,6 +1,6 @@
 // SPEC-008: create a Solo / Party / Duel / Challenge session. Rules mirror create_session (Rust validates too).
 import { useMemo, useState, type FormEvent } from "react";
-import { modeLabel } from "../components/game";
+import { modeLabel, plural } from "../components/game";
 import { Badge, Button, Card, ErrorState, Input, LoadingState, errorMessage, useToast } from "../components/ui";
 import { createSession, listParticipants, listSongs, type GameMode, type Participant, type Song } from "../lib/ipc";
 import { useNav } from "../nav";
@@ -26,12 +26,11 @@ const rules: Record<GameMode, { singers: [number, number]; songs: [number, numbe
 export const songAllowed = (mode: GameMode, s: Song) =>
   s.available && s.playable !== "no" && (!rules[mode].validatedOnly || s.referenceStatus === "validated");
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 function rangeText(range: [number, number], one: string, many: string) {
   const [lo, hi] = range;
-  if (lo === hi) return `exatamente ${count(lo, one, many)}`;
-  if (hi === Infinity) return `pelo menos ${count(lo, one, many)}`;
-  return lo === 0 ? `no máximo ${count(hi, one, many)}` : `de ${lo} a ${count(hi, one, many)}`;
+  if (lo === hi) return `exatamente ${plural(lo, one, many)}`;
+  if (hi === Infinity) return `pelo menos ${plural(lo, one, many)}`;
+  return lo === 0 ? `no máximo ${plural(hi, one, many)}` : `de ${lo} a ${plural(hi, one, many)}`;
 }
 
 /** pt-BR problems that block creation; empty = valid. */
