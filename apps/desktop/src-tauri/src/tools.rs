@@ -364,6 +364,13 @@ fn remove_dir(path: &Path) -> AppResult<()> {
     }
 }
 
+/// "Remover": the tools folder and the staging/backup left by an install cut midway.
+fn remove_in(dir: &Path) -> AppResult<()> {
+    remove_dir(&dir.with_extension("new"))?;
+    remove_dir(&dir.with_extension("old"))?;
+    remove_dir(dir)
+}
+
 /// Replaces `dir` with `staging`; on failure the previous tools stay.
 fn swap_in(staging: &Path, dir: &Path) -> AppResult<()> {
     let old = dir.with_extension("old");
@@ -525,7 +532,7 @@ pub async fn update_yt_dlp(app: AppHandle) -> AppResult<ToolsStatus> {
 #[tauri::command]
 pub async fn remove_tools(app: AppHandle) -> AppResult<()> {
     let _busy = BusyGuard::acquire()?;
-    remove_dir(&tools_dir(&app)?)?;
+    remove_in(&tools_dir(&app)?)?;
     write_setting(&mut lock(app.state::<AppState>().db()?), None)
 }
 
@@ -941,6 +948,28 @@ mod tests {
             accepted_ms: 1,
             yt_dlp_sha256: None,
         }
+    }
+
+    #[test]
+    fn remove_takes_the_leftovers_of_cut_installs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("tools");
+        // tools.new: closed during the download; tools.old: closed (or locked) during the swap.
+        for d in [
+            dir.clone(),
+            dir.with_extension("new"),
+            dir.with_extension("old"),
+        ] {
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("ffmpeg.exe"), b"x").unwrap();
+        }
+        remove_in(&dir).unwrap();
+        let left: Vec<_> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+        remove_in(&dir).unwrap(); // nothing installed: still fine
     }
 
     #[test]
