@@ -16,6 +16,7 @@ mod sessions;
 mod settings;
 mod speech_model;
 mod tools;
+mod tv_window;
 mod youtube;
 
 use tauri::Manager;
@@ -85,10 +86,12 @@ pub fn run() {
             app.manage(analysis::AnalysisState::default());
             app.manage(lan::LanState::default());
             app.manage(jobs::JobSignal::default());
+            settings::emit_changes(app.handle());
             commands::restore_library(app.handle());
             jobs::start_worker(app.handle());
             Ok(())
         })
+        .on_window_event(tv_window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
             commands::update_settings,
@@ -137,6 +140,9 @@ pub fn run() {
             analysis::cancel_generate_reference,
             analysis::auto_align_reference,
             analysis::generate_lyrics,
+            tv_window::open_tv_window,
+            tv_window::close_tv_window,
+            tv_window::tv_window_open,
             tools::get_tools_status,
             tools::install_tools,
             tools::update_yt_dlp,
