@@ -18,7 +18,8 @@ pub use reference::{
     midi_tracks, parse_reference_json, to_reference_json,
 };
 pub use scorer::{
-    ALGORITHM_VERSION, Difficulty, FeedbackLabel, LiveFeedback, ScoreResult, Scorer, VoiceFrame,
+    ALGORITHM_VERSION, Difficulty, FeedbackLabel, LiveFeedback, SYNC_TOLERANCE_MS, ScoreResult,
+    Scorer, VoiceFrame,
 };
 pub use segment::segment_notes;
 pub use ultrastar::{UltraStarInfo, import_ultrastar, import_ultrastar_lyrics};

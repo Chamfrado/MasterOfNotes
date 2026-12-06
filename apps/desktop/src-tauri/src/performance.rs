@@ -24,8 +24,10 @@ use serde::Serialize;
 use speech::Resampler16k;
 use std::sync::{Arc, Mutex};
 
-/// Re-anchor when the estimated song time drifts more than this from the video.
-const RESYNC_MS: f64 = 40.0;
+/// Re-anchor when the estimated song time drifts more than this from the video. A run
+/// may therefore carry a constant offset up to this bound, which the final score
+/// searches and forgives (scoring v6, T-022-02): the two move together.
+const RESYNC_MS: f64 = scoring_engine::SYNC_TOLERANCE_MS;
 /// One UI tick every N analysis frames (10 ms each) ≈ 33 Hz. The scorer gets every frame.
 const TICK_EVERY: u64 = 3;
 /// Leak heuristic (SPEC-004 R9, indicative only): voiced frames farther than
