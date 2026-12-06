@@ -11,7 +11,7 @@ Se é a primeira vez, siga nesta ordem:
 1. [Instalar o app](01-instalacao.md)
 2. [Abrir pela primeira vez](02-primeira-execucao.md)
 3. [Montar a biblioteca de músicas](03-biblioteca.md)
-4. [Dar a uma música a referência melódica](05-referencia-melodica.md): gerar a partir do vídeo, importar um arquivo (MIDI ou UltraStar) ou gravar cantando, e depois validar o alinhamento
+4. [Preparar a referência melódica de uma música](05-referencia-melodica.md): gerar a partir do vídeo, importar um arquivo (MIDI ou UltraStar) ou gravar cantando; depois, validar o alinhamento
 5. [Preparar o microfone](04-microfone.md): calibrar e fazer o teste de vazamento
 6. [Cantar](06-cantar.md)
 
@@ -70,8 +70,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 
 ### 6. [Cantar](06-cantar.md)
 - Abrir o player (**Cantar**), **Começar**, contagem 3-2-1
-- Controles: **Pausar (Espaço)** / **Continuar (Espaço)**, barra de posição, **Volume**, **Painel**, **Tela cheia (F)**, **Sair (Esc)**
-- Atalhos de teclado (Espaço, setas, H, F, Esc)
+- Controles e atalhos: **Pausar (Espaço)** / **Continuar (Espaço)**, barra de posição (← →), **Volume** (↑ ↓), **Painel** (H), **Tela cheia (F)**, **Sair (Esc)**
 - O painel de feedback: completo, compacto, oculto
 - Avisos antes de começar e **Começar como treino**; **Sair sem salvar?** no meio da música
 - Valendo ranking x treino: **Pular trecho?**, o selo **Treino — fora do ranking**
@@ -87,7 +86,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - Música sem referência: só as medidas do treino, fora do ranking
 
 ### 8. [Modos de jogo](08-modos-de-jogo.md)
-- A tela **Jogar** e os **Participantes**
+- A tela **Jogar** (com o atalho para a **Fila**) e os **Participantes**
 - **Solo**, **Festa**, **Duelo**, **Desafio**: regras de cada um e como criar
 - Rodadas: **Cantar**, **Pular**, **Voltar para a fila**, **Encerrar**
 - **Continuar de onde parou** depois de fechar o app
@@ -99,13 +98,13 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - **Histórico de partidas**
 
 ### 10. [Ajustes, Texto grande e controle por setas](10-ajustes-e-modo-tv.md)
-- Cada opção da tela **Ajustes**
+- Cada opção da tela **Ajustes**, com o índice das seções no alto
 - **Texto grande** (antes, Modo TV) para ver de longe
 - **Reduzir movimento**
 - Usar só o teclado ou um controle remoto que envia setas, Enter e Esc
 
 ### 11. [Atualizações](11-atualizacoes.md)
-- Verificar ao abrir (opcional) ou **Verificar agora**
+- Verificar ao abrir (opcional) ou **Verificar agora**; o aviso **Ver atualização**
 - **Baixar atualização**, **Instalar e reiniciar**, **Depois** / **Mais tarde**
 - O que acontece com seus dados ao atualizar
 
@@ -124,7 +123,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - O celular não abre a página (mesmo Wi-Fi, Firewall do Windows, rede privada)
 - A letra não contou na nota, o app reconheceu errado, como editar a letra, o LRCLIB fora do ar
 - Voz guia (treino, "o vídeo de origem não está mais disponível") e tela da TV (tela estendida, som atrasado na TV, testes bloqueados)
-- Mensagens de erro mais comuns e o que fazer
+- Mensagens de erro e o que fazer, com o texto exato do app: disco cheio, arquivo de dados danificado (como restaurar a cópia), arquivo de música não encontrado, falhas ao gerar a referência
 
 ### 14. [Glossário](14-glossario.md)
 Afinação, apresentação, atraso das notas, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRCLIB, medidas do treino, modelo de fala, modo letra, offset, oitava, partida, placar da noite, referência melódica, ritmo, sustentação, tela da TV, texto grande, treino, trilha MIDI, vazamento, versão anterior, voz guia, yt-dlp.

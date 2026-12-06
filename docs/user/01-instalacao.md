@@ -10,20 +10,20 @@
 - **Fones de ouvido (recomendado).** Sem fones, o microfone pode captar a música que sai das caixas de som, e aí a apresentação não vale ranking. Veja [Teste de vazamento](04-microfone.md#teste-de-vazamento).
 - **Seus vídeos de karaokê** numa pasta do computador. O app não vem com músicas.
 
-Não precisa de internet para usar o app nem de conta ou cadastro. A internet só entra se você quiser procurar atualizações ou [baixar músicas do YouTube](15-musicas-do-youtube.md).
-
-## Instalar
+Não precisa de conta, cadastro nem internet para cantar. A internet só entra quando você pede: para procurar atualizações, [baixar músicas do YouTube](15-musicas-do-youtube.md), buscar letras ou baixar os modelos opcionais (veja [Privacidade](12-privacidade.md#internet)).
 
 > **Sobre a pontuação.** A pontuação foi validada com testes automáticos. A validação com vozes reais de pessoas ainda está em andamento, então a nota pode ser ajustada em versões futuras (veja [Como a pontuação funciona](07-pontuacao.md#até-onde-dá-para-confiar)).
 
-1. Abra a página da versão mais recente: <https://github.com/Chamfrado/MasterOfNotes/releases/latest>. Todas as versões ficam em <https://github.com/Chamfrado/MasterOfNotes/releases>.
-2. Em **Assets**, baixe o arquivo que termina em **`_x64-setup.exe`**, por exemplo **`Master.Of.Notes_0.1.7_x64-setup.exe`** (cerca de 9 MB). O número da versão muda a cada atualização. Os outros arquivos da lista (`.sig`, `latest.json` e o código-fonte) servem para as atualizações automáticas e para desenvolvedores; você não precisa deles.
+## Instalar
+
+1. Abra a página da versão mais recente: <https://github.com/Chamfrado/MasterOfNotes/releases/latest>. (Todas as versões: <https://github.com/Chamfrado/MasterOfNotes/releases>.)
+2. Em **Assets**, baixe o arquivo que termina em **`_x64-setup.exe`**, por exemplo **`Master.Of.Notes_0.1.7_x64-setup.exe`** (cerca de 9 MB). O número muda a cada versão. Os outros arquivos da lista (`.sig`, `latest.json`, código-fonte) não são para você: servem às atualizações automáticas e aos desenvolvedores.
 3. Dê dois cliques no arquivo baixado.
 4. O Windows deve mostrar o aviso **"O Windows protegeu o computador"**. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 5. O instalador abre em português, na tela **Bem-vindo ao Instalador do Master Of Notes**. Clique em **Próximo >** e siga as telas até o fim.
-6. Quando aparecer **Instalação Completa — A instalação foi completada com sucesso**, clique em **Próximo >** para ir à última tela e concluir. Ao terminar, o instalador pode abrir o app.
+6. Em **Instalação Completa — A instalação foi completada com sucesso**, clique em **Próximo >** e conclua. O instalador pode abrir o app no fim.
 
-> **Por que aparece esse aviso?** O Windows avisa sempre que um instalador não tem um certificado comercial de assinatura de código, que é pago. O Master Of Notes não tem esse certificado, então o aviso é esperado. Para instalar com segurança, **baixe o instalador só da página oficial de versões** (o endereço acima), nunca de outros sites ou de arquivos repassados por outras pessoas. Depois de instalado, as [atualizações](11-atualizacoes.md) do próprio app são conferidas por uma assinatura digital do projeto, e uma atualização adulterada é recusada.
+> **Por que aparece esse aviso?** O Windows avisa sempre que um instalador não tem um certificado comercial de assinatura de código, que é pago. O Master Of Notes não tem esse certificado, então o aviso é esperado. Por segurança, **baixe o instalador só da página oficial de versões** (o endereço acima), nunca de outros sites ou de arquivos repassados. Depois de instalado, o app confere a assinatura digital do projeto em cada [atualização](11-atualizacoes.md) e recusa uma atualização adulterada.
 
 <!-- A capturar (próxima versão ou captura do proprietário): media/instalador-boas-vindas.png — primeira tela do instalador, em pt-BR. -->
 
@@ -58,7 +58,7 @@ Quando sair uma versão nova, o próprio app pode instalá-la. Veja [Atualizaç�
 
 <!-- A capturar (só a tela "Aplicativos instalados" filtrada, sem desinstalar e com novo OK do coordenador): media/desinstalar-windows.png. -->
 
-O desinstalador remove o programa e os atalhos. **Seus dados ficam guardados** em `%APPDATA%\com.masterofnotes.karaoke\`, para o caso de você instalar de novo. Se quiser apagar tudo, apague essa pasta depois de desinstalar. Isso remove seus rankings, cantores e ajustes de forma definitiva. Seus vídeos não são tocados.
+O desinstalador remove o programa e os atalhos. **Seus dados ficam guardados** em `%APPDATA%\com.masterofnotes.karaoke\`, para o caso de você instalar de novo. Para apagar tudo, apague essa pasta depois de desinstalar: rankings, cantores e ajustes somem de vez. Seus vídeos não são tocados.
 
 ---
 
