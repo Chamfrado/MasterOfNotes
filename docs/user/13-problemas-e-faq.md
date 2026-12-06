@@ -19,6 +19,14 @@ O player mostra *"Este vídeo não pode ser reproduzido (formato ou codec não s
 - Você acabou de copiar o arquivo? Clique em **Atualizar**.
 - O arquivo foi tirado da pasta? Músicas que somem da pasta saem da lista, mas o histórico delas fica guardado e volta se o arquivo voltar.
 
+### "A pasta … não foi encontrada ou não está acessível."
+
+A pasta da biblioteca sumiu ou está num disco desconectado. A mensagem completa diz o que fazer: *"Se ela está num disco externo, conecte o disco; senão, escolha outra pasta na Biblioteca."* Conectado o disco, clique em **Atualizar** na Biblioteca. Para escolher outra pasta, use **Trocar pasta** (veja [Escolher a pasta](03-biblioteca.md#escolher-a-pasta)).
+
+### "Escolha uma pasta de músicas, não a unidade inteira."
+
+Você escolheu a raiz de um disco (como `C:\` ou `D:\`). Crie ou escolha uma pasta só para os vídeos, como `D:\Karaokê`, e escolha essa pasta.
+
 ### Renomeei ou mudei um vídeo de lugar. Perdi o ranking?
 
 Não, desde que ele continue dentro da pasta da biblioteca. O app reconhece o vídeo pelo conteúdo, não pelo nome. O título só acompanha o novo nome do arquivo se você nunca editou o título.
@@ -38,6 +46,10 @@ A busca procura no título, no artista e no nome do arquivo. Confira se o títul
 ### "Não foi possível abrir o microfone…"
 
 A mensagem completa é *"Não foi possível abrir o microfone. Conecte-o ou escolha outro na tela Microfone."* O app não conseguiu usar o microfone escolhido ao começar: ele foi desconectado, está em uso por outro programa ou o Windows bloqueou o acesso. Conecte o microfone, escolha-o de novo em **Dispositivo de entrada** na tela **Microfone** e confira a permissão do Windows, como em ["Nenhum microfone encontrado"](#nenhum-microfone-encontrado).
+
+### "O microfone não enviou áudio durante a calibração. Verifique a conexão e tente de novo."
+
+O microfone escolhido não mandou som nenhum durante os 3 segundos da calibração. Confira o cabo (ou se o fone Bluetooth está ligado), se o dispositivo certo está escolhido em **Dispositivo de entrada** e se o Windows libera o microfone (veja ["Nenhum microfone encontrado"](#nenhum-microfone-encontrado)). Depois, clique em **Calibrar** de novo.
 
 ### O selo "Voz detectada" não acende
 
@@ -119,7 +131,7 @@ A referência foi gerada, mas pode ter ficado incompleta. Revise as notas sobre 
 
 ### O app recusou o arquivo do modelo
 
-O app só aceita os modelos da lista em **Ajustes → Referência automática**, e o arquivo precisa ser exatamente o da fonte. Confira se baixou o arquivo indicado na lista e baixe de novo se o download pode ter sido interrompido.
+Aparece *"Este arquivo não é um dos modelos conhecidos (o conteúdo não confere). Baixe um modelo da lista, na fonte indicada, sem alterá-lo."* O app só aceita os modelos da lista em **Ajustes → Referência automática**, e o arquivo precisa ser exatamente o da fonte. Confira se baixou o arquivo indicado na lista e baixe de novo se o download pode ter sido interrompido.
 
 ### "Gerar automaticamente" me leva para Ajustes
 
@@ -143,6 +155,9 @@ As mesmas mensagens podem aparecer no preparo das [músicas do YouTube](15-music
 | *"O modelo de separação não funcionou. Remova e instale de novo em Ajustes → Referência automática."* | Em [Ajustes → Referência automática](10-ajustes-e-modo-tv.md#referência-automática), clique em **Remover** e instale o modelo de novo, com o arquivo baixado. |
 | *"Não foi possível separar a voz desta música. Tente de novo."* | Tente de novo. Se continuar, prepare a referência de outro jeito: [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou [importe um arquivo (MIDI ou UltraStar)](05-referencia-melodica.md#importar). |
 | *"Não foi possível ler o áudio deste vídeo. Tente de novo; se continuar, converta o vídeo para MP4 (H.264 e AAC)."* | Converta o vídeo e coloque o arquivo convertido na pasta da biblioteca (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)). |
+| *"Música longa demais para a análise automática (máximo 20 minutos)."* | O app só gera a referência de músicas de até 20 minutos. Use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo. |
+| *"O áudio desta música não está mais carregado. Tente de novo."* | Clique em **Gerar automaticamente** de novo, sem sair da tela da referência. |
+| *"Já existe uma referência sendo gerada. Aguarde ou cancele."* | O app gera uma referência por vez. Espere a outra terminar ou cancele-a na tela dela. |
 | *"O disco está cheio. Libere espaço e tente de novo."* | Veja [O disco está cheio](#o-disco-está-cheio-libere-espaço-e-tente-de-novo). |
 
 ### A gravação cantando não salvou nada
@@ -151,7 +166,7 @@ O app detectou menos de 3 notas. Confira se o microfone certo está escolhido e 
 
 ### A música não aparece para escolher na Festa, no Duelo ou no Desafio
 
-Esses modos só mostram músicas com **referência validada** e que tocam neste computador. Valide a referência da música. Veja [Modos de jogo](08-modos-de-jogo.md).
+Esses modos só mostram músicas com **referência validada** e que tocam neste computador. Valide a referência da música. Se a referência de uma música escolhida deixar de estar validada antes de a partida ser criada, aparece *"… ainda não tem referência melódica validada; ela é necessária para pontuação competitiva."*, com o nome da música no começo Valide a referência dela ou escolha outra música. Veja [Modos de jogo](08-modos-de-jogo.md).
 
 ### Minha nota não aparece no ranking
 
@@ -214,7 +229,7 @@ Confira a internet. Se ela está funcionando, o GitHub (de onde vem a atualizaç
 
 ### A instalação das ferramentas do YouTube foi recusada
 
-O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o arquivo não for exatamente o esperado, aparece *"O download das ferramentas veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo."* Sem internet, a mensagem é *"Não foi possível baixar as ferramentas. Verifique a conexão com a internet e tente de novo."* Clique em **Instalar** de novo. Se continuar, a rede pode estar alterando o download (antivírus, proxy ou internet instável).
+O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o arquivo não for exatamente o esperado, aparece *"O download veio com defeito e foi descartado. Nada foi instalado. Tente de novo."* Sem internet, a mensagem é *"Não foi possível concluir o download. Verifique a conexão com a internet e tente de novo."* Clique em **Instalar** de novo. Se continuar, a rede pode estar alterando o download (antivírus, proxy ou internet instável).
 
 ### Não encontro "Adicionar do YouTube", ou ele não deixa buscar
 
@@ -236,7 +251,7 @@ O vídeo é privado, foi removido ou tem restrição de idade ou de região. O a
 
 A mensagem do pedido diz o motivo:
 
-- *"Instale o modelo de separação em Ajustes para preparar a referência"*: o app precisa do [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação) para tirar a voz do vídeo. Instale e use **Tentar de novo**.
+- *"Instale o modelo de separação em Ajustes → Referência automática para preparar a referência."*: o app precisa do [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação) para tirar a voz do vídeo. Instale e use **Tentar de novo**.
 - *"O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."*: veja a pergunta abaixo.
 - Não havia voz clara, ou quase nenhuma nota foi encontrada: o mesmo caso de [Gerar automaticamente](#não-encontramos-uma-voz-clara-neste-vídeo).
 
@@ -256,6 +271,10 @@ Muitos karaokês são gravados num tom diferente do original para facilitar para
 |---|---|
 | *"Não foi possível processar o áudio deste vídeo."* | Use **Tentar de novo** no pedido. Se continuar, escolha outro vídeo da mesma música. |
 | *"A música passa de 20 minutos; o preparo automático aceita até 20."* | O app só prepara músicas de até 20 minutos. Escolha um vídeo mais curto. |
+| *"Não foi possível usar as ferramentas do YouTube. Remova e instale de novo em Ajustes → YouTube."* | Em **Ajustes → YouTube**, clique em **Remover** e instale as ferramentas de novo (veja [Instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas)). |
+| *"Escolha a pasta da biblioteca antes de adicionar músicas do YouTube."* | Escolha a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta): é lá que o vídeo fica. |
+| *"Link do YouTube inválido. Use um link de vídeo, como https://www.youtube.com/watch?v=..."* | Cole o link de um vídeo, não de um canal ou de uma playlist. |
+| *"O clipe oficial deve ser um vídeo diferente do karaokê."* | Escolha o clipe com a voz do cantor, não o próprio vídeo de karaokê. |
 | *"O disco está cheio. Libere espaço e tente de novo."* | Veja [O disco está cheio](#o-disco-está-cheio-libere-espaço-e-tente-de-novo). |
 
 As mensagens sobre separar a voz estão em [Gerar automaticamente parou com um erro](#gerar-automaticamente-parou-com-um-erro).
@@ -282,6 +301,14 @@ Confira, nesta ordem:
 ### Liberei o Firewall em rede pública por engano
 
 Abra a **Segurança do Windows**, entre em **Firewall e proteção de rede** e escolha a opção de **permitir um aplicativo pelo firewall**. Libere a edição das configurações, encontre o Master Of Notes na lista e deixe marcada só a coluna de redes **privadas**, desmarcando a de redes **públicas**. Os nomes exatos variam um pouco conforme a versão do Windows.
+
+### "Nenhuma rede local encontrada. Conecte o computador ao mesmo Wi-Fi dos celulares."
+
+O computador não está ligado a nenhuma rede (ou só a um cabo sem rede local). Conecte-o ao Wi-Fi que os celulares vão usar e ligue o acesso pelo celular de novo.
+
+### "As portas 41420 a 41429 estão ocupadas. Feche o programa que as usa e tente de novo."
+
+O acesso pelo celular usa uma dessas portas, e outros programas estão usando todas. Isso costuma acontecer com outra cópia do Master Of Notes aberta: feche-a. Se não for o caso, reinicie o computador e ligue o acesso de novo.
 
 ### O celular mostra "Este código não vale mais"
 
@@ -332,7 +359,9 @@ Na tela da música, seção **Letra**, clique em **Editar**. Corrija o texto, ma
 - **"Nenhuma letra encontrada. Confira o título e o artista."**: corrija o título e o artista (sem "karaokê", "ao vivo" etc.) e busque de novo. O app só aceita uma letra cuja duração bate com a da música, por isso uma versão ao vivo ou remix pode não ter letra no LRCLIB.
 - **A letra é de outra música**: clique em **Música errada?**, corrija o título e o artista e busque de novo.
 - **"Esta música não tem letra."**: o LRCLIB marca a música como instrumental.
+- **"O LRCLIB não tem a letra desta música."**: o LRCLIB tem a música, mas sem letra. Use as outras opções abaixo.
 - **"O LRCLIB só tem a letra sem tempo…"**: gere ou importe a referência melódica e busque de novo.
+- **"Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou importe uma referência antes."**: aparece quando o app precisa distribuir uma letra sem tempo e a música ainda não tem referência melódica. Prepare a [referência melódica](05-referencia-melodica.md) primeiro, ou busque a letra no LRCLIB.
 - Sem resultado no LRCLIB, use **Legendas do YouTube** (músicas do YouTube), **Gerar da voz** (músicas da biblioteca) ou **Colar letra**.
 
 ### O LRCLIB está fora do ar
@@ -351,11 +380,15 @@ O app só usa a legenda no **idioma original** do vídeo, e só em português ou
 
 ### "Buscar letra" diz para ligar "Buscar letras na internet"
 
-A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajustes → Pontuação pela letra**. Só o título, o artista e a duração saem do seu computador.
+Aparece *"Ative "Buscar letras na internet" em Ajustes para buscar a letra."* A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajustes → Pontuação pela letra**. Só o título, o artista e a duração saem do seu computador.
 
 ### "Não foi possível reconhecer a letra na voz desta música."
 
 O reconhecimento da letra na voz falhou (em **Gerar da voz** ou no preparo de uma música do YouTube). Tente de novo. Se continuar, use **Buscar letra** ou **Colar letra** (veja [A letra da música](17-pontuacao-pela-letra.md#a-letra-da-música)).
+
+### "Instale o modelo de reconhecimento de fala em Ajustes → Pontuação pela letra."
+
+**Gerar da voz** precisa do modelo de fala. Instale-o em [Ajustes → Pontuação pela letra](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala) e tente de novo.
 
 ### "Não foi possível carregar o modelo de reconhecimento de fala."
 
@@ -383,6 +416,14 @@ Músicas que você já tinha antes desta versão, ou que ainda não passaram por
 
 Para preparar a voz guia de uma música do YouTube, o app precisa baixar o vídeo de novo. Se o vídeo saiu do ar, não há como: essa música fica sem voz guia. O vídeo que você já baixou continua tocando normalmente.
 
+### "Não deu para alinhar o clipe com o vídeo de karaokê: a voz guia não foi gravada."
+
+Numa música de karaokê preparada com o clipe oficial, a voz guia vem do clipe e precisa ser alinhada com o karaokê. Desta vez, o app não achou o ponto certo com segurança e preferiu não gravar uma voz guia fora do tempo. A música continua igual; ela só fica sem voz guia.
+
+### "Não foi possível ler o áudio desta música. Tente de novo."
+
+Ao **Preparar voz guia** numa música da biblioteca, o app não conseguiu ler o áudio do vídeo. Tente de novo. Se continuar, converta o vídeo para MP4 com vídeo H.264 e áudio AAC (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)).
+
 ### "Não foi possível gravar a voz guia desta música."
 
 A voz foi separada, mas o arquivo da voz guia não pôde ser gravado. Tente de novo em **Preparar voz guia**. Se continuar, confira o espaço livre no disco e, em [Ajustes → YouTube](15-musicas-do-youtube.md), remova e instale de novo as ferramentas do YouTube: é o ffmpeg delas que grava o arquivo.
@@ -400,6 +441,14 @@ Cerca de 3 MB por música. O cartão **Voz guia** de **Ajustes** mostra o total 
 ### "Conecte a TV como tela estendida (Windows + P → Estender)."
 
 O Windows está mostrando uma tela só, ou a mesma imagem nas duas. Aperte **Windows + P** e escolha **Estender**. Veja [Ligar a TV como tela estendida](19-tela-da-tv.md#ligar-a-tv-como-tela-estendida).
+
+### "Não foi possível abrir a tela da TV. Tente de novo."
+
+Clique em **Abrir na TV** de novo. Se continuar, feche e abra o app.
+
+### "A outra tela está usando o microfone."
+
+O microfone já está ocupado pela outra janela (a TV ou o notebook), por exemplo numa música que ainda não terminou. Espere a música acabar ou encerre pela [barra de controle](19-tela-da-tv.md#controlar-pelo-notebook) e tente de novo.
 
 ### A tela da TV abriu no notebook
 

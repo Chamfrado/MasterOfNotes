@@ -34,7 +34,7 @@ Elas **não vêm no instalador** do Master Of Notes. O app as baixa direto dos s
 3. Leia o aviso: *"Os Termos de Serviço do YouTube proíbem baixar conteúdo sem permissão do YouTube ou de quem tem os direitos, e o uso pode violar direitos autorais, conforme o conteúdo e o país. Use só com vídeos que você pode baixar. A responsabilidade de cada uso é sua."*
 4. Marque **Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade**. Sem essa marcação, o botão **Instalar** fica desativado e nada é baixado.
 5. Clique em **Instalar**. O botão passa a mostrar *"Baixando e conferindo…"*, com uma barra de progresso para cada ferramenta.
-6. Ao terminar o download, o app confere se cada arquivo é **exatamente** o esperado (pela "impressão digital" SHA-256, que vem gravada no próprio app). Se tudo confere, aparece *"Ferramentas do YouTube instaladas."* Se não, por exemplo num download que veio corrompido, aparece *"O download das ferramentas veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo."*
+6. Ao terminar o download, o app confere se cada arquivo é **exatamente** o esperado (pela "impressão digital" SHA-256, que vem gravada no próprio app). Se tudo confere, aparece *"Ferramentas do YouTube instaladas."* Se não, por exemplo num download que veio corrompido, aparece *"O download veio com defeito e foi descartado. Nada foi instalado. Tente de novo."*
 
 ![Ajustes, seção YouTube, antes de instalar: yt-dlp e ffmpeg com versão, tamanho, licença e o link Fonte oficial, o aviso sobre os Termos de Serviço do YouTube, a caixa "Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade" e o botão Instalar.](media/youtube-ferramentas.png)
 
@@ -76,7 +76,7 @@ O app baixa o vídeo (no máximo em 1080p, num formato que o Windows toca) e ver
 
 Se a voz do vídeo estiver fraca, vale o mesmo aviso da referência gerada: *"A voz deste vídeo está fraca: a referência pode ter ficado incompleta. Revise as notas com atenção antes de validar."*
 
-Sem o modelo de separação instalado, o vídeo vai para a biblioteca como está, **com a voz**, e a música fica **Sem referência**, com a mensagem *"Instale o modelo de separação em Ajustes para preparar a referência"*. Depois de instalar o modelo, use **Tentar de novo**: o app cria a referência a partir da voz, mas o vídeo que já está na biblioteca **continua com a voz** (não é trocado pela versão sem voz). Para ter o vídeo sem voz, instale o modelo **antes** de adicionar a música.
+Sem o modelo de separação instalado, o vídeo vai para a biblioteca como está, **com a voz**, e a música fica **Sem referência**, com a mensagem *"Instale o modelo de separação em Ajustes → Referência automática para preparar a referência."*. Depois de instalar o modelo, use **Tentar de novo**: o app cria a referência a partir da voz, mas o vídeo que já está na biblioteca **continua com a voz** (não é trocado pela versão sem voz). Para ter o vídeo sem voz, instale o modelo **antes** de adicionar a música.
 
 ### Vídeo de karaokê (sem a voz)
 
