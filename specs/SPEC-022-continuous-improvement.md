@@ -252,3 +252,12 @@ Vale para a UI, as mensagens do Rust e o guia:
     - busca de chave privada (bloco PEM, chave secreta minisign/rsign em texto ou base64). Os rótulos PEM soltos do rustls não contam.
   - **Testes:** v0.4.0 dá 21/21 ✅. Um instalador falso com `.pdb` e uma fixture PEM falha nos dois itens.
 - 2026-12-06 — Agente 0: integrados T-022-26 (A3, reflow/zoom: Stage em janela baixa e Início com Texto grande), T-022-28 (A2: ruído de sala/ventilador; regra de meio período recusada por piorar a voz real), T-022-29 (A1) e o a11y.e2e em paralelo + flake do lyrics:173 (A4). Contrato novo `set_reference_notes` (T-022-30). Gate anterior (1685f97~): `pnpm check` exit 0 (vitest 347), Playwright 189 passed, 1 skipped.
+- 2026-12-06, Agente 1: T-022-30 (lado Rust) em `review` (`agent-1/reference-notes`).
+  - **Comando:** `set_reference_notes(referenceId, notes: RefNote[]) -> MelodyReference` (`reference::set_notes`), com as regras do `set_offset`: revision + 1 e status experimental; as mesmas notas → nada muda; offset, source e voice level intactos; não mexe na letra nem no `guide_offset_ms`.
+  - **Validação:**
+    - pelo menos 3 notas ("A referência precisa de pelo menos 3 notas.");
+    - em ordem e sem sobreposição ("As notas precisam estar em ordem e sem se sobrepor (notas nº i e j)."). O import normaliza sobreposições (skyline); uma edição é gravada como foi enviada, então é recusada em vez de alterada em silêncio;
+    - depois, as checagens do import: duração > 0 e MIDI 24–108 ("A referência editada não é válida: …").
+  - **Erros:** `not_found` e `invalid_reference`.
+  - **ACL:** registrado no `generate_handler!`; entra no conjunto `main-window`, não no `tv.json`.
+  - **Teste** `edited_notes_follow_the_offset_rules`: ida e volta (com letra numa nota), revisão, status, offset/source/voice level, letra e guia intactos, no-op, cada erro (sem mudar a referência) e `not_found`.
