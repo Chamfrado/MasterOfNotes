@@ -27,9 +27,9 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA. Inclui: recarregar o `Song` depois de aplicar o offset da referência, para a voz guia tocar com o `guideOffsetMs` novo (consequência do T-022-06). | Agente 3 | todo |
 | T-022-07 | **Acessibilidade das telas novas da v0.4.0** (TV, barra remota, cartões da voz guia): axe, teclado, foco, live regions, Texto grande. Relatório para o Agente 3. | Agente 5 | todo |
 | T-022-08 | **Margem do gate (SPEC-004 R4).** Detecção em voz × falsos positivos com ruído, para +4/+6/+8/+10 dB, sem enfraquecer o teste de vazamento. Implementar só se houver uma margem claramente melhor; senão, documentar a curva. | Agente 2 | todo |
-| T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | todo |
+| T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | review |
 | T-022-10 | **Transientes** (teclado, palmas, plosivas, batidas): quantos quadros viram voz e o efeito na nota e no vazamento. Corrigir pela causa só se relevante e sem regressão no banco de vozes. | Agente 2 | todo |
-| T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | todo |
+| T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | review |
 | T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | todo |
 | T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | todo |
 | T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | todo |
@@ -66,3 +66,17 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Estabilidade:** com desvios de 0, ±20 e ±40 ms, a mesma voz varia 4,4–6,6 pontos no v5 e 0–1,3 no v6. O viés com desvio 0 vai de 0 a +1,3.
   - **Quem canta mal:** quem erra notas ganha 0,0. Quem entra sempre 150 ms atrasado ganha 6–7 pontos: é o custo conhecido, porque 40 ms do atraso viram sincronia.
   - **`pitch` no deslocamento escolhido:** fica abaixo do 0 em 2 de 44 casos (−0,005 e −0,003), trocas pequenas e não empates. Mantida a escolha pelo total.
+- 2026-12-06 — T-022-11 em review (Agente 4, `agent-4/improve-anchor`). Relatório: [sync-anchor.md](../docs/testing/evidence/sync-anchor.md).
+  - **Medido no Chromium:**
+    - o `currentTime` do evento `play`, que hoje vira âncora, fica 58–91 ms à frente do quadro na tela, porque o vídeo começa 65–97 ms depois do evento;
+    - o `mediaTime` do rVFC fica sempre +1 quadro à frente, com faixa de 2 ms.
+  - **Causa:** a primeira amostra virava âncora e ficava até a música acabar se o erro fosse menor que 40 ms. No modelo (IPC, bloco do microfone, deriva), a âncora errava até 22 ms no p95, e o nível variava até 35 ms entre execuções.
+  - **Correção, sem mudar IPC nem JS:**
+    - a âncora segue a mediana das últimas 8 sincronias periódicas;
+    - a amostra do evento é provisória;
+    - um salto acima de 40 ms gera âncora nova na hora.
+  - **Resultado no modelo:** p95 de 3,3–5,1 ms e nível entre execuções de 1,5–4,5 ms. Meta de 15 ms atingida.
+  - **Próximo passo, para decidir:**
+    - separar o `SYNC_TOLERANCE_MS` (15–20 ms) do `RESYNC_MS` (40 ms);
+    - confirmar no app real e com as acapellas;
+    - isso pede `ALGORITHM_VERSION` 7, então fica fora deste ciclo.

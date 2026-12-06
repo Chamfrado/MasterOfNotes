@@ -2726,7 +2726,7 @@ mod tests {
         v[((v.len() - 1) as f64 * p).round() as usize]
     }
 
-    /// (p95 |error − bias| over all frames, p5–p95 width of the per-run median error) in ms.
+    /// (bias, p95 |error − bias| over all frames, p5–p95 width of the per-run median error) in ms.
     fn anchor_stats(rig: Rig, runs: u64) -> (f64, f64, f64) {
         let per_run: Vec<Vec<f64>> = (0..runs).map(|seed| anchor_run(seed, rig)).collect();
         let mut all: Vec<f64> = per_run.iter().flatten().copied().collect();
