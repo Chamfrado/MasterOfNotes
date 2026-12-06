@@ -122,3 +122,33 @@ test("T-022-30: apagar as notas de um trecho na revisão, com confirmação e de
   await expect(page.getByText("Referência a conferir")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
+
+// The fake's set_reference_notes must refuse and keep what reference.rs set_notes refuses and keeps (review of T-022-30).
+test("T-022-30: set_reference_notes como o Rust: recusa fora de ordem e sobreposição, mesmas notas não mudam nada", async ({ page }) => {
+  const notes = [1000, 2000, 3000].map((startMs, i) => ({ startMs, durMs: 500, midi: 60 + i, lyric: null }));
+  const old = { id: 4, songId: "a1", source: "extracted" as const, status: "validated" as const, revision: 1, offsetMs: 0, notes };
+  await installFakeBackend(page, [], { references: [old, { ...old, id: 5, revision: 2 }] }); // 5 replaced 4
+  await mockTauri(page, fullSpec());
+  await page.goto("/");
+  const save = (referenceId: number, ns: typeof notes) =>
+    page.evaluate(
+      ([id, n]) =>
+        (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__
+          .invoke("set_reference_notes", { referenceId: id, notes: n })
+          .catch((e: unknown) => e),
+      [referenceId, ns] as const,
+    );
+  const [a, b, c] = notes;
+  expect(await save(5, [b, a, c])).toEqual({ code: "invalid_reference", message: "As notas precisam estar em ordem e sem se sobrepor (notas nº 1 e 2)." });
+  expect(await save(5, [a, b, { ...c, startMs: 2400 }])).toEqual({
+    code: "invalid_reference",
+    message: "As notas precisam estar em ordem e sem se sobrepor (notas nº 2 e 3).",
+  });
+  expect(await save(5, [a, b, { ...c, midi: 120 }])).toEqual({
+    code: "invalid_reference",
+    message: "A referência editada não é válida: nota nº 3: altura MIDI 120 fora da faixa 24–108.",
+  });
+  expect(await save(4, notes)).toMatchObject({ code: "invalid_input" });
+  expect(await save(5, notes)).toMatchObject({ revision: 2, status: "validated" }); // same notes: no-op
+  expect(await save(5, [a, b, { ...c, startMs: 2500 }])).toMatchObject({ revision: 3, status: "experimental" }); // touching is fine
+});
