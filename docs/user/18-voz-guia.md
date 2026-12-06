@@ -38,7 +38,7 @@ O que é preciso:
 - o **[modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação)**, que tira a voz da música. Sem ele, aparece *"Instale o modelo de separação em Ajustes → Referência automática."*;
 - **voz na música**: num vídeo de karaokê da biblioteca, que não tem a voz do cantor, não há o que guardar. Aparece *"Não encontramos uma voz clara nesta música: não há voz guia para guardar."* e nada é gravado.
 
-Preparar a voz guia pesa no computador. Por isso, não dá para preparar enquanto o app gera uma referência ou uma letra, enquanto alguém canta no [modo letra](17-pontuacao-pela-letra.md) (*"Espere a música com pontuação pela letra terminar para preparar a voz guia."*) ou enquanto a [tela da TV](19-tela-da-tv.md) toca uma música (o botão fica desativado, com o motivo embaixo). Espere terminar e tente de novo.
+Preparar a voz guia pesa no computador. Por isso, não dá para preparar enquanto o app gera uma referência ou uma letra, enquanto alguém canta no [modo letra](17-pontuacao-pela-letra.md) (*"Espere terminar a apresentação com pontuação pela letra e prepare a voz guia em seguida."*) ou enquanto a [tela da TV](19-tela-da-tv.md) toca uma música (o botão fica desativado, com o motivo embaixo). Espere terminar e tente de novo.
 
 ## Ouvir ao conferir a referência
 
@@ -67,7 +67,7 @@ Antes de o cantor entrar (na introdução, por exemplo), a voz guia fica em sil�
 
 Cada voz guia ocupa **cerca de 3 MB**. Elas ficam em `%APPDATA%\com.masterofnotes.karaoke\guides\`.
 
-- Para apagar a voz guia de uma música, use **Apagar voz guia** no cartão **Voz guia** da [página da música](03-biblioteca.md#tela-da-música-detalhes). Aparece *Voz guia apagada.*
+- Para apagar a voz guia de uma música, use **Apagar voz guia** no cartão **Voz guia** da [página da música](03-biblioteca.md#tela-da-música-detalhes). O app pergunta antes, **Apagar a voz guia?**: *"Para usar de novo, será preciso prepará-la outra vez, o que leva alguns minutos."* Clique em **Apagar voz guia** para confirmar (ou **Cancelar**). Aparece *Voz guia apagada.*
 - Em **[Ajustes](10-ajustes-e-modo-tv.md#voz-guia)**, o cartão **Voz guia** mostra quantas músicas têm voz guia e o espaço total (por exemplo, *12 músicas, 36,4 MB.*). O botão **Apagar todas** pede confirmação. As referências, as letras e o histórico ficam.
 
 ![Cartão Voz guia em Ajustes: o texto sobre os cerca de 3 MB por música, "1 música, 3 MB." e o botão Apagar todas.](media/ajustes-voz-guia.png)

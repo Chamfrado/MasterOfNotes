@@ -236,7 +236,7 @@ Estas perguntas da FAQ e do glossário só existem porque a interface não expli
 | Glossário: offset, referência experimental, cobertura, métricas exploratórias | UX-05, UX-14 |
 
 **O que muda no guia (Agente 5):**
-- ✅ **Agora**: a dica de ordem em [02-primeira-execucao.md](../user/02-primeira-execucao.md#preparação-os-dois-passos). Os dois ✓ não bastam para o ranking.
+- ✅ **Agora**: a dica de ordem em [02-primeira-execucao.md](../user/02-primeira-execucao.md#preparação-os-três-passos). Os dois ✓ não bastam para o ranking.
 - ⏳ **Depois do T-022-05**:
   - textos e capturas de 02, 04, 05, 06, 08, 10, 13, 14 e 19, conforme o que o Agente 3 mudar;
   - as entradas da FAQ acima, que podem sair ou encolher.

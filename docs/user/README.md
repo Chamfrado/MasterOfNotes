@@ -36,7 +36,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 ### 2. [Primeira execução](02-primeira-execucao.md)
 - A tela **Início** e o menu do topo (**Início · Jogar · Fila · Biblioteca · Microfone · Ranking · Ajustes**)
 - A pergunta sobre atualizações (**Sim, verificar** / **Agora não**) e o que cada resposta faz
-- A seção **Preparação**: os dois passos (**Biblioteca** e **Microfone**) e como saber que estão prontos
+- A seção **Preparação**: os três passos (**Biblioteca**, **Uma música com referência** e **Microfone**) e como saber que estão prontos
 - Voltar para a tela anterior com **Esc**
 
 ### 3. [Biblioteca de músicas](03-biblioteca.md)
@@ -45,7 +45,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - O selo **Formato incompatível** e o que fazer (converter para MP4 com vídeo H.264 e áudio AAC)
 - **Procurar também nas subpastas**, **Atualizar** e **Trocar pasta**
 - **Buscar músicas** (título, artista ou arquivo, sem diferenciar acentos) e o modo de exibição **Grade** / **Lista**
-- Os selos de referência: **Sem referência**, **Referência experimental**, **Referência validada**, **Referência inválida**
+- Os selos de referência: **Sem referência**, **Processando referência**, **Referência a conferir**, **Referência validada**, **Referência inválida**
 - **Editar** título e artista
 - A tela de detalhes da música: **Informações**, **Reprodução**, **Referência melódica**, **Recordes**, **Suas apresentações**
 
@@ -59,20 +59,22 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 ### 5. [Referência melódica](05-referencia-melodica.md)
 - O que é e por que, sem ela, não há pontuação
 - De onde tirar: arquivo MIDI (`.mid`/`.midi`) ou JSON no formato `mon-melody v1`, UltraStar (`.txt`), cantando a melodia ou a partir do vídeo
-- **Importar referência** e escolher a trilha da voz (**Qual trilha é a voz?**)
+- **Preparar referência**: as três opções (**Gerar automaticamente**, **Gravar cantando**, **Importar arquivo**) e **Cantar sem nota (treino)**
+- Importar um arquivo e escolher a trilha da voz (**Qual trilha é a voz?**)
 - Arquivos **UltraStar** (`.txt`): o que são, dueto e por que alinhar depois
 - **Gravar cantando**: criar a referência cantando a melodia, quando não há arquivo
 - **Gerar automaticamente** a partir do vídeo (com o modelo de separação que você baixa) e **Alinhar automaticamente**
-- Alinhar com o vídeo: **Offset das notas**, botões de ajuste fino, **Salvar offset**, **Desfazer**
+- Alinhar com o vídeo: **Atraso das notas**, botões de ajuste fino, **Salvar atraso**, **Desfazer**
 - **Validar alinhamento** (libera o ranking) e **Marcar inválida**
-- Experimental x validada: o que muda
+- A conferir x validada: o que muda
 
 ### 6. [Cantar](06-cantar.md)
 - Abrir o player (**Cantar**), **Começar**, contagem 3-2-1
 - Controles: **Pausar** / **Continuar**, barra de posição, **Volume**, **Painel**, **Tela cheia (F)**, **Sair (Esc)**
 - Atalhos de teclado (Espaço, setas, H, F, Esc)
 - O painel de feedback: completo, compacto, oculto
-- Valendo ranking x treino: **Começar como treino**, **Pular trecho?**, o selo **Treino — fora do ranking**
+- Avisos antes de começar e **Começar como treino**; **Sair sem salvar?** no meio da música
+- Valendo ranking x treino: **Pular trecho?**, o selo **Treino — fora do ranking**
 - Aviso de microfone captando a música
 - A tela **Resultado**: nota, **Afinação**, **Ritmo**, **Sustentação**, **Cobertura**, **Novo recorde pessoal!**
 
@@ -158,6 +160,6 @@ Afinação, apresentação, atraso das notas, cents, clipe oficial, cobertura, f
 ### 19. [Tela da TV](19-tela-da-tv.md)
 - O jogo na TV e o controle no notebook: **Windows + P → Estender**
 - Abrir em **Ajustes → Tela da TV**; o que a TV mostra ao cantar, no resultado e entre músicas
-- A barra de controle no notebook: **Pausar**, **Encerrar**, **Pular**, **Sair**, volumes
+- A barra de controle no notebook: **Pausar**, **Terminar e ver a nota**, **Pular (sem nota)**, **Sair (sem nota)**, volumes; **Pular sem salvar?** / **Sair sem salvar?**
 - O que fica bloqueado enquanto a TV canta
-- Som pela TV (HDMI): refaça o teste de latência
+- Som pela TV (HDMI): refaça a medição da latência

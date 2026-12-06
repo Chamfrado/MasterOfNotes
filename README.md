@@ -42,7 +42,7 @@ Depois disso, o próprio app instala as atualizações, conferidas por assinatur
 1. **[Escolha a pasta de músicas](docs/user/03-biblioteca.md)** em **Biblioteca → Escolher pasta**. Os vídeos ficam onde estão.
 2. **[Dê à música uma referência melódica](docs/user/05-referencia-melodica.md).** É a melodia que a sua voz vai seguir, e é ela que permite dar nota. No cartão da música, clique em **Referência** e escolha um caminho:
    - **Gerar automaticamente**, se o vídeo tem a voz do cantor;
-   - **Importar referência**, se você tem um arquivo (MIDI ou UltraStar);
+   - **Importar arquivo**, se você tem um arquivo (MIDI ou UltraStar);
    - **Gravar cantando**, para criar a melodia com a sua própria voz.
 3. **Confira o alinhamento** das notas com o vídeo e clique em **Validar alinhamento**.
 4. **[Prepare o microfone](docs/user/04-microfone.md)** na tela **Microfone**: escolha o dispositivo, calibre o ruído e faça o **teste de vazamento**, de preferência com fones.
