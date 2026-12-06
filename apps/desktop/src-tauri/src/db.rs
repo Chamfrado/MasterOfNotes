@@ -14,6 +14,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/003_reference_voice_level.sql"),
     include_str!("../migrations/004_youtube_queue.sql"),
     include_str!("../migrations/005_lyrics.sql"),
+    include_str!("../migrations/006_guide_vocal.sql"),
 ];
 
 pub fn open(path: &Path) -> AppResult<Connection> {
@@ -377,7 +378,7 @@ mod tests {
         drop(open_with(&path, &MIGRATIONS[..4]).unwrap());
         let before = dump(&Connection::open(&path).unwrap());
 
-        let conn = open(&path).unwrap();
+        let conn = open_with(&path, &MIGRATIONS[..5]).unwrap();
         assert_eq!(version(&conn), 5);
         // Same rows; performances gain lyrics_mode 'off' + three NULLs (pitch-only history).
         let expected: Vec<String> = before

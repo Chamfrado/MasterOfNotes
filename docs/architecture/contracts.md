@@ -18,6 +18,10 @@
 | **Ciclo v0.3.0 (SPEC-018/019):** `crates/speech/**` | Agente 2 | Reconhecimento de fala (SPEC-019). Também: a etapa `Lyrics` em `prepare.rs` e o comando `generate_lyrics` no `analysis.rs`. |
 | **Ciclo v0.3.0:** `apps/desktop/src-tauri/src/lyrics.rs`, `apps/desktop/src-tauri/src/speech_model.rs` | Agente 1 | Letras (CRUD, LRCLIB, legendas, colar) e instalação do modelo de fala; a etapa `Lyrics` no `jobs.rs`. |
 | **Ciclo v0.3.0:** `crates/scoring-engine/src/lyrics.rs`, `crates/scoring-engine/src/ultrastar.rs`, os campos novos de `ScoreResult`/`Scorer` (modo gate), `apps/desktop/src-tauri/src/performance.rs`, `apps/desktop/src-tauri/src/live.rs` | Agente 4 | Pontuação da letra, buffer de 16 kHz e fluxo do fim. O resto do `scoring-engine` segue com o Agente 2; mudança fora disso, avise-o. Cada agente adiciona só as próprias linhas no `lib.rs`/`Cargo.toml`. |
+| **Ciclo v0.4.0 (SPEC-020/021):** `apps/desktop/src-tauri/src/guide.rs` (novo), `analysis.rs`, `prepare.rs` | Agente 2 | Voz guia: codificar, gravar, ler, apagar, "Preparar voz guia"; medição da sincronia. |
+| **Ciclo v0.4.0:** `apps/desktop/src-tauri/src/jobs.rs`, `lib.rs`, `tauri.conf.json`, `capabilities/`, `settings.rs`, `db.rs` (teste da 006), `tv_window.rs` (novo) | Agente 1 | Gancho do guia no job; janela da TV e o ciclo de vida; `settings://changed`. Cada agente adiciona só os próprios comandos no `lib.rs`. |
+| **Ciclo v0.4.0:** `live.rs`, `performance.rs`, `queue.rs`, `lan.rs`, `apps/desktop/src/components/NoteLane.tsx` e `LyricsLine.tsx` (novos), o módulo comum do `rollLayout`, `apps/desktop/e2e/tauri-mock.ts`, `fake-backend.ts` | Agente 4 | Voz guia → treino; eventos `queue://changed` (fim) e `lan://changed`; faixa de notas e linha da letra; fake de 2 janelas. Exceção de dono em `src/components` só para esses arquivos. |
+| **Ciclo v0.4.0:** `apps/desktop/src/**` (o resto), `apps/desktop/tv.html`, `vite.config.ts`, `e2e/*.e2e.ts` novos | Agente 3 | `TvApp`, barra remota, voz guia na UI. |
 
 ## 2. APIs dos crates (Rust)
 
@@ -185,7 +189,7 @@ pub enum AnalysisError { Model(String), Input(String) /* ex.: taxa ≠ 44,1 kHz 
 ```
 
 Settings: `separationModel: { id, name, acceptedMs } | null` (somente leitura via `update_settings`; muda pelos commands de modelo). Modelo em `app_data_dir/models/<id>.onnx`.
-Áudio do vídeo: decodificado na WebView (`decodeAudioData` + `OfflineAudioContext` → mono 44,1 kHz) e enviado como bytes f32 little-endian por IPC **raw** (`upload_song_audio`, cabeçalho `song-id`); o Rust guarda **um** item em memória (token) e **nunca** grava áudio em disco.
+Áudio do vídeo: decodificado na WebView (`decodeAudioData` + `OfflineAudioContext` → mono 44,1 kHz) e enviado como bytes f32 little-endian por IPC **raw** (`upload_song_audio`, cabeçalho `song-id`); o Rust guarda **um** item em memória (token) e **nunca** grava áudio em disco, com uma exceção desde a v0.4.0: a **voz separada da música** vira a voz guia (§2.11, ADR-0008). O áudio do microfone nunca é gravado.
 Referência gerada: `source = 'extracted'`, `status = 'experimental'`, ativa (a anterior vai para o histórico), como no import.
 **Erros (AppError.code) da SPEC-012:** `terms_not_accepted`, `model_unknown` (SHA-256 fora da lista), `model_not_installed`, `audio_invalid` (bytes vazios, não múltiplos de 4 ou > 20 min), `audio_token_invalid` (token velho ou de outra música), `busy` (já há uma geração), **`cancelled`** (o usuário cancelou: a promessa de `generate_reference` **rejeita** com esse código, sem salvar nada), `not_found` (inclui alinhar com uma referência inexistente), `analysis_failed` (AnalysisError::Model/Input: modelo ou runtime ONNX indisponível ou com falha; mensagem pt-BR do crate). "Sem voz" **não** é erro: é `AutoReferenceOutcome { reference: null, reason }`.
 
@@ -306,7 +310,17 @@ pub enum SpeechError { Model(String), Input(String), Cancelled }   // Display pt
 - `pub fn collapse_segment_loops<S>(segments: Vec<S>, text: impl Fn(&S) -> &str) -> Vec<S>`: colapsa laços entre segmentos (E2E A1). Um bloco de 1–4 segmentos consecutivos repetido 3+ vezes fica só com a 1ª cópia; um bloco de mais de um segmento só conta se somar ≤ 4 palavras. Uso exclusivo da letra gerada da voz (`lyrics::recognize_and_store`). `Recognizer::transcribe` não colapsa: a nota do cantor recebe todos os segmentos, para um refrão repetido de verdade não perder linhas.
 - `JobStage` ganha `Lyrics` (serde `"lyrics"`), entre `Transcribe` e `Align`.
 
-## 3. Esquema SQLite (migrações 001 a 005)
+### 2.11 Voz guia (SPEC-020, ADR-0008) — `guide.rs` (Agente 2)
+```rust
+// app_data/guides/<song_id>.m4a: AAC mono a 96 kbps, codificado pelo ffmpeg (tools.rs). Gravação atômica (.tmp → rename), depois songs.guide_offset_ms.
+pub fn save(app: &AppHandle, conn: &Connection, song_id: &str, vocals_44k: &[f32], offset_ms: i32) -> AppResult<()>; // offset: tempo do vídeo da amostra 0 (+ compensação do priming do AAC, T-020-02)
+pub fn path(app: &AppHandle, song_id: &str) -> PathBuf;
+```
+- Comandos: `get_guide_vocal(songId) -> tauri::ipc::Response` (bytes), `prepare_guide_vocal(songId, audioToken | null, onProgress)`, `delete_guide_vocal`, `get_guide_vocal_usage`, `delete_all_guide_vocals`. Erros em `ipc.ts`.
+- Ganchos (falha ao gravar = log, nunca derruba a referência ou a letra): `analysis.rs` (`generate_reference`, `generate_lyrics`), `jobs.rs` (os dois caminhos do YouTube; `ClipReference` carrega a voz, com offset = o do clipe).
+- `sync_performance(.., guide)`: a 1ª chamada com `true` → `competitive = false`, motivo "Voz guia ligada: esta vez é treino." (entre a busca e o áudio faltando), e a análise da letra é pulada.
+
+## 3. Esquema SQLite (migrações 001 a 006)
 
 Dono da implementação: Agente 1 (`src-tauri/migrations/`). Mudanças de esquema = nova migração, nunca editar migração já integrada. A migração 004 (fila e YouTube) foi escrita pelo coordenador na Fase 0 da v0.2.0: [004_youtube_queue.sql](../../apps/desktop/src-tauri/migrations/004_youtube_queue.sql).
 
@@ -389,6 +403,8 @@ CREATE INDEX perf_leaderboard ON performances(song_id, reference_id, reference_r
 - `performances` ganha `lyrics_mode` (`'off'` nas linhas antigas), `lyrics_id`, `lyrics_revision`, `lyrics_algorithm_version`;
 - `perf_leaderboard` recriado com `lyrics_mode`.
 
+**Migração 006 (v0.4.0, coordenador, backup `.bak-v5`):** [006_guide_vocal.sql](../../apps/desktop/src-tauri/migrations/006_guide_vocal.sql): `songs` ganha `guide_offset_ms INTEGER` (NULL = sem voz guia). O arquivo sai do id da música, sem coluna de caminho.
+
 Áudio do microfone **nunca** é persistido (Lei 14).
 
 ## 4. IPC (Tauri commands e eventos)
@@ -400,6 +416,13 @@ Regras:
 - Structs com `#[serde(rename_all = "camelCase")]`.
 - Streams de alta frequência usam `tauri::ipc::Channel<T>`, não eventos globais.
 - Eventos globais: `library://changed` (payload `LibraryChange`); `audio://error` (payload `AppError`): emitido quando o dispositivo falha durante o medidor ou a performance; o stream já está parado. `queue://changed` (sem payload, a UI busca de novo): jobs ou fila mudaram (SPEC-016). `lyrics://changed` (payload: `songId`): a letra de uma música mudou (job, busca, edição) (SPEC-018).
+- **v0.4.0 (SPEC-021):**
+  - `queue://changed` também depois do `finish_performance` (a fila marca o item feito sem esperar o próximo `get_queue`);
+  - `lan://changed` (payload `LanInfo | null`) no start/stop/regenerar;
+  - `settings://changed` (payload `AppSettings`) depois de `update_settings` e de toda gravação interna de ajustes;
+  - `tv://closed` (sem payload): a janela `tv` fechou, e a execução em andamento foi abortada.
+- **Entre janelas (UI ↔ UI, `emitTo`, sem Rust):** `tv://command` (main → tv, `TvCommand`) e `tv://status` (tv → main, `TvStatus`, ~4 Hz). Os ticks ao vivo continuam por `Channel`, só na janela que chamou `start_performance` (a TV, quando aberta).
+- Janela `tv` (`tv.html`): capability `capabilities/tv.json` só com `core:event:default` + `core:window:allow-set-fullscreen`. Os comandos do app são globais.
 
 ## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
 

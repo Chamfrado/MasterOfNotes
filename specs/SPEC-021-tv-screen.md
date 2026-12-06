@@ -1,0 +1,79 @@
+# SPEC-021 — Tela da TV (segunda janela)
+
+Decisão: [ADR-0008](../docs/adr/ADR-0008-guide-vocal-tv-screen.md). Contrato: [contracts.md §4](../docs/architecture/contracts.md) + `ipc.ts` ("TV screen").
+
+## SPEC
+- **R1. Abrir e fechar** (Ajustes → **Tela da TV**, e um atalho na Fila):
+  - `open_tv_window()` cria a janela `tv` (`tv.html`) em tela cheia no 1º monitor que não é o principal, com `focused(false)` (o teclado fica no notebook);
+  - com um monitor só, erra com `single_monitor`: "Conecte a TV como tela estendida (Windows + P → Estender).";
+  - com a TV já aberta, só a traz para a frente;
+  - `close_tv_window()`; `tv_window_open()` → bool.
+- **R2. Ciclo de vida:**
+  - fechar a janela principal fecha a TV;
+  - a TV fechada por qualquer motivo: aborta a execução em andamento (nada gravado) e emite `tv://closed`;
+  - o notebook volta ao normal e avisa "A tela da TV foi fechada; a música foi interrompida.".
+- **R3. Capability `tv`:** só `core:event:default` e `core:window:allow-set-fullscreen` (Lei 09). Os comandos do app são globais (o Tauri só restringe por janela os comandos de plugin).
+- **R4. A janela da TV é dona da execução:**
+  - o `<video>` + `startVideoSync`, a contagem regressiva e `start/sync/finishPerformance` rodam lá;
+  - o Channel dos ticks (33 Hz) chega só nela;
+  - a voz guia (SPEC-020) toca na TV.
+- **R5. Comandos do notebook** (`tv://command`, `emitTo("tv")`):
+  - `play{songId, round}`;
+  - `pause`, `resume`;
+  - `end` (encerra e pontua já; < 50% tocado = treino, regra atual);
+  - `skip` (descarta sem gravar e vai para o próximo da fila);
+  - `exit` (descarta e volta ao "entre músicas");
+  - `volume{video?, guide?}`, `overlay`;
+  - `skipLyricsAnalysis`.
+- **R6. Status da TV** (`tv://status`, `emitTo("main")`), a ~4 Hz durante a música e a cada mudança de fase:
+  - `{phase, songId, timeMs, durationMs, score, competitive, reason, videoVolume, guideVolume, outcome?}`;
+  - fases: `between`, `countdown`, `playing`, `paused`, `analyzing`, `result`.
+- **R7. Estados da TV:**
+  - **cantando:** o vídeo em tela cheia + faixa de notas (`NoteLane`) + nota ao vivo (`PitchIndicator`) + placar (`ScoreBadge`) + linha da letra (`LyricsLine`). Os controles ficam só no notebook;
+  - **analisando:** "Analisando a letra…" com o progresso;
+  - **resultado:** o placar da música, só para mostrar (sem botões), mais o placar da noite (`NightScoreboard`, no modo fila). Fica 10 s na tela;
+  - **entre músicas:**
+    - o próximo da fila ("Próximo: <nome> — <música>");
+    - a contagem de 10 s e o início automático (`startQueueItem` → `play` local);
+    - o placar da noite;
+    - o QR do celular, só com o servidor ligado, que acompanha `lan://changed`;
+    - fila vazia → "Adicione músicas pelo notebook ou pelo celular." + QR.
+  - A TV sempre usa `data-tv=on` (texto grande) e segue `reducedMotion`, que acompanha `settings://changed`.
+- **R8. Notebook:**
+  - com a TV aberta, todo "Cantar" (Biblioteca, Música, Resultado, Fila, Sessões) manda `play` para a TV, em vez de abrir o Player local;
+  - barra remota fixa no `App` (fora do Player), enquanto a TV não estiver em `between`:
+    - música, tempo e placar;
+    - Pausar/Continuar, Pular, Encerrar e Sair;
+    - volume do vídeo e voz guia (com a confirmação de treino da SPEC-020 R7);
+    - "Pular análise da letra";
+    - status anunciado numa live region.
+  - a navegação continua livre;
+  - enquanto a TV canta, ficam desativados, com o motivo na tela: teste de vazamento, teste de latência, captura cantada da referência, "Cantar" fora da TV e "Preparar voz guia". Eles disputariam o microfone ou a CPU.
+  - `audio://error` aparece nas duas telas.
+- **R9. Faixa de notas e letra no Player, com e sem TV:**
+  - `NoteLane`: canvas desenhado por requestAnimationFrame a partir de `video.currentTime`, com as notas da referência e a nota cantada; o `rollLayout` sai do `Reference.tsx` para um módulo comum. Os ticks não re-renderizam a faixa (Lei 08);
+  - `LyricsLine`: a linha atual (`startMs ≤ t < endMs`) e a próxima, a partir de `getLyrics`;
+  - as duas seguem o modo de sobreposição atual (completo, compacto, oculto).
+- **R10. Nome:** o ajuste atual "Modo TV" (`tvMode`, só texto maior) passa a se chamar "Texto grande" na interface. O campo continua `tvMode`.
+- **R11. Desempenho (Lei 08):** tick → UI p95 ≤ 80 ms na janela da TV. A memória com as duas WebViews fica registrada em `docs/testing/performance-desktop.md`.
+
+Critérios:
+- **Um monitor:** dado um só monitor, então `open_tv_window` erra com `single_monitor`.
+- **TV fechada:** dada a TV fechada no meio, então a execução é abortada, nada é gravado, e o notebook recebe `tv://closed`.
+- **Fluxo completo:** dado o fluxo `play` → `pause` → `resume` → `end`, então a TV pontua e grava, e o notebook recebe o `outcome`.
+- **Fila:** dada a fila com 2 itens, quando o 1º termina, então a TV mostra o resultado e depois o próximo com a contagem, e começa sozinha.
+- **QR:** dado o servidor do celular desligado, então a TV não mostra QR; quando é ligado, o QR aparece sem recarregar.
+- **Bloqueios:** dada a TV cantando, então o teste de vazamento no notebook fica desativado com o motivo.
+
+## TASKS
+| ID | Tarefa | Dono | Status |
+|---|---|---|---|
+| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | todo |
+| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | todo |
+| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | todo |
+| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | todo |
+| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | todo |
+| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | todo |
+
+## STATUS
+- 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.

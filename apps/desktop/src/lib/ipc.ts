@@ -2,7 +2,7 @@
 // OWNER: Agent 0 (coordinator). Changes go through docs/architecture/contracts.md (Law 07).
 // Every function maps 1:1 to a #[tauri::command] with the snake_case name.
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** Error shape returned by every command. `message` is user-facing pt-BR. */
 export interface AppError {
@@ -69,6 +69,8 @@ export interface Song {
   sourceUrl?: string | null;
   /** Official clip whose voice gave the reference of a karaoke video (SPEC-016 R4). */
   referenceSourceUrl?: string | null;
+  /** Video time (ms) where the guide vocal's first sample plays; null/absent = no guide vocal (SPEC-020). */
+  guideOffsetMs?: number | null;
 }
 export interface ScanSummary {
   found: number;
@@ -248,9 +250,10 @@ export const startPerformance = (args: StartPerformance, onTick: (t: LiveTick) =
   ch.onmessage = onTick;
   return invoke<PerformanceStarted>("start_performance", { args, onTick: ch });
 };
-/** Call on play/pause/seeking/seeked and every ~250ms with video.currentTime (mediaTime). */
-export const syncPerformance = (videoTimeS: number, playing: boolean, seeked: boolean) =>
-  invoke<void>("sync_performance", { videoTimeS, playing, seeked });
+/** Call on play/pause/seeking/seeked and every ~250ms with video.currentTime (mediaTime).
+ * `guide`: the guide vocal is audible (volume > 0). The first `true` makes the run training and skips the lyrics analysis (SPEC-020 R8). */
+export const syncPerformance = (videoTimeS: number, playing: boolean, seeked: boolean, guide = false) =>
+  invoke<void>("sync_performance", { videoTimeS, playing, seeked, guide });
 /** With lyrics scoring on, the end-of-song analysis reports 0..1 progress (SPEC-018 R6); it can take several seconds. */
 export const finishPerformance = (onLyricsProgress?: (fraction: number) => void) => {
   const ch = new Channel<number>();
@@ -650,3 +653,83 @@ export const removeSpeechModel = () => invoke<void>("remove_speech_model");
 /** A song's lyrics changed (job, lookup, edit). Payload: songId. */
 export const onLyricsChanged = (cb: (songId: string) => void): Promise<UnlistenFn> =>
   listen<string>("lyrics://changed", (e) => cb(e.payload));
+
+// ---------- Guide vocal (SPEC-020, ADR-0008) ----------
+// The separated song voice, kept as app_data/guides/<songId>.m4a (never microphone audio).
+// Errors: not_found (no guide / unknown song), busy (another generation running or a lyrics run singing),
+// tools_missing (ffmpeg not installed: offer the YouTube tools install), source_unavailable (YouTube video gone),
+// no_voice (nothing to keep), audio_token_invalid, cancelled, analysis_failed.
+export interface GuideVocalProgress {
+  stage: "download" | "decode" | "separate" | "encode";
+  fraction: number; // 0..1 within the stage
+}
+/** AAC (.m4a) bytes, to play from a Blob URL in a hidden <audio> synced to the video. */
+export const getGuideVocal = (songId: string) => invoke<ArrayBuffer>("get_guide_vocal", { songId });
+/** Library songs: `audioToken` from uploadSongAudio. YouTube songs: null (the app downloads the source again). Returns the updated song. */
+export const prepareGuideVocal = (songId: string, audioToken: string | null, onProgress: (p: GuideVocalProgress) => void) => {
+  const ch = new Channel<GuideVocalProgress>();
+  ch.onmessage = onProgress;
+  return invoke<Song>("prepare_guide_vocal", { songId, audioToken, onProgress: ch });
+};
+export const deleteGuideVocal = (songId: string) => invoke<void>("delete_guide_vocal", { songId });
+export interface GuideVocalUsage {
+  count: number;
+  bytes: number;
+}
+export const getGuideVocalUsage = () => invoke<GuideVocalUsage>("get_guide_vocal_usage");
+export const deleteAllGuideVocals = () => invoke<void>("delete_all_guide_vocals");
+
+// ---------- TV screen: second window (SPEC-021, ADR-0008) ----------
+// The "tv" window owns the run (video, sync, ticks); the main window is a remote control.
+/** Fullscreen on the first non-primary monitor, without stealing focus. Errors: single_monitor. Already open: brings it to front. */
+export const openTvWindow = () => invoke<void>("open_tv_window");
+export const closeTvWindow = () => invoke<void>("close_tv_window");
+export const tvWindowOpen = () => invoke<boolean>("tv_window_open");
+export interface TvRound {
+  sessionId: number;
+  roundId: number;
+  participantId: number | null;
+  queue?: boolean;
+}
+/** main → tv. */
+export type TvCommand =
+  | { type: "play"; songId: string; round?: TvRound }
+  | { type: "pause" }
+  | { type: "resume" }
+  /** Finish and score now (under 50% played = training, the usual rule). */
+  | { type: "end" }
+  /** Discard without saving and go to the next queue item. */
+  | { type: "skip" }
+  /** Discard without saving and go back to "between songs". */
+  | { type: "exit" }
+  | { type: "volume"; video?: number; guide?: number }
+  | { type: "overlay" }
+  | { type: "skipLyricsAnalysis" };
+export type TvPhase = "between" | "countdown" | "playing" | "paused" | "analyzing" | "result";
+/** tv → main, ~4 Hz while singing and on every phase change. */
+export interface TvStatus {
+  phase: TvPhase;
+  songId: string | null;
+  timeMs: number;
+  durationMs: number | null;
+  score: number | null; // running score
+  competitive: boolean;
+  reason: string | null; // pt-BR, why training
+  videoVolume: number;
+  guideVolume: number;
+  outcome?: PerformanceOutcome; // once, when the run is finished
+}
+export const sendTvCommand = (c: TvCommand) => emitTo("tv", "tv://command", c);
+export const onTvCommand = (cb: (c: TvCommand) => void): Promise<UnlistenFn> =>
+  listen<TvCommand>("tv://command", (e) => cb(e.payload));
+export const sendTvStatus = (s: TvStatus) => emitTo("main", "tv://status", s);
+export const onTvStatus = (cb: (s: TvStatus) => void): Promise<UnlistenFn> =>
+  listen<TvStatus>("tv://status", (e) => cb(e.payload));
+/** The TV window closed (any reason); a run in progress was aborted and nothing was saved. */
+export const onTvClosed = (cb: () => void): Promise<UnlistenFn> => listen("tv://closed", () => cb());
+/** The phone server started, stopped or got a new code (SPEC-017). Payload: the current info or null (off). */
+export const onLanChanged = (cb: (info: LanInfo | null) => void): Promise<UnlistenFn> =>
+  listen<LanInfo | null>("lan://changed", (e) => cb(e.payload));
+/** Settings were updated (any window). Payload: the new settings. */
+export const onSettingsChanged = (cb: (s: AppSettings) => void): Promise<UnlistenFn> =>
+  listen<AppSettings>("settings://changed", (e) => cb(e.payload));
