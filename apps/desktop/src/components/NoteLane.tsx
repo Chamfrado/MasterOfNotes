@@ -1,7 +1,7 @@
 // SPEC-021 R9: the reference notes scrolling past a playhead, with the sung pitch as a trail.
 // Drawn by requestAnimationFrame from video.currentTime (the music clock); live ticks are read from a ref,
 // so they never re-render this component (Law 08).
-import { useEffect, useRef, type RefObject } from "react";
+import { memo, useEffect, useRef, type RefObject } from "react";
 import type { AppSettings, FeedbackLabel, LiveFeedback, LiveTick, RefNote } from "../lib/ipc";
 import { ROLL_BEFORE_MS, ROLL_PLAYHEAD, rollLayout, rollRange, rollX, rollY } from "../player/roll";
 
@@ -27,7 +27,8 @@ const toneVar: Record<FeedbackLabel, string> = {
   notDetected: "--color-muted",
 };
 
-export function NoteLane({
+// memo (QA Q17b): the Stage re-renders at 33 Hz on live ticks; the props are refs and state.
+export const NoteLane = memo(function NoteLane({
   video,
   notes,
   offsetMs,
@@ -87,4 +88,4 @@ export function NoteLane({
 
   if (!shown) return null;
   return <canvas ref={canvas} aria-hidden className={`pointer-events-none rounded-lg bg-bg/60 ${className}`} />;
-}
+});

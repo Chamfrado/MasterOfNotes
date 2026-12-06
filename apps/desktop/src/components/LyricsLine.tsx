@@ -1,6 +1,6 @@
 // SPEC-021 R9: the lyric line being sung and the next one, from the active lyrics (video time).
 // Follows video.currentTime by requestAnimationFrame and re-renders only when the line changes (Law 08).
-import { useEffect, useState, type RefObject } from "react";
+import { memo, useEffect, useState, type RefObject } from "react";
 import type { AppSettings, LyricLine } from "../lib/ipc";
 
 /** Index of the line under `tMs` (startMs ≤ t < endMs) and of the next line to start after `tMs`; -1 = none. */
@@ -14,7 +14,8 @@ export function lyricsAt(lines: LyricLine[], tMs: number): { current: number; ne
   return { current, next };
 }
 
-export function LyricsLine({
+// memo (QA Q17b): the Stage re-renders at 33 Hz on live ticks; the props are refs and state.
+export const LyricsLine = memo(function LyricsLine({
   video,
   lines,
   overlay,
@@ -53,4 +54,4 @@ export function LyricsLine({
       </p>
     </div>
   );
-}
+});

@@ -98,6 +98,8 @@ interface Db {
     lyricsReason?: string | null;
     /** sync_performance got guide = true (SPEC-020 R8). */
     guided?: boolean;
+    /** Window label that started the run (live.rs Running.owner, QA Q1). */
+    owner?: string;
   } | null;
   nextId: number;
   /** Every reference ever stored (history, R5); `activeRefs` maps song → its active one. */
@@ -262,6 +264,12 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
     // ---------- SPEC-015/016/017 helpers ----------
     /** A Rust-side app.emit: every page (window) of the context hears it (tauri-mock.ts). */
     const emit = (event: string, payload: unknown = null) => window.__E2E_EMIT__?.(event, payload);
+    /** Label of this page's window: the owner of the runs it starts (live.rs QA Q1). */
+    const me = () =>
+      (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWebview?.label ?? "main";
+    /** live.rs mine(): another window's run → no_performance, nothing changes. */
+    const otherOwner = (db: Db) => !!db.active && (db.active.owner ?? "main") !== me();
+    const notMine = () => fail("Nenhuma apresentação em andamento.", "no_performance");
     /** tx + `queue://changed` after the reply, like jobs.rs/queue.rs emitting on every change. */
     const changed = <T,>(fn: (db: Db) => T): T => {
       const out = tx(fn);
@@ -544,14 +552,16 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       start_performance: ({ args }) =>
         tx((db) => {
           const a = args as StartPerformance;
+          // live.rs claim(): another window's run keeps the microphone; the same window's is replaced.
+          if (otherOwner(db)) fail("A outra tela está usando o microfone.", "busy");
           // Same rules as live.rs start_performance (T-005-07): a capture runs alone and is never competitive.
           if (a.referenceCapture) {
             if (a.leakCheck || a.latencyProbe || a.roundId != null || a.participantId != null)
               fail("A gravação da referência roda sozinha: sem teste de vazamento, sonda, rodada ou participante.", "invalid_input");
-            db.active = { roundId: null, captureSongId: a.songId };
+            db.active = { roundId: null, captureSongId: a.songId, owner: me() };
             return { competitive: false, reason: "Gravação da referência: cante a melodia da música." };
           }
-          db.active = { roundId: a.roundId };
+          db.active = { roundId: a.roundId, owner: me() };
           // SPEC-018 R6: the mode only applies with active lyrics AND the speech model; otherwise lyricsReason.
           if (db.lyricsScoring === "off") return { competitive: true, reason: null, lyricsMode: "off", lyricsReason: null };
           // Coordinator rule (2026-12-05): lyrics mode also needs a passed leak check (same rule as player/leak.ts leakCheckState).
@@ -571,20 +581,24 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           const unvalidated = !lyricsReason && activeLyrics(db, a.songId)?.status !== "validated";
           const reason = unvalidated ? "A letra desta música ainda não foi validada: a apresentação é só treino." : null;
           const started = { competitive: !unvalidated, reason, lyricsMode, lyricsReason: lyricsReason ?? reason };
-          db.active = { roundId: a.roundId, songId: a.songId, ...started };
+          db.active = { roundId: a.roundId, songId: a.songId, ...started, owner: me() };
           return started;
         }),
       // SPEC-020 R8: the first guide = true makes the run training and skips the lyrics analysis.
       sync_performance: ({ guide }) => {
+        if (otherOwner(load())) notMine();
         if (guide === true) tx((db) => void (db.active && (db.active.guided = true)));
         return null;
       },
       // live.rs: during the analysis the run is already taken; abort only cancels the analysis (pitch-only run).
+      // `analyzing` is per page, so only the window that finishes can cancel its analysis (QA Q1).
       abort_performance: () => {
         if (analyzing) cancelled = true;
+        else if (otherOwner(load())) notMine();
         else tx((db) => void (db.active = null));
       },
       finish_performance: async ({ onLyricsProgress }) => {
+        if (otherOwner(load())) notMine();
         const guided = !!load().active?.guided;
         const mode = guided ? "off" : load().active?.lyricsMode;
         cancelled = false;
