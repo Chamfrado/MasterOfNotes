@@ -247,6 +247,42 @@ struct Tally {
     acc_p_sum: f64,
 }
 
+/// T-022-41: the sung pitch as drawn on screen (`LiveTick`'s `sungMidi`). A jump of about an
+/// octave (≥ 10 semitones, within 2 of whole octaves) from the last value shown is folded back
+/// to that octave unless the next value confirms it; then the new octave shows, one value late.
+/// Melody moves show at once; `None` (no voice) clears a pending jump. Display only: the score
+/// never sees it. Measured in docs/testing/scoring-accuracy.md (T-022-38).
+#[derive(Debug, Clone, Default)]
+pub struct OctaveHold {
+    last: Option<f32>,
+    pending: Option<f32>,
+}
+
+impl OctaveHold {
+    pub fn show(&mut self, midi: Option<f32>) -> Option<f32> {
+        let Some(m) = midi else {
+            self.pending = None;
+            return None;
+        };
+        let shown = match self.last {
+            Some(l)
+                if (m - l).abs() >= 10.0
+                    && (fold_to(f64::from(m), f64::from(l)) - f64::from(l)).abs() <= 2.0
+                    && !self.pending.is_some_and(|p| (p - m).abs() < 2.0) =>
+            {
+                self.pending = Some(m);
+                fold_to(f64::from(m), f64::from(l)) as f32
+            }
+            _ => {
+                self.pending = None;
+                m
+            }
+        };
+        self.last = Some(shown);
+        Some(shown)
+    }
+}
+
 /// Incremental scorer. Feed frames in time order with [`Scorer::push`]; call
 /// [`Scorer::finish`] at the end. Same frames ⇒ same result.
 pub struct Scorer {
@@ -926,6 +962,48 @@ mod tests {
 
     fn within(t: f64, a: f64, b: f64) -> bool {
         (a..b).contains(&t)
+    }
+
+    #[test]
+    fn octave_hold_drops_a_lone_octave_spike_and_shows_a_real_change_one_value_late() {
+        let mut h = OctaveHold::default();
+        let shown: Vec<Option<f32>> = [
+            Some(60.0),
+            Some(72.0), // a lone frame read an octave up
+            Some(60.2),
+            Some(67.0), // a fifth: melody, at once
+            Some(55.0), // an octave down, held…
+            Some(55.1), // …and confirmed
+            Some(55.0),
+            None,
+            Some(43.0), // after a gap, an octave again: held once
+            Some(43.0),
+            Some(54.0), // 11 st but 1 from the octave: held
+            Some(48.5), // 5.5 st: melody
+        ]
+        .into_iter()
+        .map(|m| h.show(m))
+        .collect();
+        let want = [
+            Some(60.0),
+            Some(60.0),
+            Some(60.2),
+            Some(67.0),
+            Some(67.0),
+            Some(55.1),
+            Some(55.0),
+            None,
+            Some(55.0),
+            Some(43.0),
+            Some(42.0),
+            Some(48.5),
+        ];
+        for (k, (g, w)) in shown.iter().zip(want).enumerate() {
+            assert!(
+                g.zip(w).is_none_or(|(g, w)| (g - w).abs() < 1e-4) && g.is_some() == w.is_some(),
+                "#{k}: {g:?} vs {w:?} ({shown:?})"
+            );
+        }
     }
 
     #[test]

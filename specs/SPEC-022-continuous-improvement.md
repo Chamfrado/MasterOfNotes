@@ -320,4 +320,8 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Proposta:**
     - histerese de oitava só na tela: picos de oitava de 5,9–11,6 para 0–2 por minuto, sem atraso de melodia;
     - opcional, `TICK_EVERY` 1: −10 ms em média, ao custo de IPC.
+- 2026-12-06, Agente 2: T-022-41 em `review` (`agent-2/improve-octavehold`, sobre `agent-2/improve-livelag`). Histerese de oitava só na tela.
+  - **O que faz:** `scoring_engine::OctaveHold` muda o `sungMidi` do `LiveTick` em `Session::on_frame`. Um salto de ~oitava (≥ 10 st, a até 2 st de oitavas inteiras) volta para a oitava do último valor mostrado, a não ser que o valor seguinte confirme.
+  - **Vozes reais a1–a4:** picos de oitava caem de 5,9–11,6 para 0–2 por minuto, e os picos > 100 c caem em a1, a2 e a4. O atraso não muda (80 ms da troca de nota até a tela).
+  - **Pontuação e resultado iguais:** golden 33/33, e o teste confere que só o `sungMidi` do tick muda.
 

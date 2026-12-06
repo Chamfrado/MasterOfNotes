@@ -12,7 +12,7 @@
 //! (MON_ACAPELLA_DIR = local CC a cappellas aN.f32, mono 44.1 kHz, never committed; optional).
 
 use audio_engine::{AnalysisFrame, CaptureConfig, analyze_packets, window_len};
-use scoring_engine::{Difficulty, MelodyReference, Note, Scorer, VoiceFrame};
+use scoring_engine::{Difficulty, MelodyReference, Note, OctaveHold, Scorer, VoiceFrame};
 use std::f64::consts::TAU;
 
 /// performance.rs `TICK_EVERY`.
@@ -77,34 +77,11 @@ fn ticks(
         .collect()
 }
 
-/// Display-only octave hysteresis on top of the ticks: a value about an octave (or more) from
-/// the last one shown is folded back to it, unless the next tick confirms the new octave (then it
-/// shows from that tick on, one tick late).
+/// The production display hysteresis (`OctaveHold`, T-022-41) over the ticks.
 fn octave_hold(t: &[(f64, usize, Option<f64>)]) -> Vec<(f64, usize, Option<f64>)> {
-    let mut last: Option<f64> = None;
-    let mut pending: Option<f64> = None;
+    let mut hold = OctaveHold::default();
     t.iter()
-        .map(|&(at, i, v)| {
-            let shown = v.map(|v| match last {
-                // An octave-ish jump (≥ 10 st, within 2 st of whole octaves); melody moves
-                // smaller than that show at once.
-                Some(l) if (v - l).abs() >= 10.0 && (fold_to(v, l) - l).abs() <= 2.0 => {
-                    // Confirmed when the previous tick already jumped to this octave too.
-                    if pending.is_some_and(|p| (p - v).abs() < 2.0) {
-                        v
-                    } else {
-                        pending = Some(v);
-                        fold_to(v, l)
-                    }
-                }
-                _ => v,
-            });
-            if shown == v {
-                pending = None;
-            }
-            last = shown.or(last);
-            (at, i, shown)
-        })
+        .map(|&(at, i, v)| (at, i, hold.show(v.map(|v| v as f32)).map(f64::from)))
         .collect()
 }
 
@@ -209,7 +186,7 @@ const VARIANTS: [(&str, usize, bool); 4] = [
     ("hoje: mediana ±2", 2, false),
     ("provisória: bruta", 0, false),
     ("mediana ±1", 1, false),
-    ("mediana ±2 + histerese de oitava na tela", 2, true),
+    ("mediana ±2 + OctaveHold (produção, T-022-41)", 2, true),
 ];
 
 #[test]
