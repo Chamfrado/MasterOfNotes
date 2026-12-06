@@ -56,6 +56,8 @@ describe("Mic", () => {
   it("replaces the meter with the error when the device is lost", async () => {
     renderMic();
     await screen.findByRole("meter");
+    // The listener is registered by an effect that may run after the meter shows (flaky on CI).
+    await vi.waitFor(() => expect(ipc.onAudioError).toHaveBeenCalled());
     const onError = vi.mocked(ipc.onAudioError).mock.calls[0][0];
     act(() => onError({ code: "audio_device", message: "Problema com o microfone: desconectado." }));
     expect(screen.getByText("Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");
