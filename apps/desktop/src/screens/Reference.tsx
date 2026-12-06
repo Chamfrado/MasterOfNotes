@@ -394,10 +394,13 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
                   Desfazer
                 </Button>
               )}
-              {canAutoAlign && (
+              {canAutoAlign ? (
                 <Button disabled={busy || align != null} onClick={() => autoAlign(ref)}>
                   Alinhar automaticamente
                 </Button>
+              ) : (
+                // UX-10: say why the button is not here.
+                <p className="text-sm text-muted">Músicas do YouTube já vêm alinhadas ao vídeo. Para um ajuste fino, use o atraso das notas.</p>
               )}
             </div>
             <hr className="border-line" />

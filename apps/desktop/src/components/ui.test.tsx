@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -130,7 +130,26 @@ describe("Toast", () => {
     await userEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
-  it("announces errors in an alert region", async () => {
+  it("UX-17: a toast with an action stays until used, and the action runs once", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const onClick = vi.fn();
+    function WithAction() {
+      const toast = useToast();
+      return <Button onClick={() => toast("Versão 0.5.0 disponível.", "info", { label: "Ver atualização", onClick })}>avisar</Button>;
+    }
+    render(
+      <ToastProvider>
+        <WithAction />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "avisar" }));
+    await act(() => vi.advanceTimersByTimeAsync(30_000)); // no timeout to race
+    await userEvent.click(screen.getByRole("button", { name: "Ver atualização" }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Versão 0.5.0 disponível.")).toBeNull();
+    vi.useRealTimers();
+  });
+    it("announces errors in an alert region", async () => {
     render(
       <ToastProvider>
         <Trigger tone="error" />

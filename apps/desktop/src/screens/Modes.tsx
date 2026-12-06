@@ -4,9 +4,11 @@ import { listSessions, type GameMode } from "../lib/ipc";
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
 
-const modes: { mode: GameMode; text: string }[] = [
-  { mode: "solo", text: "Uma música, sua nota e seus recordes." },
-  { mode: "party", text: "Várias pessoas se revezam; vence a melhor média." },
+// UX-12: say when to use each; the queue (the free night) is here too, not only in the menu.
+const modes: { mode: GameMode | "queue"; text: string }[] = [
+  { mode: "queue", text: "Noite livre: cada um põe sua música, pelo notebook ou pelo celular." },
+  { mode: "party", text: "Rodadas sorteadas, placar e vencedor: vence a melhor média." },
+  { mode: "solo", text: "Uma música com o seu nome: registra quem cantou, para os recordes pessoais." },
   { mode: "duel", text: "Duas vozes, a mesma música, um vencedor." },
   { mode: "challenge", text: "Uma sequência de músicas e uma meta de média." },
 ];
@@ -61,7 +63,7 @@ export function Modes() {
           <li key={mode}>
             <button
               type="button"
-              onClick={() => navigate({ name: "new-session", mode })}
+              onClick={() => navigate(mode === "queue" ? { name: "queue" } : { name: "new-session", mode })}
               className="flex min-h-40 w-full cursor-pointer flex-col items-start justify-end gap-2 rounded-xl border border-line bg-surface p-8 text-left shadow-card transition-transform duration-(--duration-base) ease-out hover:-translate-y-1 focus-visible:-translate-y-1"
             >
               <span className="font-display text-4xl font-bold">{modeLabel[mode]}</span>

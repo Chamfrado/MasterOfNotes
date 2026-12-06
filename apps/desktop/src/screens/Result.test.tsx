@@ -62,6 +62,9 @@ describe("Result", () => {
     expect(screen.getByText(/40 de 50 notas/)).toBeInTheDocument();
     expect(screen.getByText("Afinação").nextElementSibling).toHaveTextContent("90%"); // 0..1 shown as %
     expect(screen.getByText("Cobertura").nextElementSibling).toHaveTextContent("60%");
+    expect(screen.getByText("quanto da melodia você cantou")).toBeInTheDocument(); // UX-14
+    expect(screen.getByRole("button", { name: "Cantar de novo" })).toHaveFocus(); // UX-13
+    expect(screen.getByRole("button", { name: "Ver ranking" })).toBeInTheDocument();
   });
 
   it("no reference: reason, import shortcut and exploratory metrics out of the ranking", async () => {
@@ -81,6 +84,7 @@ describe("Result", () => {
     expect(screen.getByText("62%")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
     expect(screen.queryByText(/pontos/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver ranking" })).toBeNull(); // UX-13: no score, nothing to rank
   });
 
   it("practice run: badge, the backend reason and no shortcut when singing again is the fix", async () => {

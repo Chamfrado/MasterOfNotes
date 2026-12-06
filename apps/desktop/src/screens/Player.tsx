@@ -36,9 +36,9 @@ import { useAsync } from "../useAsync";
 const COUNTDOWN_S = 3;
 const SEEK_STEP_S = 5;
 const VOLUME_STEP = 0.05;
-const GUIDE_ON = 0.5;
+const GUIDE_ON = 0.5; // G turns the guide vocal on at 50% (SPEC-020 R7)
 const PLAY_FAILED = "O vídeo não começou a tocar. Saia e tente de novo.";
-const RESUME_FAILED = "O vídeo não voltou a tocar. Clique em Continuar para tentar de novo."; // G turns the guide vocal on at 50% (SPEC-020 R7)
+const RESUME_FAILED = "O vídeo não voltou a tocar. Clique em Continuar para tentar de novo.";
 const CONTROLS_HIDE_MS = 3000;
 export const CODEC_HINT =
   "Este vídeo não pode ser reproduzido (formato ou codec não suportado). Converta para MP4 com vídeo H.264 e áudio AAC.";
@@ -513,8 +513,15 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           updateSong(song.id, { durationMs, playable: "yes" }).catch(warn("update_song"));
         }}
         onError={() => {
-          dispatch({ type: "FAIL", message: CODEC_HINT });
-          updateSong(song.id, { playable: "no" }).catch(warn("update_song"));
+          // T-022-14: a file that is gone (e.g. an external drive) is not "incompatible": Rust refuses to mark it and says why.
+          updateSong(song.id, { playable: "no" }).then(
+            () => dispatch({ type: "FAIL", message: CODEC_HINT }),
+            (e: unknown) => {
+              if ((e as { code?: unknown } | null)?.code === "song_file_missing") return dispatch({ type: "FAIL", message: errorMessage(e) });
+              warn("update_song")(e);
+              dispatch({ type: "FAIL", message: CODEC_HINT });
+            },
+          );
         }}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onPlay={() => {
@@ -607,7 +614,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" onClick={togglePause} autoFocus={state.status === "paused"}>
-              {state.status === "playing" ? "Pausar" : "Continuar"}
+              {state.status === "playing" ? "Pausar (Espaço)" : "Continuar (Espaço)"}
             </Button>
             <label className="flex items-center gap-3 px-2">
               <span className="text-sm text-muted">Volume</span>
@@ -667,6 +674,8 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
                 <Button variant="primary" size="lg" autoFocus onClick={start}>
                   {leakPending || refShortcut ? "Começar como treino" : "Começar"}
                 </Button>
+                {/* UX-15: the keyboard shortcuts, said once before singing. */}
+                <p className="text-sm text-muted">Espaço pausa · ← → pulam 5 s · ↑ ↓ volume · H painel · F tela cheia · Esc sai</p>
               </>
             )}
             {state.status === "error" && (

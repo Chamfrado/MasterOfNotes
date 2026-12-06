@@ -153,19 +153,13 @@ describe("Library", () => {
     expect(await screen.findByText("Voltou")).toBeInTheDocument();
   });
 
-  it("edits title and artist through updateSong", async () => {
+  it("UX-19: each card has 'Detalhes' (the song page edits title and artist), besides the clickable title", async () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([song({ id: "1", title: "Velho" })]);
     vi.mocked(ipc.getSettings).mockResolvedValue(settings("C:/k"));
-    vi.mocked(ipc.updateSong).mockResolvedValue(song({ id: "1", title: "Novo" }));
     renderLibrary();
-    await userEvent.click(await screen.findByRole("button", { name: "Editar Velho" }));
-    const title = screen.getByRole("textbox", { name: "Título" });
-    await userEvent.clear(title);
-    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
-    await userEvent.type(title, "Novo");
-    await userEvent.type(screen.getByRole("textbox", { name: "Artista" }), "Ana");
-    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    expect(ipc.updateSong).toHaveBeenCalledWith("1", { title: "Novo", artist: "Ana" });
+    await userEvent.click(await screen.findByRole("button", { name: "Detalhes: Velho" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "song", songId: "1" });
+    expect(screen.queryByRole("button", { name: /^Editar/ })).toBeNull();
   });
 });
 

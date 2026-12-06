@@ -275,12 +275,18 @@ export function Dialog({
 
 // ---------- Toast ----------
 type ToastTone = "info" | "success" | "error";
+/** UX-17: a toast can carry one action; such a toast stays until used or closed (no timeout to race, WCAG 2.2.1). */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 interface ToastItem {
   id: number;
   tone: ToastTone;
   text: string;
+  action?: ToastAction;
 }
-const ToastContext = createContext<(text: string, tone?: ToastTone) => void>(() => {});
+const ToastContext = createContext<(text: string, tone?: ToastTone, action?: ToastAction) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
 const TOAST_MS = 6000;
@@ -289,10 +295,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const nextId = useRef(0);
   const dismiss = useCallback((id: number) => setItems((xs) => xs.filter((t) => t.id !== id)), []);
   const push = useCallback(
-    (text: string, tone: ToastTone = "info") => {
+    (text: string, tone: ToastTone = "info", action?: ToastAction) => {
       const id = nextId.current++;
-      setItems((xs) => [...xs, { id, tone, text }]);
-      setTimeout(() => dismiss(id), TOAST_MS);
+      setItems((xs) => [...xs, { id, tone, text, action }]);
+      if (!action) setTimeout(() => dismiss(id), TOAST_MS);
     },
     [dismiss],
   );
@@ -317,6 +323,17 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: (id: numbe
     <div className="pointer-events-auto flex animate-enter items-center gap-3 overflow-hidden rounded-md border border-line bg-surface-2 py-3 pr-2 pl-0 shadow-card">
       <span aria-hidden className={cx("w-1.5 self-stretch", bar)} />
       <p className="flex-1">{item.text}</p>
+      {item.action && (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            onDismiss(item.id);
+            item.action?.onClick();
+          }}
+        >
+          {item.action.label}
+        </Button>
+      )}
       <Button variant="ghost" aria-label="Fechar aviso" onClick={() => onDismiss(item.id)}>
         ✕
       </Button>

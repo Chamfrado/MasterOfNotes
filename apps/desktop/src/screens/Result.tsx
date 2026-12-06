@@ -60,17 +60,19 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             <p className="text-xl font-semibold text-success">Novo recorde pessoal!</p>
           )}
           <dl className="grid w-full max-w-3xl grid-cols-2 gap-4 md:grid-cols-4">
+            {/* UX-14: a plain line under each component. */}
             {(
               [
-                ["Afinação", r.pitch],
-                ["Ritmo", r.rhythm],
-                ["Sustentação", r.sustain],
-                ["Cobertura", r.coverage],
+                ["Afinação", r.pitch, "quão perto da nota"],
+                ["Ritmo", r.rhythm, "no tempo certo"],
+                ["Sustentação", r.sustain, "segurou a nota"],
+                ["Cobertura", r.coverage, "quanto da melodia você cantou"],
               ] as const
-            ).map(([label, v]) => (
+            ).map(([label, v, help]) => (
               <Card key={label} className="flex flex-col gap-1 p-4">
                 <dt className="text-sm text-muted">{label}</dt>
                 <dd className="font-display text-3xl font-bold tabular-nums">{percent.format(v)}</dd>{/* components are 0..1 (scorer.rs) */}
+                <dd className="text-sm text-muted">{help}</dd>
               </Card>
             ))}
           </dl>
@@ -134,13 +136,16 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             Voltar para a partida
           </Button>
         ) : (
-          <Button variant="primary" size="lg" onClick={() => replace({ name: "player", songId })}>
+          // UX-13: the main action takes the focus, as in the queue and session cases.
+          <Button variant="primary" size="lg" autoFocus onClick={() => replace({ name: "player", songId })}>
             Cantar de novo
           </Button>
         )}
-        <Button size="lg" onClick={() => navigate({ name: "ranking", songId, lyricsMode: r?.lyrics?.mode ?? "off" })}>
-          Ver ranking
-        </Button>
+        {r && ( // without a score there is no ranking to see
+          <Button size="lg" onClick={() => navigate({ name: "ranking", songId, lyricsMode: r.lyrics?.mode ?? "off" })}>
+            Ver ranking
+          </Button>
+        )}
         <Button size="lg" variant="ghost" onClick={() => navigate({ name: "library" })}>
           Outra música
         </Button>

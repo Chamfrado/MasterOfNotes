@@ -526,6 +526,7 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     expect(await screen.findByRole("slider", { name: "Atraso das notas" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Ajuste fino do atraso" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Alinhar automaticamente" })).not.toBeInTheDocument();
+    expect(screen.getByText("Músicas do YouTube já vêm alinhadas ao vídeo. Para um ajuste fino, use o atraso das notas.")).toBeInTheDocument(); // UX-10
   });
 
   it("says so when the current offset already matches", async () => {

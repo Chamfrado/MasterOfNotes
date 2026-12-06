@@ -1,7 +1,7 @@
 // SPEC-010 T-010-04: settings. Each change is persisted by Rust (update_settings validates ranges/enums).
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { difficultyOptions, formatMB } from "../components/game";
 import { lyricsModeText } from "../components/lyrics";
 import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, BROWSER_FAILED, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
@@ -37,13 +37,42 @@ type SettingsSection = NonNullable<Extract<Route, { name: "settings" }>["section
 
 export function Settings({ section }: { section?: SettingsSection }) {
   const [load, reload] = useAsync(getSettings, []);
+  const page = useRef<HTMLDivElement>(null);
   return (
     <div className="flex max-w-4xl flex-col gap-8">
       <h1 className="font-display text-5xl font-bold">Ajustes</h1>
       {load.status === "loading" && <LoadingState />}
       {load.status === "error" && <ErrorState title="Não foi possível carregar os ajustes" error={load.error} onRetry={reload} />}
-      {load.status === "ready" && <Form initial={load.data} section={section} />}
+      {load.status === "ready" && (
+        <div ref={page} className="flex flex-col gap-8">
+          <PageIndex root={page} />
+          <Form initial={load.data} section={section} />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** UX-16: ten cards on one page get an index; it is read from the cards' own headings, so it never goes stale. */
+function PageIndex({ root }: { root: RefObject<HTMLElement | null> }) {
+  const [headings, setHeadings] = useState<HTMLElement[]>([]);
+  useEffect(() => setHeadings([...(root.current?.querySelectorAll<HTMLElement>("h2") ?? [])]), []);
+  const go = (h: HTMLElement) => {
+    if (!h.hasAttribute("tabindex")) h.tabIndex = -1; // focusable by script only
+    h.focus();
+  };
+  return (
+    <nav aria-label="Seções dos ajustes">
+      <ul className="flex flex-wrap gap-2">
+        {headings.map((h) => (
+          <li key={h.textContent}>
+            <Button variant="ghost" onClick={() => go(h)}>
+              {h.textContent}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

@@ -211,6 +211,17 @@ describe("Settings", () => {
   });
 });
 
+describe("Settings → index (UX-16)", () => {
+  it("lists the sections from their own headings; a click takes the keyboard to that section", async () => {
+    wrap(<Settings />);
+    const index = await screen.findByRole("navigation", { name: "Seções dos ajustes" });
+    const names = (await within(index).findAllByRole("button")).map((b) => b.textContent);
+    expect(names).toEqual(expect.arrayContaining(["Jogo", "Tela e acessibilidade", "Referência automática", "YouTube", "Tela da TV"]));
+    await userEvent.click(within(index).getByRole("button", { name: "YouTube" }));
+    expect(screen.getByRole("heading", { level: 2, name: "YouTube" })).toHaveFocus();
+  });
+});
+
 describe("Home update consent", () => {
   it("asks once; yes turns on autoCheckUpdates", async () => {
     vi.mocked(ipc.updateSettings).mockResolvedValue({ ...base, autoCheckUpdates: true, updateConsentAsked: true });

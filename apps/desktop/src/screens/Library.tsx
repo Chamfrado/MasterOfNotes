@@ -55,7 +55,6 @@ export function Library() {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [scanning, setScanning] = useState(false);
-  const [editing, setEditing] = useState<Song | null>(null);
   const [addingYoutube, setAddingYoutube] = useState(false);
 
   // R7: watcher events refresh the list without restarting anything.
@@ -180,7 +179,7 @@ export function Library() {
             <ul className={view === "grid" ? "grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4" : "flex flex-col gap-2"}>
               {visible.map((s) => (
                 <li key={s.id}>
-                  <SongItem song={s} compact={view === "list"} onEdit={() => setEditing(s)} />
+                  <SongItem song={s} compact={view === "list"} />
                 </li>
               ))}
             </ul>
@@ -198,19 +197,11 @@ export function Library() {
         }}
         onClose={() => setAddingYoutube(false)}
       />
-      <EditSongDialog
-        song={editing}
-        onClose={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null);
-          reloadSongs();
-        }}
-      />
     </div>
   );
 }
 
-function SongItem({ song, compact, onEdit }: { song: Song; compact: boolean; onEdit: () => void }) {
+function SongItem({ song, compact }: { song: Song; compact: boolean }) {
   const { navigate } = useNav();
   const ref = referenceLabel[song.referenceStatus];
   const duration = formatDuration(song.durationMs);
@@ -247,8 +238,9 @@ function SongItem({ song, compact, onEdit }: { song: Song; compact: boolean; onE
           <Button variant="ghost" onClick={() => navigate({ name: "reference", songId: song.id })} aria-label={`Referência de ${song.title}`}>
             Referência
           </Button>
-          <Button variant="ghost" onClick={onEdit} aria-label={`Editar ${song.title}`}>
-            Editar
+          {/* UX-19: the song page already edits title and artist; here, a visible way to it besides the title. */}
+          <Button variant="ghost" onClick={() => navigate({ name: "song", songId: song.id })} aria-label={`Detalhes: ${song.title}`}>
+            Detalhes
           </Button>
         </div>
       </div>
@@ -283,26 +275,6 @@ export function useSongEdit(song: Song | null, onSaved: (updated: Song) => void)
     }
   };
   return { title, setTitle, artist, setArtist, titleError, changed, saving, save };
-}
-
-function EditSongDialog({ song, onClose, onSaved }: { song: Song | null; onClose: () => void; onSaved: () => void }) {
-  const { title, setTitle, artist, setArtist, titleError, saving, save } = useSongEdit(song, onSaved);
-  return (
-    <Dialog open={song != null} onClose={onClose} title="Editar música">
-      <form onSubmit={save} className="flex flex-col gap-5">
-        <Input label="Título" readOnly={saving} value={title} onChange={(e) => setTitle(e.currentTarget.value)} error={titleError} required />
-        <Input label="Artista" hint="Opcional" readOnly={saving} value={artist} onChange={(e) => setArtist(e.currentTarget.value)} />
-        <div className="flex justify-end gap-3">
-          <Button variant="ghost" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" variant="primary" disabled={saving || !!titleError}>
-            Salvar
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
 }
 
 /** SPEC-015 R5 + SPEC-016 R4: save a YouTube video in the library (search or link); a karaoke result asks for the official clip. */

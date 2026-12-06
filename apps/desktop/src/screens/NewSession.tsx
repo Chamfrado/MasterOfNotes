@@ -149,7 +149,7 @@ function Form({ mode, initialPeople, songs }: { mode: GameMode; initialPeople: P
               <legend className="mb-2 font-semibold">Ordem das rodadas</legend>
               {(
                 [
-                  ["shuffle", "Sorteada (reproduzível)"],
+                  ["shuffle", "Sorteada"],
                   ["manual", "Na ordem em que escolhi cantores e músicas"],
                 ] as const
               ).map(([value, label]) => (
@@ -168,7 +168,7 @@ function Form({ mode, initialPeople, songs }: { mode: GameMode; initialPeople: P
             </fieldset>
             <Input
               label="Mínimo de rodadas para entrar no ranking"
-              hint="Vazio = o menor número de rodadas atribuído a um cantor."
+              hint="Deixe vazio para contar quem cantou menos vezes."
               inputMode="numeric"
               value={f.minRounds}
               onChange={(e) => setF({ ...f, minRounds: e.currentTarget.value })}
