@@ -12,7 +12,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - A **voz soprosa** (com muito ar) não é mais lida uma oitava abaixo, e o painel mostra a nota na oitava certa.
   - A sincronia entre o vídeo e o microfone ficou mais precisa: o app passa a acompanhar várias medições durante a música, em vez de confiar na primeira.
   - Cliques de teclado não contam mais como voz. Antes, eles podiam acender o aviso de vazamento e reprovar o teste de vazamento sem motivo.
-  - A nota final pode sair um pouco acima da pontuação parcial mostrada durante a música, porque essa correção é feita no fim.
+  - **Cantar a música inteira em outro tom** custa só na afinação: o app mede o ritmo e a sustentação no seu tom. Meio tom acima ou abaixo, cantando bem, fica perto de 50 no Normal (antes, cerca de 30). Errar notas soltas continua custando ritmo e sustentação.
+  - A nota final pode sair um pouco acima da pontuação parcial mostrada durante a música, porque essas duas correções são feitas no fim.
   - Quem canta **sempre** um pouco atrasado também ganha um pouco, porque abaixo de 40 ms o app não distingue esse atraso do dele. Quem entra sempre uns 150 ms atrasado sobe uns 6 a 7 pontos.
 - **As notas antigas não mudam.**
   - Nenhuma nota é recalculada ou apagada. As notas antigas ficam no histórico da música (**Suas apresentações**) com o selo **Versão anterior**.
@@ -20,6 +21,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - Uma partida ou noite de fila começada antes de atualizar e continuada depois mistura notas das duas versões no placar. Um Duelo em que cada lado cantou numa versão fica sem vencedor.
 
 ### Melhorado
+- **Telas mais claras para quem começa:**
+  - a referência melódica vazia oferece **Gerar automaticamente** (recomendado), **Gravar cantando** e **Importar arquivo**, e a referência gerada aparece como **Referência a conferir**;
+  - o ajuste passa a se chamar **atraso das notas**, e validar a referência é um clique só;
+  - antes de cantar, a tela diz quando a apresentação não vai valer nota; **Esc** no meio da música pergunta antes de sair sem salvar;
+  - a instalação do modelo de separação ficou em passos, com os detalhes técnicos recolhidos;
+  - os botões da barra da Tela da TV dizem o que acontece com a nota ("Terminar e ver a nota", "Pular (sem nota)", "Sair (sem nota)").
+- **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas.
 - **Voz guia de clipe:** nas músicas do YouTube de karaokê preparadas com o clipe oficial, ajustar à mão o **atraso das notas** agora leva a voz guia junto. Antes, ela ficava fora do tempo das notas.
 
 ### Segurança
