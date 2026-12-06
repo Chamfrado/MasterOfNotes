@@ -1,8 +1,16 @@
 //! YIN fundamental-frequency estimator (de Cheveigné & Kawahara, 2002).
 //! Steps: difference function → cumulative mean normalized difference (CMND) →
-//! absolute threshold (global minimum as fallback) → parabolic interpolation.
+//! absolute threshold (else the first dip near the global minimum) → parabolic interpolation.
 
 use crate::{MAX_F0_HZ, MIN_CONFIDENCE, MIN_F0_HZ, YIN_THRESHOLD};
+
+/// T-022-01: without a dip under the threshold, the first dip within this factor of the
+/// global minimum is the period (noise flattens the CMND, and its global minimum then often
+/// lands on 2 or 3 periods: an octave or more down). Measured in docs/testing/pitch-robustness.md.
+const SUBHARMONIC_MARGIN: f32 = 1.5;
+/// T-022-10: a dip this deep is a period beyond doubt (a clean tone: float noise alone
+/// decides which of its multiples is deepest).
+const EXACT_PERIOD: f32 = 0.01;
 
 pub(crate) struct Yin {
     sample_rate: f32,
@@ -48,17 +56,42 @@ impl Yin {
         }
 
         let c = &self.cmnd;
-        let mut tau = match (self.tau_min..=self.tau_max).find(|&t| c[t] < YIN_THRESHOLD) {
-            Some(t) => t,
-            None => (self.tau_min..=self.tau_max)
-                .min_by(|&a, &b| c[a].total_cmp(&c[b]))
-                .unwrap_or(self.tau_min),
+        let global = (self.tau_min..=self.tau_max)
+            .min_by(|&a, &b| c[a].total_cmp(&c[b]))
+            .unwrap_or(self.tau_min);
+        let near_global = c[global] * SUBHARMONIC_MARGIN;
+        // T-022-10: a clear period shorter than the range (bottom under `tau_min`).
+        let short = (2..self.tau_min)
+            .find(|&t| c[t] <= YIN_THRESHOLD)
+            .map(|mut t| {
+                while t < self.tau_max && c[t + 1] < c[t] {
+                    t += 1;
+                }
+                t
+            })
+            .filter(|&t| t < self.tau_min);
+        let threshold = match short {
+            // Nearly as deep as anything in range: that is the period (a key's ring, a beep),
+            // and its in-range multiples would read it as a voice.
+            Some(t) if c[t] <= near_global.max(EXACT_PERIOD) => {
+                return (None, (1.0 - c[t]).clamp(0.0, 1.0));
+            }
+            // Far shallower: a strong upper harmonic of an in-range period, whose fractions
+            // also dip under the threshold. The period is the first dip clearly deeper than
+            // it. Measured on a real voice: dips at 1/3 and 2/3 of the period (~0.1) against
+            // ~0.002 at the period, which the plain threshold read a fifth up.
+            Some(t) => c[t] / SUBHARMONIC_MARGIN,
+            // No dip under the threshold (breathy or noisy voice): the first dip nearly as
+            // deep as the global minimum, never a later multiple of it.
+            None => YIN_THRESHOLD.max(near_global),
         };
+        let mut tau = (self.tau_min..=self.tau_max)
+            .find(|&t| c[t] <= threshold)
+            .unwrap_or(global);
         // Walk down to the bottom of the dip that crossed the threshold.
         while tau < self.tau_max && c[tau + 1] < c[tau] {
             tau += 1;
         }
-
         let (a, b, cc) = (c[tau - 1], c[tau], c[tau + 1]);
         let denom = a - 2.0 * b + cc;
         let shift = if denom.abs() > f32::EPSILON {

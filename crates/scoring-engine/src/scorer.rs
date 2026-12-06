@@ -36,7 +36,8 @@ use crate::MelodyReference;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-pub const ALGORITHM_VERSION: u32 = 5;
+/// 6 (T-022-01): v5 rules over the YIN with the subharmonic fallback fix (audio-engine).
+pub const ALGORITHM_VERSION: u32 = 6;
 
 /// Frame period of the analysis (contract: one frame every 10 ms).
 const HOP_MS: f64 = 10.0;
