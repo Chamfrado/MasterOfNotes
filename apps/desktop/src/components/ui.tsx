@@ -314,12 +314,26 @@ const TOAST_MS = 6000;
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
-  const dismiss = useCallback((id: number) => setItems((xs) => xs.filter((t) => t.id !== id)), []);
+  // Auto-dismiss timers by toast id: cleared on a manual dismiss and when the provider goes away, so no setState lands
+  // after unmount (it crashed the test environment's teardown: "window is not defined").
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach(clearTimeout);
+      pending.clear();
+    };
+  }, []);
+  const dismiss = useCallback((id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setItems((xs) => xs.filter((t) => t.id !== id));
+  }, []);
   const push = useCallback(
     (text: string, tone: ToastTone = "info", action?: ToastAction) => {
       const id = nextId.current++;
       setItems((xs) => [...xs, { id, tone, text, action }]);
-      if (!action) setTimeout(() => dismiss(id), TOAST_MS);
+      if (!action) timers.current.set(id, setTimeout(() => dismiss(id), TOAST_MS));
     },
     [dismiss],
   );

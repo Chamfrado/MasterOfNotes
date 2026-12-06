@@ -163,6 +163,25 @@ describe("Toast", () => {
     expect(screen.queryByText("Versão 0.5.0 disponível.")).toBeNull();
     vi.useRealTimers();
   });
+    it("clears its auto-dismiss timers on unmount: no state update after the provider is gone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const clear = vi.spyOn(globalThis, "clearTimeout");
+    const { unmount } = render(
+      <ToastProvider>
+        <Trigger tone="info" />
+      </ToastProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "disparar" }));
+    const before = clear.mock.calls.length;
+    unmount();
+    expect(clear.mock.calls.length).toBeGreaterThan(before); // the toast's pending timer was cleared with the provider
+    await act(() => vi.advanceTimersByTimeAsync(10_000)); // nothing left to fire into an unmounted tree
+    expect(error).not.toHaveBeenCalled();
+    clear.mockRestore();
+    error.mockRestore();
+    vi.useRealTimers();
+  });
     it("announces errors in an alert region", async () => {
     render(
       <ToastProvider>
