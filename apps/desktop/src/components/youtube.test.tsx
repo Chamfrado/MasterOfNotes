@@ -89,6 +89,22 @@ describe("YoutubeFinder", () => {
     expect(search).toHaveBeenCalledTimes(1);
   });
 
+  it("T-022-32: a search keeps the keyboard focus on a desktop; only a touch screen lets go of it (MOB-12)", async () => {
+    const search = vi.fn().mockResolvedValue([]);
+    const { unmount } = render(<YoutubeFinder search={search} onPick={vi.fn()} />);
+    const box = screen.getByLabelText("Buscar no YouTube ou colar um link");
+    await userEvent.type(box, "canção{Enter}");
+    expect(box).toHaveFocus(); // mouse + keyboard: nothing to close
+    unmount();
+
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)" }));
+    render(<YoutubeFinder search={search} onPick={vi.fn()} />);
+    const touch = screen.getByLabelText("Buscar no YouTube ou colar um link");
+    await userEvent.type(touch, "canção{Enter}");
+    expect(touch).not.toHaveFocus(); // the phone's keyboard closes
+    vi.unstubAllGlobals();
+  });
+
   it("shows the backend error as an alert", async () => {
     const search = vi.fn().mockRejectedValue({ code: "download_failed", message: "O YouTube mudou. Atualize o yt-dlp em Ajustes." });
     render(<YoutubeFinder search={search} onPick={vi.fn()} />);

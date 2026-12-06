@@ -72,6 +72,7 @@ describe("MobileApp", () => {
   });
 
   it("adds a library song with the remembered name", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)" })); // a phone (MOB-12)
     localStorage.setItem("mon-singer", "Bia");
     routes["GET /api/library"] = () => json([{ id: "s2", title: "Estrela Cadente", artist: "Banda Aurora", referenceStatus: "validated" }]);
     routes["POST /api/queue"] = () =>
@@ -85,7 +86,7 @@ describe("MobileApp", () => {
     // MOB-02: this phone's singer is marked and told how far away the turn is.
     expect(within(screen.getByRole("list", { name: /Na fila/ })).getByText("(você)")).toBeInTheDocument();
     expect(screen.getByText("Bia: a sua próxima música é a 2ª da fila; faltam 1 música antes.")).toBeInTheDocument();
-    // MOB-12: the search field let go of the focus (the phone keyboard closes so the results show).
+    // MOB-12: on a touch screen the search field lets go of the focus (the phone keyboard closes so the results show).
     expect(screen.getByLabelText("Buscar na biblioteca")).not.toHaveFocus();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ singer: "Bia", songId: "s2" });

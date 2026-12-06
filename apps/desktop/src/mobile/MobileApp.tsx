@@ -1,7 +1,7 @@
 // SPEC-017 R4/R7/R8: the phone page. See the queue, search the library or YouTube, add a song for someone, pick an official clip.
 // It cannot remove, reorder, play or change settings (the API does not offer that either).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Card, Dialog, Input, ToastProvider, errorMessage, useToast } from "../components/ui";
+import { Button, Card, Dialog, Input, ToastProvider, closeTouchKeyboard, errorMessage, useToast } from "../components/ui";
 import { ClipChooser, JobStatusView, YoutubeFinder, queueItemLabel, wantsClip } from "../components/youtube";
 import type { AddToQueue, QueueState, SongJob, YoutubeResult } from "../lib/ipc";
 import { SCAN_HINT, api, takeToken, type ApiError, type LibraryHit, type PhoneState } from "./api";
@@ -251,7 +251,7 @@ function LibrarySearch({ busy, onAdd }: { busy: boolean; onAdd: (songId: string)
   const search = async (e: FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
-    (document.activeElement as HTMLElement | null)?.blur(); // MOB-12: close the phone keyboard so the results show
+    closeTouchKeyboard(); // MOB-12
     try {
       setResult({ hits: await api.library(query) });
     } catch (error) {

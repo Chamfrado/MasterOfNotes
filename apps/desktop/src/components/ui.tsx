@@ -234,6 +234,14 @@ export function ErrorState({ error, onRetry, title = "Algo deu errado" }: { erro
  * A11Y-402/403: the focused element went away (removed, or left inside a closed dialog) and the browser fell back to
  * <body>: whoever replaced it may take the keyboard. A user already focused elsewhere is left alone.
  */
+/**
+ * MOB-12: after a search on a touch screen, close the on-screen keyboard (blur) so the results show. Only there: with a
+ * mouse and keyboard, the focus stays where it was (T-022-32).
+ */
+export function closeTouchKeyboard() {
+  if (window.matchMedia?.("(pointer: coarse)").matches) (document.activeElement as HTMLElement | null)?.blur();
+}
+
 export function focusLost() {
   const a = document.activeElement as HTMLElement | null;
   return !a || a === document.body || !a.isConnected || a.closest("dialog:not([open])") != null;

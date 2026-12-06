@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { JobStatus, NightScore, QueueItem, SongJob, YoutubeResult } from "../lib/ipc";
 import { formatScore } from "./game";
-import { Badge, Button, Input, Progress, errorMessage, focusLost, type Tone } from "./ui";
+import { Badge, Button, Input, Progress, closeTouchKeyboard, errorMessage, focusLost, type Tone } from "./ui";
 
 /** A pasted YouTube link (the backend validates and normalizes it, SPEC-015 R4); anything else is a search. */
 export const isYoutubeLink = (s: string) => /^(https?:\/\/)?([a-z]+\.)?(youtube\.com|youtu\.be)\//i.test(s.trim());
@@ -110,7 +110,7 @@ export function YoutubeFinder({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!q || tooLong) return;
-    (document.activeElement as HTMLElement | null)?.blur(); // MOB-12: close the phone keyboard so the results show
+    closeTouchKeyboard(); // MOB-12
     if (isYoutubeLink(q)) void onPick({ url: q });
     else void run(() => search(q));
   };
