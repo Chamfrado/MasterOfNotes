@@ -18,6 +18,9 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 tauri-plugin-updater = "2"
+# Second launch focuses the running window and exits (T-022-35: a second instance's resume
+# deleted the first one's downloads and re-ran its job).
+tauri-plugin-single-instance = "2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
