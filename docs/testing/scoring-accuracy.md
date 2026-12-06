@@ -508,6 +508,75 @@ Da troca de nota até a tela ainda entram os quadros de transição, cuja janela
 - Mutação: sem o `OctaveHold` no tick, esse teste falha.
 - Golden 33/33.
 
+## Ruído de sala, voz baixa e microfone de notebook (T-022-42, estudo)
+**Pergunta:** quanto o ruído de sala ou de ventilador e o ganho baixo derrubam a nota de quem canta afinado, se o ruído vira nota falsa no silêncio, e se o aviso de microfone aparece na hora certa. Nada foi mudado em produção.
+
+**Caminho** (`crates/scoring-engine/tests/room_noise.rs`, ignorado):
+- **Vozes:** a1–a4 (CC, locais em `MON_ACAPELLA_DIR`, nunca versionadas). Cada voz é pontuada contra as notas do seu próprio take limpo (`segment_notes`); a "queda" é a nota limpa menos a nota com ruído.
+- **Ruído, gerado no teste:**
+  - "sala": branco passa-baixa em 800 Hz mais uma camada branca;
+  - "ventilador": ronco abaixo de 200 Hz, zumbido de 90 Hz com harmônicos, ondulação de 0,5 Hz.
+  - O SNR é medido contra o RMS da voz ativa.
+- **Microfone:** o chiado próprio do microfone (−70 dBFS) entra depois do ganho.
+- **Fluxo do app:** 3 s só de ruído → `calibrate_noise` (piso = p90; `Noisy` acima de −40 dBFS) → gate piso + 10 dB → `analyze_buffer` → Scorer Normal.
+- **Teste de voz:** `check_voice` (`TooQuiet` se o p90 da voz < piso + 10 dB) nos primeiros 5 s de canto. O app não chama essa função hoje.
+- **Silêncio:** 60 s só de ruído, mais os quadros a ≥ 150 ms de qualquer quadro com voz no take limpo (as pausas da música).
+
+| Voz | Duração | Voz ativa (dBFS RMS) | Notas do take limpo | Nota limpa |
+|---|---|---|---|---|
+| a1 | 173 s | −18,2 | 301 | 82,3 |
+| a2 | 232 s | −16,6 | 274 | 82,9 |
+| a3 | 192 s | −20,9 | 338 | 63,8 |
+| a4 | 228 s | −15,8 | 272 | 94,2 |
+
+A coluna "folga" é o p90 do teste de voz menos o piso calibrado.
+
+| Ruído | SNR | Ganho | Piso (dBFS) | Folga (dB) | Queda: média / pior | `Noisy` | `TooQuiet` | Só ruído: quadros com voz / notas por min | Voz nas pausas | Gate +6 dB (só evidência): queda média / só ruído com voz |
+|---|---|---|---|---|---|---|---|---|---|---|
+| nenhum (só o chiado) | — | −20 dB | −70 | 34 | 1,6 / 2,1 | 0/4 | 0/4 | 0% / 0 | 0 | 1,3 / 0% |
+| nenhum (só o chiado) | — | −30 dB | −70 | 24 | 4,9 / 7,8 | 0/4 | 0/4 | 0% / 0 | 0 | 2,9 / 0% |
+| nenhum (só o chiado) | — | −40 dB | −70 | 14 | 37,6 / 51,7 | 0/4 | 0/4 | 0% / 0 | 0 | 16,7 / 0% |
+| sala | 20 dB | 0 dB | −37 | 22 | 9,1 / 16,8 | 3/4 | 0/4 | 0% / 0 | 0 | 4,0 / 0% |
+| sala | 20 dB | −20 dB | −57 | 21 | 9,4 / 17,5 | 0/4 | 0/4 | 0% / 0 | 0 | 4,0 / 0% |
+| sala | 10 dB | 0 dB | −27 | 12 | 51,3 / 72,9 | 4/4 | 1/4 | 0% / 0 | 0 | 27,7 / 0% |
+| sala | 10 dB | −20 dB | −47 | 12 | 51,3 / 72,9 | 0/4 | 1/4 | 0% / 0 | 0 | 27,8 / 0% |
+| sala | 5 dB | 0 dB | −22 | 8 | 74,7 / 83,6 | 4/4 | 4/4 | 0% / 0 | 0 | 53,0 / 0% |
+| sala | 5 dB | −20 dB | −42 | 8 | 74,7 / 83,6 | 0/4 | 4/4 | 0% / 0 | 0 | 53,0 / 0% |
+| ventilador | 20 dB | 0 dB | −36 | 21 | 12,2 / 23,5 | 4/4 | 0/4 | 0% / 0 | 0 | 5,2 / 0% |
+| ventilador | 20 dB | −20 dB | −56 | 20 | 12,6 / 24,1 | 0/4 | 0/4 | 0% / 0 | 0 | 5,4 / 0% |
+| ventilador | 10 dB | 0 dB | −26 | 11 | 57,9 / 77,8 | 4/4 | 1/4 | 0% / 0 | 0 | 34,3 / 0% |
+| ventilador | 10 dB | −20 dB | −46 | 11 | 58,0 / 77,9 | 0/4 | 1/4 | 0% / 0 | 0 | 34,4 / 0% |
+| ventilador | 5 dB | 0 dB | −21 | 6 | 77,3 / 86,1 | 4/4 | 4/4 | 0% / 0 | 0 | 60,6 / 0% |
+| ventilador | 5 dB | −20 dB | −41 | 6 | 77,3 / 86,1 | 1/4 | 4/4 | 0% / 0 | 0 | 60,8 / 0% |
+
+### Achados
+1. **Nenhuma nota falsa no silêncio.** Em todas as condições, 0% de quadros com voz em 60 s só de ruído e nas pausas da música, com o gate de +10 dB e também com +6 dB. O piso calibrado pelo p90 segura o ruído estacionário.
+2. **Quem manda na queda é a folga da voz sobre o piso, não o ganho nem o tipo de ruído.**
+   - Folga ≥ 20 dB: queda média 2–13.
+   - Folga 14 dB: 38.
+   - Folga 11–12 dB: 51–58.
+   - Folga 6–8 dB: 75–77.
+   - Com o mesmo SNR, ganho 0 e −20 dB dão a mesma queda: o chiado de −70 fica muito abaixo.
+   - A causa é o gate: as sílabas fracas e os finais de nota ficam abaixo de piso + 10 dB e não contam.
+3. **O `Noisy` (piso acima de −40 dBFS, absoluto) erra para os dois lados.**
+   - Acende em SNR 20 com ganho normal (3–4 de 4), onde a queda é pequena (9–12).
+   - Fica apagado com ganho −20 dB mesmo em SNR 5 (0–1 de 4), onde a queda é de ~75.
+   - Fica apagado com voz baixa sem ruído (ganho −40 dB), onde a queda é de 38.
+4. **O `TooQuiet` (folga < 10 dB) avisa tarde e nunca aparece.**
+   - Acende em SNR 5 (4/4), raramente em SNR 10 (1/4) e nunca com ganho −40 dB, onde a queda já é de 38–58.
+   - O app não chama `check_voice`. O texto de `tooQuiet` existe em Mic.tsx, mas não aparece nunca.
+
+### Proposta (nada implementado)
+1. **Aviso pela folga, não pelo piso absoluto** (UI do A3 + limiar no `calibration.rs`, meu):
+   - depois da calibração, um teste de voz de ~5 s ("cante um trecho");
+   - aviso se o p90 da voz ficar menos de **18 dB** acima do piso. Na tabela, isso separa as condições de queda ≤ 13 (folga ≥ 20) das de queda ≥ 38 (folga ≤ 14), sem nenhum erro;
+   - texto sugerido: "Sua voz está pouco acima do ruído: aproxime o microfone, aumente o ganho ou reduza o ruído da sala. A nota pode sair mais baixa.";
+   - o `Noisy` absoluto deixa de ser aviso: com folga boa ele só assusta (SNR 20, queda 9–12).
+2. **Gate de +6 dB: evidência para o v7, não para agora.**
+   - Corta a queda pela metade nas condições ruins (SNR 10: 51–58 → 28–34) e não cria voz no silêncio, *com ruído estacionário*.
+   - Ruído que muda (conversa, TV) não foi medido e pode abrir o gate. Muda a pontuação: exige `ALGORITHM_VERSION` 7 e o dono.
+3. **Nada muda na pontuação v6.**
+
 ## Dispositivo real (2026-11-19)
 
 `cargo test -p audio-engine --test device -- --ignored --nocapture --test-threads=1`
