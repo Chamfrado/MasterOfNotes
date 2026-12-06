@@ -6,8 +6,7 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 No alto, uma fileira de botões (**Seções dos ajustes**) leva direto a cada cartão: Jogo, Tela e acessibilidade, Biblioteca, Atualizações, Referência automática e os demais.
 
-
-![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação pela letra, Tela da TV, Voz guia, YouTube e Celular.](media/configuracoes.png)
+![Início da tela Ajustes: no alto, os botões das seções (Jogo, Tela e acessibilidade, Biblioteca, Atualizações, Referência automática, Pontuação pela letra, Tela da TV, Voz guia, YouTube e Celular); abaixo, as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento).](media/configuracoes.png)
 
 ## Jogo
 
