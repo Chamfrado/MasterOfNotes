@@ -212,7 +212,7 @@ Em vez de procurar o atraso à mão, clique em **Alinhar automaticamente**, no c
 
 O app só propõe: **nada é salvo sozinho**. Dê play e confira a prévia sobre o vídeo:
 
-- se estiver certa, clique em **Aplicar** para salvar o atraso proposto;
+- se estiver certa, clique em **Aplicar** para salvar o atraso proposto (*"Atraso aplicado. Confira e valide de novo."*);
 - se não estiver, clique em **Descartar** para voltar ao atraso anterior, e ajuste à mão.
 
 ![Tela da referência com as notas sobre o vídeo e, no cartão do atraso das notas, "Proposta: +40 ms (confiança 92%). A prévia já usa esse valor." com os botões Aplicar e Descartar.](media/referencia-alinhar-auto.png)
@@ -234,7 +234,7 @@ Se você mexeu no atraso e ainda não salvou, **Validar alinhamento** salva e va
 <!-- Recapturar media/referencia-validar.png: sem o selo Revisão, e o aviso agora diz "as apresentações valem ranking" (T-022-05, UX-05). -->
 ![Referência validada: selos Referência validada, JSON e 25 notas, e o aviso "Referência validada: as apresentações valem ranking."](media/referencia-validar.png)
 
-Se a referência estiver errada (trilha errada, música diferente), clique em **Marcar inválida** (*"Marcar inválida: a música volta a não ter nota até você preparar outra referência."*). Até lá, você canta, mas não ganha nota. Prepare outra com **Importar outra**, [gravando cantando](#gravar-cantando) ou [gerando automaticamente](#gerar-automaticamente-a-partir-do-vídeo).
+Se a referência estiver errada (trilha errada, música diferente), clique em **Marcar inválida** (*"Marcar inválida: a música volta a não ter nota até você preparar outra referência."*). Aparece *"Referência marcada como inválida."* Até lá, você canta, mas não ganha nota. Prepare outra com **Importar outra**, [gravando cantando](#gravar-cantando) ou [gerando automaticamente](#gerar-automaticamente-a-partir-do-vídeo).
 
 ## A conferir x validada
 

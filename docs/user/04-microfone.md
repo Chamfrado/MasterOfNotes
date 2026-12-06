@@ -80,8 +80,12 @@ Se não der certo, o ajuste anterior é mantido e aparece o motivo:
 | Mensagem | O que fazer |
 |---|---|
 | *Não detectamos os cliques ou as palmas. Aumente o volume ou bata palmas mais forte.* | Suba o volume, bata palmas mais forte e mais perto do microfone. |
-| *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a sonda.* | Repita, batendo as palmas no tempo dos cliques. |
-| *Sonda curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
+| *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a medição.* | Repita, batendo as palmas no tempo dos cliques. |
+| *Não foi possível tocar os cliques.* | O som dos cliques não tocou. Tente de novo; se continuar, feche e abra o app. |
+| *A medição terminou sem resultado. Tente de novo.* | Repita a medição. |
+| *Medição curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
+| *A medição foi interrompida: deixe os cliques tocarem sem avançar ou voltar.* | Repita sem mexer na música até os cliques acabarem. |
+| *A medição da latência não deu resultado. Tente de novo, com palmas secas junto com os cliques.* | Repita, com palmas curtas e secas no tempo dos cliques. |
 
 > **Trocou a saída de som?** A latência depende de por onde o som sai. Se você passar a tocar o som pela TV (HDMI), por uma caixa Bluetooth ou de volta pelo notebook, meça de novo. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-a-medição-da-latência).
 
@@ -112,6 +116,14 @@ O teste usa uma música que tenha referência melódica (de preferência validad
 ![Teste de vazamento aprovado: "Aprovado: partidas com este microfone valem ranking até este volume."](media/microfone-vazamento-aprovado.png)
 
 ![Teste de vazamento reprovado, com a mensagem "O microfone está captando a voz ou a melodia da música. Use fones de ouvido ou abaixe o volume."](media/microfone-vazamento-reprovado.png)
+
+Se o teste não chegar ao fim, aparece o motivo:
+
+| Mensagem | O que fazer |
+|---|---|
+| *A referência desta música não tem notas.* | A referência da música escolhida para o teste está vazia. Prepare de novo a referência dela (veja [Referência melódica](05-referencia-melodica.md)). |
+| *Não foi possível abrir o vídeo da música do teste.* | O vídeo não abriu (formato incompatível ou disco externo desconectado). Veja [O vídeo não toca](13-problemas-e-faq.md#o-vídeo-não-toca--aparece-formato-incompatível). |
+| *O teste terminou sem resultado. Tente de novo.* | Faça o teste de novo. |
 
 Se reprovar: **use fones de ouvido** ou **baixe o volume da música** e teste de novo. Enquanto o teste não estiver aprovado, você ainda pode cantar, mas como **treino** (fora do ranking).
 
