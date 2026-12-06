@@ -461,12 +461,12 @@ pub fn prepare_run(
     if let Some(clicks) = &args.latency_probe {
         if args.leak_check || args.round_id.is_some() || args.participant_id.is_some() {
             return Err(AppError::invalid_input(
-                "A sonda de latência roda sozinha: sem teste de vazamento, rodada ou participante.",
+                "A medição da latência roda sozinha: sem teste de vazamento, rodada ou participante.",
             ));
         }
         if clicks.is_empty() || clicks.len() > MAX_PROBE_CLICKS {
             return Err(AppError::invalid_input(
-                "A sonda de latência precisa de 1 a 500 cliques.",
+                "A medição da latência precisa de 1 a 500 cliques.",
             ));
         }
     }
@@ -478,7 +478,7 @@ pub fn prepare_run(
             || args.participant_id.is_some())
     {
         return Err(AppError::invalid_input(
-            "A gravação da referência roda sozinha: sem teste de vazamento, sonda, rodada ou participante.",
+            "A gravação da referência roda sozinha: sem teste de vazamento, medição da latência, rodada ou participante.",
         ));
     }
     let probe = args.latency_probe.is_some();
@@ -489,7 +489,7 @@ pub fn prepare_run(
         ),
         _ if probe => (
             false,
-            Some("Sonda de latência: bata palmas junto com os cliques."),
+            Some("Medição da latência: bata palmas junto com os cliques."),
         ),
         _ if args.leak_check => (
             false,
@@ -516,7 +516,7 @@ pub fn prepare_run(
         None => (
             false,
             Some(
-                "Esta música não tem referência melódica: não há pontuação, só métricas de treino.",
+                "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.",
             ),
         ),
     };
@@ -648,7 +648,7 @@ pub fn persist(
         let Some(verdict) = summary.latency else {
             return Err(AppError::new(
                 "internal",
-                "A sonda de latência não produziu resultado.",
+                "A medição da latência não deu resultado. Tente de novo, com palmas secas junto com os cliques.",
             ));
         };
         if verdict.passed {
@@ -678,7 +678,7 @@ pub fn persist(
         let Some(verdict) = summary.leak else {
             return Err(AppError::new(
                 "internal",
-                "O teste de vazamento não produziu resultado.",
+                "O teste de vazamento não deu resultado. Tente de novo em silêncio.",
             ));
         };
         let check = settings::LeakCheck {

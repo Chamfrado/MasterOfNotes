@@ -148,6 +148,17 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **SPEC-006 A4 (c):** "+90 c ≤ 40" deixa de valer, e os testes passam a pedir +100 c entre 45 e 55. A SPEC-006 e o `scoring-accuracy.md` ficam com o coordenador.
 - 2026-12-06 — Agente 0: integrados no candidato da v0.4.1 (main) T-022-01/02/03/06/08/09/10/11/13/18 e as revisões do Agente 5 (04, 07, 12, 15, 16, 17, 19). T-022-05 segue em lotes (lote 1 integrado; lotes 2 e 3: UX P2/P3, A11Y-404..406, MSG-40..51, MOB-01..13). T-022-14 falta a parte da UI (lote 2 do Agente 3). Algoritmo v6 e A4(c) revisada na SPEC-006.
 - 2026-12-06 — Agente 0: texto do guia do lote 1 do A3 integrado (Agente 5, 29ca500); README e CHANGELOG [Unreleased] conferidos contra as telas. T-022-21 atribuída ao Agente 5.
+- 2026-12-06 — Agente 4 (`agent-4/improve-sync`):
+  - **Ajustes pedidos pelo coordenador:**
+    - `performance.rs` usa `mic::audio_err`;
+    - o fake do UltraStar dá o texto atual do `ref_err`;
+    - na tela, "sonda" vira "medição da latência" e "métricas de treino" vira "medidas do treino";
+    - textos da MSG-33 e da MSG-34 com saída.
+  - **Tolerância de sincronia:** o harness parametrizado está pronto (seção nova no `scoring-review-v6.md`).
+    - 1ª medição: com um resíduo de ±10 ms, 20 ms mantém a voz real variando 0,1–0,3 (igual a 40), e o ganho de quem atrasa sempre cai cerca de 30 %.
+    - 15 ms é igual a 20 ms, por causa dos passos de 10 ms.
+    - A decisão espera o resíduo medido no app real.
+  - **M1 (SPEC-006):** o caso aparece na voz real, mas a correção sugerida dá à trapaça aleatória do E1 cerca de 1/3 do ganho do ornamento (54,5 sem margem, acima do limite de 50). Na voz real, o ganho é de 0,1 a 2,4. Sem mudança; curva documentada.
 - 2026-12-06, Agente 1 (`agent-1/improve-watcher`):
   - **Disco externo que volta:** o watcher não se rearmava, nem com a pasta ausente na abertura (a restauração parava no scan que falhou) nem com o disco desconectado durante o uso (o watcher fica preso no volume que sumiu). Agora a thread da restauração confere a cada 5 s se a pasta voltou e, nesse caso, reescaneia e arma um watcher novo. Teste `the_library_rearms_when_its_folder_comes_back`, que falha sem a correção. E2E real (build `e2etest`): pasta ausente na abertura e religada com o app aberto → a música adicionada no meio aparece, e uma música nova é vista pelo watcher novo (7/7).
   - **/ponytail-audit do src-tauri** (3 revisões só de leitura; cada corte conferido nos chamadores): −38 linhas nos meus arquivos, sem mudança de comportamento, testes verdes. O E2E real da TV/ACL foi repetido no mesmo build: 19/19.
