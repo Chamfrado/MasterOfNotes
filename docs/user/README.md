@@ -46,15 +46,15 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - **Procurar também nas subpastas**, **Atualizar** e **Trocar pasta**
 - **Buscar músicas** (título, artista ou arquivo, sem diferenciar acentos) e o modo de exibição **Grade** / **Lista**
 - Os selos de referência: **Sem referência**, **Processando referência**, **Referência a conferir**, **Referência validada**, **Referência inválida**
-- **Editar** título e artista
+- **Detalhes**: corrigir título e artista na tela da música
 - A tela de detalhes da música: **Informações**, **Reprodução**, **Referência melódica**, **Recordes**, **Suas apresentações**
 
 ### 4. [Microfone](04-microfone.md)
-- **Dispositivo de entrada** e o medidor **Nível ao vivo** (o selo **Voz detectada**)
-- **Calibração de ruído**: 3 segundos de silêncio; as mensagens do resultado
-- **Ajuste de latência** manual e **Medir automaticamente** (palmas junto com os cliques)
-- **Volume da música**
-- **Teste de vazamento**: por que é obrigatório para valer ranking, como fazer, o que significam **Aprovado**, **Reprovado**, **Refazer** e **Não feito**
+- As quatro tarefas, na ordem da tela:
+  1. **Microfone e nível**: **Dispositivo de entrada** e o medidor **Nível ao vivo** (o selo **Voz detectada**)
+  2. **Calibração de ruído**: 3 segundos de silêncio; as mensagens do resultado
+  3. **Teste de vazamento** (obrigatório para o ranking), com o **Volume da música**: como fazer, o que significam **Aprovado**, **Reprovado**, **Refazer** e **Não feito**
+  4. **Latência** (só se a nota parecer atrasada): **Medir latência** (palmas junto com os cliques) e **Ajuste fino da latência**
 
 ### 5. [Referência melódica](05-referencia-melodica.md)
 - O que é e por que, sem ela, não há pontuação
@@ -70,7 +70,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 
 ### 6. [Cantar](06-cantar.md)
 - Abrir o player (**Cantar**), **Começar**, contagem 3-2-1
-- Controles: **Pausar** / **Continuar**, barra de posição, **Volume**, **Painel**, **Tela cheia (F)**, **Sair (Esc)**
+- Controles: **Pausar (Espaço)** / **Continuar (Espaço)**, barra de posição, **Volume**, **Painel**, **Tela cheia (F)**, **Sair (Esc)**
 - Atalhos de teclado (Espaço, setas, H, F, Esc)
 - O painel de feedback: completo, compacto, oculto
 - Avisos antes de começar e **Começar como treino**; **Sair sem salvar?** no meio da música
