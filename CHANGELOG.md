@@ -4,14 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ## [Unreleased]
 
-<!-- Rascunho da 0.4.0 (Agente 5, T-020-06 / T-021-06). Conferir com a UI do Agente 3; o coordenador troca o título pela versão e data na release. -->
+<!-- 0.4.0 (Agente 5, T-020-06 / T-021-06): o coordenador troca o título pela versão e data na release. -->
 
 ### Adicionado
 - **Voz guia:** dá para ouvir a voz do cantor original por cima do vídeo, com volume ajustável.
   - Na tela da referência, para ver onde o cantor entra (ótimo em vídeos de karaokê).
   - No player, para não se perder no tom. Ela começa em 0 em cada música, e a tecla **G** liga e desliga. **Com a voz guia ligada, a partida vira treino**, e no modo letra a letra não é analisada.
-  - O app guarda a voz guia sempre que separa a voz de uma música (preparo do YouTube, **Gerar automaticamente**, **Gerar da voz**). Para as músicas que você já tinha, use **Preparar voz guia**. Cada uma ocupa cerca de 3 MB, e **Ajustes** mostra o total e apaga todas.
-- **Tela da TV:** com o notebook ligado numa TV como tela estendida (**Windows + P → Estender**), a TV mostra o jogo (vídeo, notas, letra, placar, a fila e o QR code do celular) e o notebook vira o controle, livre para montar a fila e navegar. Abra em **Ajustes → Tela da TV**.
+  - O app guarda a voz guia sempre que separa a voz de uma música (preparo do YouTube, **Gerar automaticamente**, **Gerar da voz**). Para as músicas que você já tinha, use **Preparar voz guia**, na página da música. Cada uma ocupa cerca de 3 MB. Dá para apagar a de uma música na página dela, e **Ajustes** mostra o total e apaga todas.
+- **Tela da TV:** com o notebook ligado numa TV como tela estendida (**Windows + P → Estender**), a TV mostra o jogo (vídeo, notas, letra, placar, a fila e o QR code do celular) e o notebook vira o controle, livre para montar a fila e navegar. Abra com **Abrir na TV**, em **Ajustes → Tela da TV** ou na **Fila**. Na fila, cada música começa sozinha na TV depois de uma contagem de 10 segundos.
 - O player ganhou a **faixa das notas** e a **linha da letra** sobre o vídeo.
 
 ### Alterado

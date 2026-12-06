@@ -4,7 +4,7 @@
 
 Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão de salvar.
 
-![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Modo TV, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação da letra, YouTube e Celular.](media/configuracoes.png)
+![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação da letra, Tela da TV, Voz guia, YouTube e Celular.](media/configuracoes.png)
 
 ## Jogo
 
@@ -13,7 +13,7 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 ## Tela e acessibilidade
 
-- **Texto grande**: *textos e botões maiores, para ver de longe.* Nas versões anteriores, ele se chamava **Modo TV**. Para usar a TV como uma segunda tela, com o jogo nela e o controle no notebook, veja [Tela da TV](#tela-da-tv).
+- **Texto grande**: *textos e botões maiores, para ver de longe. A tela da TV usa sempre texto grande.* Nas versões anteriores, ele se chamava **Modo TV**. Para usar a TV como uma segunda tela, com o jogo nela e o controle no notebook, veja [Tela da TV](#tela-da-tv).
 - **Reduzir movimento**: diminui animações e transições.
   - **Seguir o sistema** (padrão): segue a opção de animações do Windows (*Configurações → Acessibilidade → Efeitos visuais → Efeitos de animação*).
   - **Sempre reduzir** ou **Nunca reduzir**: ignora o Windows.
@@ -45,6 +45,18 @@ Liga a [pontuação pela letra](17-pontuacao-pela-letra.md), opcional:
 
 O cartão também explica o que acontece com a sua voz no modo letra: ela fica só na memória até o fim da música e depois é descartada. Veja [Privacidade](17-pontuacao-pela-letra.md#privacidade).
 
+## Tela da TV
+
+O texto lembra que a TV precisa estar ligada como tela estendida. **Abrir na TV** abre a [tela da TV](19-tela-da-tv.md): o jogo vai para a TV, e o notebook vira o controle. Com a tela da TV aberta, o botão vira **Fechar a tela da TV**. Com uma tela só, aparece *"Conecte a TV como tela estendida (Windows + P → Estender)."*
+
+![Cartão Tela da TV com o botão Abrir na TV.](media/ajustes-tela-da-tv.png)
+
+## Voz guia
+
+Mostra quantas músicas têm [voz guia](18-voz-guia.md) e o espaço que ocupam, por exemplo *12 músicas, 36,4 MB.* (cerca de 3 MB cada), ou *Nenhuma voz guia guardada.* O botão **Apagar todas** pede confirmação. As referências, as letras e o histórico ficam, e as vozes guia podem ser preparadas de novo pela página de cada música.
+
+![Cartão Voz guia com "1 música, 3 MB." e o botão Apagar todas.](media/ajustes-voz-guia.png)
+
 ## YouTube
 
 Aqui você instala as ferramentas que baixam músicas do YouTube (yt-dlp e ffmpeg). A seção mostra, para cada uma, a versão, o tamanho, a **Licença** e o link **Fonte oficial**, e o aviso de responsabilidade: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais. Para instalar, marque **Entendo que baixar vídeos pode violar os termos do YouTube e direitos autorais; o uso é de minha responsabilidade** e clique em **Instalar**. Com as ferramentas instaladas, aparecem a data da instalação, **Atualizar yt-dlp** (para quando o YouTube muda e o download para de funcionar) e **Remover**. Veja [Músicas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas).
@@ -52,16 +64,6 @@ Aqui você instala as ferramentas que baixam músicas do YouTube (yt-dlp e ffmpe
 ## Celular
 
 O mesmo cartão **Celular** da tela **Fila**: **Ligar acesso pelo celular** mostra o QR code e o endereço em texto, com os botões **Gerar novo código** e **Desligar**. Vem desligado e não liga sozinho ao abrir o app. Veja [Pedir músicas pelo celular](16-fila-e-celular.md#pedir-músicas-pelo-celular), com o aviso do Firewall do Windows.
-
-## Voz guia
-
-<!-- RASCUNHO (T-020-06): conferir os rótulos com a UI. -->
-Mostra quantas músicas têm [voz guia](18-voz-guia.md) e o espaço que ocupam (cerca de 3 MB cada), com um botão para apagar todas. Elas podem ser preparadas de novo depois.
-
-## Tela da TV
-
-<!-- RASCUNHO (T-021-06): conferir os rótulos com a UI. -->
-Abre e fecha a [tela da TV](19-tela-da-tv.md): o jogo na TV, ligada como tela estendida (Windows + P → Estender), e o controle no notebook.
 
 ## Microfone e volume
 

@@ -20,7 +20,7 @@ O player ocupa a janela toda (o menu some). Aparece o nome da música e o botão
 
 ## Durante a música
 
-![Player durante a música: no alto à esquerda, o painel com a nota alvo (em solfejo, como Dó4), a avaliação do momento e a bolinha de afinação; no alto à direita, a pontuação parcial; embaixo, a barra de controles.](media/cantar-painel-completo.png)
+![Player durante a música: no alto à esquerda, o painel com a nota alvo (em solfejo, como Ré4), a avaliação do momento e a bolinha de afinação; no alto à direita, a pontuação parcial; à esquerda, a faixa das notas com o rastro da voz; embaixo, a linha da letra e a barra de controles.](media/cantar-painel-completo.png)
 
 *Notas e pontuação ilustrativas.*
 
@@ -33,14 +33,19 @@ No alto da tela:
 - **À direita, a pontuação parcial**, que considera só as notas que já terminaram. Se a partida for treino, aparece o selo **Treino**.
 - Nos trechos sem canto (introdução, solos), aparece *"Aguardando a próxima nota…"*. Esses trechos não contam para a nota.
 
-A parte de baixo da tela fica livre para a letra do vídeo.
+### A faixa das notas e a letra
+
+- **A faixa das notas**, logo abaixo do painel, mostra as notas da [referência melódica](05-referencia-melodica.md) passando da direita para a esquerda. As notas são rosa. A linha branca vertical marca o agora: a nota que cruza a linha, em amarelo, é a que você deve cantar, e as notas mais altas na faixa são as mais agudas. A sua voz aparece como um rastro colorido dos últimos 2 segundos: verde quando está muito boa, azul quando está boa e amarela quando precisa melhorar. A faixa só aparece em músicas com referência.
+- **A linha da letra**, um pouco acima da barra de controles, mostra a linha que está sendo cantada, em letra grande, e a próxima, menor, embaixo. Ela só aparece em músicas com [letra](17-pontuacao-pela-letra.md) guardada, mesmo com a pontuação pela letra desligada.
+
+Se o vídeo já traz a letra dele, as duas podem aparecer ao mesmo tempo. Nesse caso, use o modo **Oculto**.
 
 O painel tem três modos. Troque com a tecla **H** ou o botão **Painel**:
 
 | Modo | Mostra |
 |---|---|
-| **Completo** | Nota, afinação e pontuação |
-| **Compacto** | Só a pontuação |
+| **Completo** | Nota, afinação, pontuação, faixa das notas e letra |
+| **Compacto** | Pontuação e letra |
 | **Oculto** | Nada |
 
 ![Animação: a tecla H alterna o painel entre completo, compacto e oculto.](media/cantar-painel-modos.gif)
@@ -51,7 +56,7 @@ O modo escolhido fica salvo. Ele também pode ser escolhido em [Ajustes](10-ajus
 
 Mexa o mouse ou aperte uma tecla para mostrar os controles. Eles somem sozinhos depois de 3 segundos.
 
-![Barra de controles: tempo, barra de posição, botão Continuar, Volume, Painel: completo (H), Tela cheia (F) e Sair (Esc).](media/cantar-controles.png)
+![Barra de controles: tempo, barra de posição, botão Continuar, Volume, Voz guia (G), Painel: completo (H), Tela cheia (F) e Sair (Esc).](media/cantar-controles.png)
 
 | Controle | Tecla | O que faz |
 |---|---|---|

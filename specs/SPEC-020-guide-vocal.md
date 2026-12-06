@@ -57,7 +57,7 @@ Critérios:
 | T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | review |
 | T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | review |
 | T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | review |
-| T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | doing |
+| T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | review |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
@@ -104,3 +104,7 @@ Critérios:
   - **Fake:** bloco "SPEC-020 guide vocal (Agente 3)". O `sync_performance(guide)` é do Agente 4.
   - **Testes:** Vitest (guide, Player, Reference, SongDetails, Settings) e `e2e/guide-vocal.e2e.ts` (5 cenários, com axe).
 - 2026-12-05 — Agente 5 (T-020-06, `agent-5/v040-docs`): rascunho do guia pela spec, com o cap. 18 "Voz guia", Privacidade (cap. 12), FAQ, glossário, caps. 05/06/15 e CHANGELOG [Unreleased]. Faltam as capturas e a conferência dos rótulos com a UI do Agente 3.
+- 2026-12-05, Agente 5: T-020-06 em `review` (`agent-5/v040-docs`).
+  - Rótulos e mensagens conferidos com a UI e o Rust em main (dfe4d0b): página da música (cartão **Voz guia**, etapas do preparo, **Tentar de novo**, **Instalar as ferramentas**), mensagens `tools_not_installed`, `model_not_installed`, `no_voice` e `busy`, **Voz guia (G)** no player, **Ligar a voz guia?**, Ajustes (*N músicas, X MB.*, **Apagar todas**).
+  - Capturas novas: `voz-guia-preparar`, `voz-guia-referencia`, `voz-guia-confirmar`, `ajustes-voz-guia`; `cantar-controles` refeita com **Voz guia (G)**.
+  - Faixa das notas e linha da letra no cap. 06. Rascunhos removidos (caps. 13, 18, CHANGELOG).

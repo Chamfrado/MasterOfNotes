@@ -335,8 +335,6 @@ A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajuste
 
 ## Voz guia
 
-<!-- RASCUNHO (T-020-06): conferir as mensagens com a UI. -->
-
 ### Liguei a voz guia e a partida virou treino
 
 É o esperado: ouvir o cantor original enquanto canta ajuda demais para valer ranking. A partida fica no histórico como treino, com o motivo *"Voz guia ligada: esta vez é treino."* Para valer ranking, cante com a voz guia em 0, que é como ela começa em cada música. Veja [Ouvir ao cantar](18-voz-guia.md#ouvir-ao-cantar).
@@ -347,7 +345,7 @@ No [modo letra](17-pontuacao-pela-letra.md), o microfone ouviria a voz guia pela
 
 ### A música não tem voz guia
 
-Músicas que você já tinha antes desta versão, ou que ainda não passaram por uma separação de voz, não têm voz guia. Use **Preparar voz guia**. Ele precisa das [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) e do [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação). Num vídeo de karaokê da biblioteca, sem a voz do cantor, não há voz para guardar. Veja [Preparar voz guia](18-voz-guia.md#preparar-voz-guia).
+Músicas que você já tinha antes desta versão, ou que ainda não passaram por uma separação de voz, não têm voz guia. Use **Preparar voz guia**. Ele precisa das [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) e do [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação). Num vídeo de karaokê da biblioteca, sem a voz do cantor, não há voz para guardar: aparece *"Não encontramos uma voz clara nesta música: não há voz guia para guardar."* Sem o modelo, aparece *"Instale o modelo de separação em Ajustes → Referência automática."* Veja [Preparar voz guia](18-voz-guia.md#preparar-voz-guia).
 
 ### "O vídeo de origem não está mais disponível no YouTube."
 
@@ -355,15 +353,13 @@ Para preparar a voz guia de uma música do YouTube, o app precisa baixar o víde
 
 ### Preparar voz guia pede para instalar as ferramentas do YouTube
 
-Até nas músicas da biblioteca: é o ffmpeg, das ferramentas do YouTube, que grava a voz guia num arquivo pequeno. Instale em **[Ajustes → YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas)**.
+Aparece *"Instale as ferramentas do YouTube em Ajustes → YouTube."*, até nas músicas da biblioteca: é o ffmpeg, das ferramentas do YouTube, que grava a voz guia num arquivo pequeno. O botão **Instalar as ferramentas** leva até **[Ajustes → YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas)**.
 
 ### Quanto espaço a voz guia ocupa?
 
-Cerca de 3 MB por música. **Ajustes** mostra o total e tem um botão para apagar todas.
+Cerca de 3 MB por música. O cartão **Voz guia** de **Ajustes** mostra o total e tem o botão **Apagar todas**. Para apagar só a de uma música, use **Apagar voz guia** na página dela.
 
 ## Tela da TV
-
-<!-- RASCUNHO (T-021-06): conferir as mensagens com a UI. -->
 
 ### "Conecte a TV como tela estendida (Windows + P → Estender)."
 
@@ -379,11 +375,19 @@ As TVs costumam atrasar o som mais que as caixas do notebook. Refaça a [mediç�
 
 ### O teste de vazamento (ou outro botão) está desativado
 
-Enquanto a TV toca uma música, o app desativa o que disputaria o microfone ou o processador: os testes de vazamento e de latência, a gravação cantada da referência, Cantar fora da TV e Preparar voz guia. O motivo aparece na tela. Espere a música acabar.
+Enquanto a TV toca uma música, o app desativa o que disputaria o microfone ou o processador: os testes de vazamento e de latência, a gravação cantada da referência, o **Cantar** da Fila e Preparar voz guia. O motivo aparece embaixo do botão: *"A TV está cantando agora: espere a música acabar ou encerre pela barra da TV."* Espere a música acabar, ou use **Encerrar** ou **Sair** na barra de controle.
+
+### "A TV está cantando agora: espere a música acabar ou encerre pela barra da TV."
+
+Você clicou em **Cantar** enquanto a TV toca outra música. A TV canta uma música por vez. Espere acabar ou use **Encerrar** ou **Sair** na [barra de controle](19-tela-da-tv.md#controlar-pelo-notebook) e clique em **Cantar** de novo.
+
+### A TV mostra "Aguardando o notebook para começar."
+
+A primeira música da noite começa pelo notebook. Na **Fila**, clique em **Cantar** na música da vez. Depois dela, as próximas começam sozinhas, depois de uma contagem de 10 segundos.
 
 ### "A tela da TV foi fechada; a música foi interrompida."
 
-A tela da TV fechou no meio da música (o cabo soltou, ou alguém fechou a janela). A música foi interrompida e nada foi salvo. Abra a tela da TV de novo em **Ajustes → Tela da TV** e cante de novo.
+A tela da TV fechou no meio da música (o cabo soltou, ou alguém fechou a janela). A música foi interrompida e nada foi salvo. Abra a tela da TV de novo com **Abrir na TV** (em **Ajustes → Tela da TV** ou na Fila) e cante de novo.
 
 ### Onde ficou o "Modo TV"?
 

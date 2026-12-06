@@ -153,13 +153,29 @@ Letra inventada ("Canção da Manhã", Lei 19). O modelo de fala aparece com os 
 
 Também foram regeneradas `detalhes-musica` (agora com a seção **Letra** vazia) e `configuracoes` (só o topo). O spec base passou a responder `get_lyrics` e `get_speech_model_status`.
 
-## Totais (2026-12-05, v0.3.0: grupos 03, 10 e 17)
+### 18-voz-guia.md e 19-tela-da-tv.md (v0.4.0)
+A Música de teste ganha voz guia (`guideOffsetMs: 0`) e uma letra feita das próprias sílabas (`T1_LINES`, uma linha por frase). Fila e placar inventados (`NIGHT`), QR de exemplo (`LAN_EXAMPLE`).
+
+| ID | Tipo | Conteúdo | Estado do mock |
+|---|---|---|---|
+| voz-guia-preparar | P | Cartão **Voz guia** da página da música: **Sem voz guia**, *Separando a voz…* em 50%, **Cancelar** | fake, `lyricsStepMs: 1500` (passo do progresso) |
+| voz-guia-referencia | P | Tela da referência com o controle **Voz guia** em 50% embaixo do vídeo | fake com `references: [reference()]`, depois do preparo |
+| voz-guia-confirmar | P | Player com a janela **Ligar a voz guia?** (tecla G) | idem |
+| ajustes-tela-da-tv | P | Cartão **Tela da TV** com **Abrir na TV** | idem |
+| ajustes-voz-guia | P | Cartão **Voz guia** com *1 música, 3 MB.* e **Apagar todas** | idem |
+| tv-entre-musicas | P | TV entre músicas: *Próximo: Ana — Pôr do Sol em Óculos*, *Aguardando o notebook para começar.*, placar da noite, QR | duas páginas (notebook + `tv.html`, `label: "tv"`); `get_queue` = `NIGHT`, `get_lan_status` = `LAN_EXAMPLE` |
+| tv-cantando | P | TV cantando: painel, pontuação, faixa das notas, vídeo, linha da letra | `feedTicks` na página da TV |
+| tv-barra | P | Barra **Controle da TV** no notebook (Na TV, tempo, placar, Pausar, Volume, Voz guia, Painel, Encerrar, Pular, Sair) | idem, com o notebook na Fila |
+
+Também foram regeneradas `cantar-comecar`, `cantar-painel-completo`, `cantar-controles` (com **Voz guia (G)**), `cantar-painel-modos` e `cantar-pular-trecho` (o player agora tem a faixa das notas e a linha da letra), `configuracoes` (**Texto grande**), `navegacao-setas` e `referencia-cantar` (o localizador de **Parar** passou a usar `exact`, porque "Preparar voz guia" também casava).
+
+## Totais (2026-12-05, v0.4.0: grupos 05, 06, 10, 18 e 19)
 | Tipo | Qtd | Tamanho |
 |---|---|---|
-| PNG | 57 (inclui a captura real `instalador-concluido`) | 6,1 MB |
-| GIF | 11 | 3,6 MB (maior: 0,65 MB) |
+| PNG | 65 (inclui a captura real `instalador-concluido`) | 6,8 MB |
+| GIF | 11 | 3,6 MB (maior: 0,71 MB) |
 | Vídeo | 1 | 3,0 MB |
-| **Total** | 69 | **12,7 MB** (limite 40 MB) |
+| **Total** | 77 | **13,4 MB** (limite 40 MB) |
 
 ## GIF sem ffmpeg (aprovado pelo coordenador)
 1. O script tira screenshots em sequência (≈ 8 fps) com `page.screenshot()` durante o fluxo.
