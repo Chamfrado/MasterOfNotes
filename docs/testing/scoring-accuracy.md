@@ -379,7 +379,7 @@ Reproduzir: `cargo test -p audio-engine`
 | −30 vs −6 dBFS (senoide 330 Hz) | mesmo `voiced`; f0 com diferença < 0,01 Hz; confiança com diferença < 1e-3 |
 | Clipping (senoide saturada) | ≥ 99% dos frames com `clipped` |
 | Tom de 40 Hz (abaixo da faixa) | f0 = None em todos os frames |
-| Tom de 2 kHz (acima da faixa) | lido como 1000 Hz, o subharmônico (limitação conhecida do YIN: lags menores que 1/1100 s não são buscados). Inofensivo para a pontuação por causa da dobra de oitava |
+| Tom de 2 kHz (acima da faixa) | sem altura desde a T-022-10. Antes era lido como 1000 Hz, o subharmônico, o que fazia cliques de teclado virarem voz (pitch-robustness.md, "Transientes") |
 
 ## Custo de CPU
 

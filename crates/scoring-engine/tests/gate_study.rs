@@ -7,6 +7,8 @@
 //! matched (`pitch` > 0.05, performance.rs `LEAK_MAX_GUIDE_SCORE`). A smaller margin may only
 //! make it stricter: a leak that fails at +10 dB must fail at every margin.
 //!
+//! T-022-10: transients (keys, claps, plosives, knocks) through the same pipeline.
+//!
 //! `cargo test -p scoring-engine --test gate_study -- --nocapture`
 
 use audio_engine::{CaptureConfig, analyze_buffer, calibrate_noise, window_len};
@@ -121,12 +123,16 @@ fn to_f32(v: &[f64]) -> Vec<f32> {
 }
 
 fn score(x: &[f32], floor: f32, margin: f32) -> ScoreResult {
+    score_against(x, floor, margin, &reference())
+}
+
+fn score_against(x: &[f32], floor: f32, margin: f32, reference: &MelodyReference) -> ScoreResult {
     let cfg = CaptureConfig {
         noise_floor_dbfs: floor,
         gate_margin_db: margin,
     };
     let centre = window_len(SR) as f64 / 2.0;
-    let mut scorer = Scorer::new(&reference(), 0, Difficulty::Normal);
+    let mut scorer = Scorer::new(reference, 0, Difficulty::Normal);
     for f in analyze_buffer(x, SR, &cfg) {
         scorer.push(VoiceFrame {
             t_ms: (f.sample_index as f64 + centre) * 1000.0 / SRF,
@@ -203,5 +209,204 @@ fn soft_humming_by_margin() {
             .map(|&m| format!("{:.0}", score(&x, floor, m).score))
             .collect();
         println!("| piso + {above} dB | {} |", cells.join(" | "));
+    }
+}
+
+// ---------- T-022-10: transients (keys, claps, plosives, knocks) ----------
+
+/// The same timing as `reference()`, every pitch class once (+ C): the worst case for a
+/// transient read at a stray pitch.
+fn chromatic() -> MelodyReference {
+    MelodyReference {
+        format_version: 1,
+        notes: (0..10)
+            .map(|i| Note {
+                start_ms: 500 + i * 1200,
+                dur_ms: 1000,
+                midi: 60.0 + (i as f32 * 5.0) % 12.0,
+                lyric: None,
+            })
+            .chain((0..2).map(|i| Note {
+                start_ms: 12_500 + i * 1200,
+                dur_ms: 1000,
+                midi: 61.0 + i as f32 * 5.0,
+                lyric: None,
+            }))
+            .collect(),
+    }
+}
+
+/// Events every `every` s (±30% jitter), each `event(t, rng)` for `dur` s, then scaled to
+/// `peak_dbfs` peak.
+fn events(
+    every: f64,
+    dur: f64,
+    peak_dbfs: f64,
+    seed: u64,
+    event: impl Fn(f64, &mut Rng) -> f64,
+) -> Vec<f64> {
+    let n = ((LEN_S + 2.5) * SRF) as usize;
+    let mut rng = Rng(seed);
+    let mut v = vec![0.0; n];
+    let mut at = 0.05;
+    while ((at + every + dur) * SRF) < n as f64 {
+        let start = ((at + 0.3 * every * (rng.next() + 1.0)) * SRF) as usize;
+        for j in 0..(dur * SRF) as usize {
+            v[start + j] += event(j as f64 / SRF, &mut rng);
+        }
+        at += every;
+    }
+    let peak = v.iter().fold(0f64, |m, x| m.max(x.abs()));
+    let g = 10f64.powf(peak_dbfs / 20.0) / peak.max(1e-12);
+    v.iter_mut().for_each(|x| *x *= g);
+    v
+}
+
+/// The transients, `peak_dbfs` peak. Rates: typing 6/s, claps 2/s, the rest 1/s.
+fn transients(peak_dbfs: f64) -> Vec<(String, Vec<f64>)> {
+    let ring = |hz: f64| {
+        move |t: f64, rng: &mut Rng| {
+            let burst = if t < 0.002 { rng.next() } else { 0.0 };
+            (TAU * hz * t).sin() * (-t / 0.02).exp() * 0.7 + burst * 0.3
+        }
+    };
+    let mut out: Vec<(String, Vec<f64>)> = [2000.0, 3000.0, 4000.0, 6000.0]
+        .iter()
+        .map(|&hz| {
+            (
+                format!("teclado, anel de {} kHz", hz / 1000.0),
+                events(1.0 / 6.0, 0.04, peak_dbfs, 11, ring(hz)),
+            )
+        })
+        .collect();
+    out.push((
+        "teclado sem anel (estalo)".into(),
+        events(1.0 / 6.0, 0.02, peak_dbfs, 12, |t, rng| {
+            rng.next() * (-t / 0.003).exp()
+        }),
+    ));
+    // Clap: 3 micro-bursts in 8 ms, then a 1–3 kHz-ish noisy tail (25 ms).
+    out.push((
+        "palma".into(),
+        events(0.5, 0.08, peak_dbfs, 13, |t, rng| {
+            let micro = [0.0, 0.003, 0.0075]
+                .iter()
+                .any(|&m| t >= m && t < m + 0.001);
+            let tail = (rng.next() - 0.6 * rng.next()) * (-t / 0.025).exp() * 0.5;
+            if micro { rng.next() } else { tail }
+        }),
+    ));
+    // Plosive "p/b" on the capsule: a 20 ms pressure pulse (≈ 25 Hz) + 30 ms aspiration.
+    out.push((
+        "plosiva p/b (estalo no microfone)".into(),
+        events(1.0, 0.06, peak_dbfs, 14, |t, rng| {
+            let pulse = if t < 0.02 {
+                (TAU * 25.0 * t).sin()
+            } else {
+                0.0
+            };
+            let breath = if (0.015..0.045).contains(&t) {
+                0.15 * rng.next()
+            } else {
+                0.0
+            };
+            pulse + breath
+        }),
+    ));
+    // Knock on a wooden table: an impulse through inharmonic damped modes.
+    let modes = [
+        (190.0, 0.04, 1.0),
+        (430.0, 0.025, 0.6),
+        (780.0, 0.015, 0.4),
+        (1350.0, 0.01, 0.3),
+    ];
+    out.push((
+        "batida na mesa".into(),
+        events(1.0, 0.15, peak_dbfs, 15, move |t, rng| {
+            let click = if t < 0.001 { 0.5 * rng.next() } else { 0.0 };
+            click
+                + modes
+                    .iter()
+                    .map(|&(f, d, a)| a * (TAU * f * t).sin() * (-t / d).exp())
+                    .sum::<f64>()
+        }),
+    ));
+    out
+}
+
+/// T-022-10: typing on keys with a ring (3 kHz) next to the microphone, singer silent. The
+/// ring once read at its in-range subharmonic (~1000 Hz): 37% of the frames voiced (over the
+/// 20% of `leak_suspected`) and a false leak with a chromatic reference.
+#[test]
+fn typing_is_not_a_voice() {
+    let cal = to_f32(&hiss(3 * SR as usize, -60.0, 1));
+    let floor =
+        calibrate_noise(&analyze_buffer(&cal, SR, &CaptureConfig::default())).noise_floor_dbfs;
+    let (_, keys) = transients(-20.0).swap_remove(1);
+    let h = hiss(keys.len(), -60.0, 2);
+    let x: Vec<f32> = keys.iter().zip(&h).map(|(a, b)| (a + b) as f32).collect();
+    let cfg = CaptureConfig {
+        noise_floor_dbfs: floor,
+        gate_margin_db: 10.0,
+    };
+    let frames = analyze_buffer(&x, SR, &cfg);
+    let voiced = frames.iter().filter(|f| f.voiced).count() as f64 / frames.len() as f64;
+    assert!(voiced < 0.05, "voiced fraction {voiced}");
+    let leak = score_against(&x, floor, 10.0, &chromatic()).pitch;
+    assert!(leak <= LEAK_MAX_GUIDE_SCORE, "leak check pitch {leak}");
+}
+
+/// T-022-10: how many frames each transient turns into voice, at which pitch, and what
+/// that does to the score (singer silent and singing), to `leak_suspected` (> 20% of the
+/// frames outside notes voiced) and to the leak check (pitch > 0.05 with the singer silent).
+#[test]
+#[ignore = "study: cargo test -p scoring-engine --test gate_study transients -- --ignored --nocapture"]
+fn transients_study() {
+    let cal = to_f32(&hiss(3 * SR as usize, -60.0, 1));
+    let floor =
+        calibrate_noise(&analyze_buffer(&cal, SR, &CaptureConfig::default())).noise_floor_dbfs;
+    let cfg = CaptureConfig {
+        noise_floor_dbfs: floor,
+        gate_margin_db: 10.0,
+    };
+    let mut sung = voice(12);
+    scale_to(&mut sung, -20.0);
+    let h = hiss(sung.len(), -60.0, 2);
+    let with = |extra: &[f64], singer: bool| -> Vec<f32> {
+        (0..sung.len())
+            .map(|i| (h[i] + extra[i] + if singer { sung[i] } else { 0.0 }) as f32)
+            .collect()
+    };
+    let clean = score(&with(&vec![0.0; sung.len()], true), floor, 10.0).score;
+    println!("\npiso calibrado {floor:.1} dBFS, gate +10 dB; cantor limpo = {clean:.1}");
+    println!(
+        "\n| Transiente | pico | voz (% dos quadros) | f0 lido (mediana) | leak_suspected | calado: nota C maior / cromática | teste de vazamento | cantando: nota |\n|---|---|---|---|---|---|---|---|"
+    );
+    for peak in [-30.0, -20.0, -10.0] {
+        for (name, t) in transients(peak) {
+            let silent = with(&t[..sung.len()], false);
+            let frames = analyze_buffer(&silent, SR, &cfg);
+            let mut f0: Vec<f32> = frames
+                .iter()
+                .filter(|f| f.voiced)
+                .filter_map(|f| f.f0_hz)
+                .collect();
+            f0.sort_by(f32::total_cmp);
+            let voiced = f0.len() as f64 / frames.len() as f64;
+            let major = score(&silent, floor, 10.0);
+            let chroma = score_against(&silent, floor, 10.0, &chromatic());
+            let leak = major.pitch.max(chroma.pitch) > LEAK_MAX_GUIDE_SCORE;
+            let singing = score(&with(&t[..sung.len()], true), floor, 10.0).score;
+            println!(
+                "| {name} | {peak} dBFS | {:.1}% | {} | {} | {:.1} / {:.1} | {} | {singing:.1} |",
+                100.0 * voiced,
+                f0.get(f0.len() / 2)
+                    .map_or("—".into(), |f| format!("{f:.0} Hz")),
+                if voiced > 0.2 { "sim" } else { "não" },
+                major.score,
+                chroma.score,
+                if leak { "reprova (falso)" } else { "passa" },
+            );
+        }
     }
 }
