@@ -148,15 +148,21 @@ fn store(
     let file = file_in(dir, song_id)?;
     let tmp = file.with_extension("m4a.tmp");
     std::fs::create_dir_all(dir)?;
-    let written = encode(ffmpeg, vocals, &tmp, cancel).and_then(|()| {
+    sweep_stale(dir);
+    // Rename and column under the database lock: "Apagar todas" never runs in between.
+    let conn = encode(ffmpeg, vocals, &tmp, cancel).and_then(|()| {
+        let conn = lock(db);
         std::fs::rename(&tmp, &file)?;
-        Ok(())
+        Ok(conn)
     });
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    let updated = lock(db).execute(
+    let conn = match conn {
+        Ok(conn) => conn,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+    };
+    let updated = conn.execute(
         "UPDATE songs SET guide_offset_ms = ?2, updated_ms = ?3 WHERE id = ?1",
         (song_id, offset_ms, now_ms()),
     );
@@ -236,30 +242,68 @@ fn delete_in(dir: &Path, conn: &Connection, song_id: &str) -> AppResult<()> {
     remove_file(&file)
 }
 
+/// The files directly in `dir` with extension `ext`, with their metadata.
+fn files_with(dir: &Path, ext: &str) -> Vec<(PathBuf, std::fs::Metadata)> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == ext))
+        .filter_map(|e| Some((e.path(), e.metadata().ok().filter(|m| m.is_file())?)))
+        .collect()
+}
+
+/// QA Q7: deletes `.tmp` files left by an encode cut short (app closed during ffmpeg). One
+/// older than the encode timeout cannot belong to a running encode.
+fn sweep_stale(dir: &Path) {
+    for (path, meta) in files_with(dir, "tmp") {
+        let stale = meta
+            .modified()
+            .ok()
+            .and_then(|m| m.elapsed().ok())
+            .is_some_and(|age| age > ENCODE_TIMEOUT);
+        if stale && let Err(e) = std::fs::remove_file(&path) {
+            log::warn!("stale guide temporary {}: {e}", path.display());
+        }
+    }
+}
+
+/// Columns first; then every guide file, orphans included (QA Q7). A `.tmp` still being
+/// encoded is left to its "Preparar", which finishes normally.
 fn delete_all_in(dir: &Path, conn: &Connection) -> AppResult<()> {
     conn.execute(
         "UPDATE songs SET guide_offset_ms = NULL, updated_ms = ?1 WHERE guide_offset_ms IS NOT NULL",
         [now_ms()],
     )?;
-    match std::fs::remove_dir_all(dir) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
+    sweep_stale(dir);
+    let mut failed = None;
+    for (path, _) in files_with(dir, "m4a") {
+        if let Err(e) = remove_file(&path) {
+            failed = Some(e);
+        }
     }
+    failed.map_or(Ok(()), Err)
 }
 
-fn usage_in(dir: &Path) -> GuideVocalUsage {
+/// QA Q7: only files of songs that have a guide vocal (the column) count.
+fn usage_in(dir: &Path, conn: &Connection) -> AppResult<GuideVocalUsage> {
+    sweep_stale(dir);
+    let mut stmt = conn.prepare("SELECT id FROM songs WHERE guide_offset_ms IS NOT NULL")?;
+    let ids = stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<std::collections::HashSet<_>, _>>()?;
     let mut usage = GuideVocalUsage { count: 0, bytes: 0 };
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let is_guide = entry.path().extension().is_some_and(|e| e == "m4a");
-        if let Ok(meta) = entry.metadata()
-            && is_guide
-            && meta.is_file()
+    for (path, meta) in files_with(dir, "m4a") {
+        if path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|id| ids.contains(id))
         {
             usage.count += 1;
             usage.bytes += meta.len();
         }
     }
-    usage
+    Ok(usage)
 }
 
 fn read_in(dir: &Path, conn: &Connection, song_id: &str) -> AppResult<Vec<u8>> {
@@ -302,7 +346,7 @@ pub async fn delete_all_guide_vocals(app: AppHandle) -> AppResult<()> {
 #[tauri::command]
 pub async fn get_guide_vocal_usage(app: AppHandle) -> AppResult<GuideVocalUsage> {
     let dir = guides_dir(&app)?;
-    blocking(move || Ok(usage_in(&dir))).await
+    blocking(move || usage_in(&dir, &lock(app.state::<AppState>().db()?))).await
 }
 
 fn no_voice() -> AppError {
@@ -321,6 +365,18 @@ fn source_error(e: AppError) -> AppError {
         )
     } else {
         e
+    }
+}
+
+/// QA Q3: the job's acceptance test; a rejected clip's offset would put the guide out of sync.
+fn clip_offset(confidence: f32, offset_ms: i32) -> AppResult<i32> {
+    if prepare::clip_matches(confidence, offset_ms) {
+        Ok(offset_ms)
+    } else {
+        Err(AppError::new(
+            "clip_mismatch",
+            "Não deu para alinhar o clipe com o vídeo de karaokê: a voz guia não foi gravada.",
+        ))
     }
 }
 
@@ -434,7 +490,7 @@ pub async fn prepare_guide_vocal(
                                 a.offset_ms,
                                 a.confidence
                             );
-                            a.offset_ms
+                            clip_offset(a.confidence, a.offset_ms)?
                         }
                     };
                     Ok((vocals, offset_ms))
@@ -555,43 +611,64 @@ mod tests {
         assert_eq!(r.unwrap_err().code, "no_voice");
     }
 
+    fn aged(path: &Path, secs: u64) {
+        let f = std::fs::File::options().write(true).open(path).unwrap();
+        f.set_modified(std::time::SystemTime::now() - Duration::from_secs(secs))
+            .unwrap();
+    }
+
+    /// QA Q7: usage counts only guides with a column; stale temporaries are swept; "Apagar
+    /// todas" removes orphans too and leaves a running encode's temporary alone.
     #[test]
-    fn delete_clears_the_column_and_the_file_and_usage_counts_guides() {
+    fn delete_usage_and_leftovers() {
         let (tmp, db) = env();
         let guides = tmp.path().join("guides");
-        assert_eq!(usage_in(&guides), GuideVocalUsage { count: 0, bytes: 0 });
+        let usage = || usage_in(&guides, &lock(&db)).unwrap();
+        assert_eq!(usage(), GuideVocalUsage { count: 0, bytes: 0 });
         std::fs::create_dir_all(&guides).unwrap();
         std::fs::write(guides.join("s1.m4a"), [0u8; 300]).unwrap();
-        std::fs::write(guides.join("s2.m4a"), [0u8; 200]).unwrap();
-        std::fs::write(guides.join("s3.m4a.tmp"), [0u8; 50]).unwrap();
+        std::fs::write(guides.join("s2.m4a"), [0u8; 200]).unwrap(); // orphan: no column
+        std::fs::write(guides.join("s3.m4a.tmp"), [0u8; 50]).unwrap(); // encode cut short
+        std::fs::write(guides.join("s4.m4a.tmp"), [0u8; 50]).unwrap(); // encode running
+        aged(&guides.join("s3.m4a.tmp"), ENCODE_TIMEOUT.as_secs() + 60);
         lock(&db)
             .execute("UPDATE songs SET guide_offset_ms = 0 WHERE id = 's1'", [])
             .unwrap();
         assert_eq!(
-            usage_in(&guides),
+            usage(),
             GuideVocalUsage {
-                count: 2,
-                bytes: 500
+                count: 1,
+                bytes: 300
             }
         );
+        assert_eq!(files(&guides), ["s1.m4a", "s2.m4a", "s4.m4a.tmp"]);
         assert_eq!(read_in(&guides, &lock(&db), "s1").unwrap().len(), 300);
 
         delete_in(&guides, &lock(&db), "s1").unwrap();
         assert_eq!(column(&db), None);
-        assert_eq!(files(&guides), ["s2.m4a", "s3.m4a.tmp"]);
+        assert_eq!(files(&guides), ["s2.m4a", "s4.m4a.tmp"]);
         assert_eq!(
             read_in(&guides, &lock(&db), "s1").unwrap_err().code,
             "not_found"
         );
         delete_in(&guides, &lock(&db), "s1").unwrap(); // twice is fine
 
+        std::fs::write(guides.join("s1.m4a"), [0u8; 300]).unwrap();
         lock(&db)
             .execute("UPDATE songs SET guide_offset_ms = 3 WHERE id = 's1'", [])
             .unwrap();
         delete_all_in(&guides, &lock(&db)).unwrap();
         assert_eq!(column(&db), None);
-        assert!(!guides.exists());
-        delete_all_in(&guides, &lock(&db)).unwrap();
+        assert_eq!(files(&guides), ["s4.m4a.tmp"]);
+        delete_all_in(&tmp.path().join("none"), &lock(&db)).unwrap();
+    }
+
+    /// QA Q3: "Preparar voz guia" keeps a clip's offset only when the job would accept it.
+    #[test]
+    fn a_clip_that_does_not_match_the_karaoke_is_refused() {
+        assert_eq!(clip_offset(0.8, 2340).unwrap(), 2340);
+        assert_eq!(clip_offset(0.1, 2340).unwrap_err().code, "clip_mismatch");
+        assert_eq!(clip_offset(0.9, 40_000).unwrap_err().code, "clip_mismatch");
     }
 
     #[test]
