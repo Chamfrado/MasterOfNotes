@@ -45,3 +45,4 @@ Vale para a UI, as mensagens do Rust e o guia:
   - Relatório em `docs/testing/ux-review-v0.4.md`: 21 atritos (6 P1, 6 P2, 9 P3), nenhum que bloqueie. Os P1 tratam de preparação, referência, sair sem salvar e instalação do modelo.
   - Os achados viram as tarefas do T-022-05.
   - O guia já ganhou a dica de ordem da preparação. O resto do guia muda depois do T-022-05.
+- 2026-12-06 — T-022-07 em review (Agente 5, `agent-5/improve-ux`). Acessibilidade das telas novas da v0.4.0 em `docs/testing/a11y-v0.4.md`: 7 achados (3 P1, 1 P2, 3 P3). Os P1: foco escondido sob a barra da TV (WCAG 2.4.11) e foco perdido quando a barra ou o cartão da voz guia trocam de conteúdo. O roteiro que reproduz é `e2e/docs/a11y-v04.docs.ts`. Falta a linha do T-022-07 na tabela (coordenador).
