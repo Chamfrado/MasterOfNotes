@@ -1,6 +1,6 @@
 # 11. Atualizações
 
-[← Ajustes e Modo TV](10-ajustes-e-modo-tv.md) · [Índice](README.md) · [Próximo: Privacidade →](12-privacidade.md)
+[← Ajustes e Texto grande](10-ajustes-e-modo-tv.md) · [Índice](README.md) · [Próximo: Privacidade →](12-privacidade.md)
 
 O Master Of Notes pode se atualizar sozinho, mas **só procura versões novas se você permitir** e **nunca instala nada sem você confirmar**.
 
@@ -68,4 +68,4 @@ O canal de atualizações automáticas só oferece **versões normais**. As vers
 
 ---
 
-[← Ajustes e Modo TV](10-ajustes-e-modo-tv.md) · [Índice](README.md) · [Próximo: Privacidade →](12-privacidade.md)
+[← Ajustes e Texto grande](10-ajustes-e-modo-tv.md) · [Índice](README.md) · [Próximo: Privacidade →](12-privacidade.md)

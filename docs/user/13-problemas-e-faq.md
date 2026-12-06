@@ -64,7 +64,7 @@ Não. O app ouve um microfone e uma voz por vez. No **Duelo**, cada pessoa canta
 
 ### Minha partida virou treino
 
-A tela Resultado mostra o motivo, e a tabela completa está em [Quando a partida valeu como treino](06-cantar.md#quando-a-partida-valeu-como-treino). Os motivos mais comuns: referência não validada, teste de vazamento não feito (ou volume aumentado depois do teste), trecho pulado, falhas no áudio do microfone e menos da metade da música tocada.
+A tela Resultado mostra o motivo, e a tabela completa está em [Quando a partida valeu como treino](06-cantar.md#quando-a-partida-valeu-como-treino). Os motivos mais comuns: referência não validada, teste de vazamento não feito (ou volume aumentado depois do teste), trecho pulado, voz guia ligada, falhas no áudio do microfone e menos da metade da música tocada.
 
 ### Não aparece pontuação, só "Métricas exploratórias"
 
@@ -332,6 +332,62 @@ A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajuste
 ### A tela "Analisando a letra…" não deixa sair
 
 É de propósito: o **Esc** não sai da tela, para a nota não se perder. A análise leva alguns segundos, e depois o Resultado aparece sozinho. Se não quiser esperar, clique em **Pular análise da letra**: a apresentação é gravada só com a nota de afinação, e o Resultado mostra o motivo.
+
+## Voz guia
+
+<!-- RASCUNHO (T-020-06): conferir as mensagens com a UI. -->
+
+### Liguei a voz guia e a partida virou treino
+
+É o esperado: ouvir o cantor original enquanto canta ajuda demais para valer ranking. A partida fica no histórico como treino, com o motivo *"Voz guia ligada: esta vez é treino."* Para valer ranking, cante com a voz guia em 0, que é como ela começa em cada música. Veja [Ouvir ao cantar](18-voz-guia.md#ouvir-ao-cantar).
+
+### "Com a voz guia ligada, a letra não é analisada."
+
+No [modo letra](17-pontuacao-pela-letra.md), o microfone ouviria a voz guia pelas caixas de som e daria pontos para ela. Por isso, com a voz guia ligada, a nota é só de afinação.
+
+### A música não tem voz guia
+
+Músicas que você já tinha antes desta versão, ou que ainda não passaram por uma separação de voz, não têm voz guia. Use **Preparar voz guia**. Ele precisa das [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) e do [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação). Num vídeo de karaokê da biblioteca, sem a voz do cantor, não há voz para guardar. Veja [Preparar voz guia](18-voz-guia.md#preparar-voz-guia).
+
+### "O vídeo de origem não está mais disponível no YouTube."
+
+Para preparar a voz guia de uma música do YouTube, o app precisa baixar o vídeo de novo. Se o vídeo saiu do ar, não há como: essa música fica sem voz guia. O vídeo que você já baixou continua tocando normalmente.
+
+### Preparar voz guia pede para instalar as ferramentas do YouTube
+
+Até nas músicas da biblioteca: é o ffmpeg, das ferramentas do YouTube, que grava a voz guia num arquivo pequeno. Instale em **[Ajustes → YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas)**.
+
+### Quanto espaço a voz guia ocupa?
+
+Cerca de 3 MB por música. **Ajustes** mostra o total e tem um botão para apagar todas.
+
+## Tela da TV
+
+<!-- RASCUNHO (T-021-06): conferir as mensagens com a UI. -->
+
+### "Conecte a TV como tela estendida (Windows + P → Estender)."
+
+O Windows está mostrando uma tela só, ou a mesma imagem nas duas. Aperte **Windows + P** e escolha **Estender**. Veja [Ligar a TV como tela estendida](19-tela-da-tv.md#ligar-a-tv-como-tela-estendida).
+
+### A tela da TV abriu no notebook
+
+O app abre o jogo na tela que **não** é a principal. Em *Configurações do Windows → Sistema → Tela*, deixe o notebook como tela principal.
+
+### A nota parece atrasada desde que o som passou a sair pela TV
+
+As TVs costumam atrasar o som mais que as caixas do notebook. Refaça a [medição de latência](04-microfone.md#medir-automaticamente-recomendado) com o som saindo pela TV, e também o teste de vazamento. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-o-teste-de-latência).
+
+### O teste de vazamento (ou outro botão) está desativado
+
+Enquanto a TV toca uma música, o app desativa o que disputaria o microfone ou o processador: os testes de vazamento e de latência, a gravação cantada da referência, Cantar fora da TV e Preparar voz guia. O motivo aparece na tela. Espere a música acabar.
+
+### "A tela da TV foi fechada; a música foi interrompida."
+
+A tela da TV fechou no meio da música (o cabo soltou, ou alguém fechou a janela). A música foi interrompida e nada foi salvo. Abra a tela da TV de novo em **Ajustes → Tela da TV** e cante de novo.
+
+### Onde ficou o "Modo TV"?
+
+Ele agora se chama **Texto grande**, em **Ajustes → Tela e acessibilidade**, e faz o mesmo: aumenta textos e botões. A **Tela da TV** é outra coisa: usa a TV como uma segunda tela.
 
 ## Geral
 

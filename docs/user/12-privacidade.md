@@ -5,6 +5,7 @@
 ## Resumo
 
 - **O áudio do microfone nunca é gravado.** Ele é analisado dentro do seu computador e descartado. Na [pontuação pela letra](17-pontuacao-pela-letra.md), a voz fica na memória até o fim da música e é descartada depois da análise, sem ir para o disco.
+- **A voz da música pode ficar guardada.** A [voz guia](18-voz-guia.md) é a voz do cantor original, separada da música e guardada no seu computador. Não tem nada da sua voz.
 - **Tudo fica no seu computador.** Não há conta, cadastro, nuvem nem envio de dados de uso.
 - **A internet só é usada quando você pede ou liga a opção:** para procurar atualizações (se você permitir), para buscar e baixar [músicas do YouTube](15-musicas-do-youtube.md) e as ferramentas que fazem isso, para buscar letras no LRCLIB (se você permitir; com a opção ligada, a fila também busca sozinha ao preparar uma música do YouTube) e para baixar o modelo de fala.
 - **O acesso pelo celular fica na rede da sua casa** e vem desligado. Veja [Rede local (celular)](#rede-local-celular).
@@ -13,7 +14,7 @@
 
 Enquanto você canta (e nas telas de teste do microfone), o app lê o som do microfone em pequenos pedaços e calcula a altura da nota e o volume. Só esses números são usados, e só durante a música. Ao final, ficam guardados apenas **os resultados**: a nota, as partes da nota (afinação, ritmo, sustentação), a data e o cantor.
 
-Não existe opção de gravar a sua voz, e nenhum arquivo de áudio é criado.
+Não existe opção de gravar a sua voz, e nenhum arquivo com o som do microfone é criado. (A [voz guia](18-voz-guia.md) é outra coisa: é a voz do cantor original, tirada da música.)
 
 ### No modo letra
 
@@ -21,7 +22,7 @@ Com a [pontuação pela letra](17-pontuacao-pela-letra.md) ligada, o app precisa
 
 - durante a música, a sua voz fica **só na memória do computador**, no máximo 20 minutos;
 - no fim da música, o modelo de fala reconhece as palavras **no seu computador**, sem internet;
-- em seguida, a voz é **descartada**. Ela **nunca vai para o disco**, e nenhum arquivo de áudio é criado;
+- em seguida, a voz é **descartada**. Ela **nunca vai para o disco**, e nenhum arquivo com a sua voz é criado;
 - ficam guardados só **a nota, o texto reconhecido perto das linhas da letra e as palavras certas**. Trechos ouvidos longe de qualquer linha da letra (um comentário no meio de um solo, por exemplo) **não são guardados**.
 
 ## O que fica salvo e onde
@@ -43,7 +44,9 @@ Se você instalar as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-
 
 Se você instalar o [modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala), ele fica em `%APPDATA%\com.masterofnotes.karaoke\models\speech\`.
 
-Se você instalar o [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), uma cópia dele fica em `%APPDATA%\com.masterofnotes.karaoke\models\`. Ao gerar uma referência a partir do vídeo, o áudio do vídeo é analisado na memória e descartado: nenhum arquivo de áudio é criado e só as notas são guardadas.
+Se você instalar o [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), uma cópia dele fica em `%APPDATA%\com.masterofnotes.karaoke\models\`. Ao gerar uma referência a partir do vídeo, o áudio do vídeo é analisado na memória e descartado. Ficam guardadas as notas e a voz guia.
+
+A [voz guia](18-voz-guia.md) de cada música (a voz do cantor original, separada da música, cerca de 3 MB) fica em `%APPDATA%\com.masterofnotes.karaoke\guides\`. Ela é tirada de um arquivo que você já tem e não sai do computador. Para apagar, use **Ajustes** (todas) ou a tela da referência (uma música).
 
 O app também mantém um **registro técnico** (log) em `%LOCALAPPDATA%\com.masterofnotes.karaoke\logs\`, para ajudar a entender erros. Ele não contém áudio.
 
@@ -58,6 +61,7 @@ O app só acessa a internet nestes casos, sempre por uma ação sua ou por uma o
 - **Músicas do YouTube**: quando você (ou alguém pelo celular) busca ou adiciona um vídeo, e quando a fila que você montou prepara uma música. Quem acessa o YouTube é o yt-dlp, **sem login e sem os cookies do seu navegador**.
 - **Buscar letra** (quando você clica em **Buscar letra**, ou quando a fila prepara uma música do YouTube sem letra), **só se você ligar** **Buscar letras na internet** em Ajustes (vem desligado): o app pergunta ao [LRCLIB](https://lrclib.net) pela letra e manda **só o título, o artista e a duração** da música.
 - **Legendas do YouTube** (quando você clica no botão, numa música do YouTube): o yt-dlp pede ao YouTube a legenda do vídeo.
+- **Preparar voz guia**, numa música do YouTube (quando você clica no botão): o yt-dlp baixa o vídeo de novo, para separar a voz. O download é apagado no fim.
 - **Instalar modelo de fala** (quando você clica no botão, depois do aceite): o app baixa o modelo de reconhecimento de fala uma vez, da conversão ONNX da onnx-community no Hugging Face (pesos da OpenAI, licença MIT), e confere cada arquivo antes de usar. O reconhecimento em si roda sem internet.
 
 O app **não baixa** o modelo de separação: quem baixa é você, pelo navegador, na página da fonte.

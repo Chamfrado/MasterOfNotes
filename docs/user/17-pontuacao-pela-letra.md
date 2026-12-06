@@ -1,6 +1,6 @@
 # 17. Pontuação pela letra
 
-[← Fila e celular](16-fila-e-celular.md) · [Índice](README.md)
+[← Fila e celular](16-fila-e-celular.md) · [Índice](README.md) · [Próximo: Voz guia →](18-voz-guia.md)
 
 Normalmente, a nota só olha a **afinação**: quem canta "lalalá" na nota certa ganha os pontos. A **pontuação pela letra** é opcional. Com ela, o app também confere se você cantou **as palavras certas**.
 
@@ -276,4 +276,4 @@ As letras são obras de terceiros. O app não vem com nenhuma: elas ficam só no
 
 ---
 
-[← Fila e celular](16-fila-e-celular.md) · [Índice](README.md)
+[← Fila e celular](16-fila-e-celular.md) · [Índice](README.md) · [Próximo: Voz guia →](18-voz-guia.md)

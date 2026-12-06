@@ -57,7 +57,8 @@ Critérios:
 | T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | todo |
 | T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | todo |
 | T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | todo |
-| T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | todo |
+| T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | doing |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
+- 2026-12-05 — Agente 5 (T-020-06, `agent-5/v040-docs`): rascunho do guia pela spec, com o cap. 18 "Voz guia", Privacidade (cap. 12), FAQ, glossário, caps. 05/06/15 e CHANGELOG [Unreleased]. Faltam as capturas e a conferência dos rótulos com a UI do Agente 3.

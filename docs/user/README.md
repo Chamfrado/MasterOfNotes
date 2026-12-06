@@ -86,9 +86,9 @@ Se é a primeira vez, siga nesta ordem:
 - **Suas apresentações**, os selos **Treino** e **Versão anterior**
 - **Histórico de partidas**
 
-### 10. [Ajustes, Modo TV e controle por setas](10-ajustes-e-modo-tv.md)
+### 10. [Ajustes, Texto grande e controle por setas](10-ajustes-e-modo-tv.md)
 - Cada opção da tela **Ajustes**
-- **Modo TV** para jogar na sala, de longe
+- **Texto grande** (antes, Modo TV) para ver de longe
 - **Reduzir movimento**
 - Usar só o teclado ou um controle remoto que envia setas, Enter e Esc
 
@@ -99,6 +99,7 @@ Se é a primeira vez, siga nesta ordem:
 
 ### 12. [Privacidade](12-privacidade.md)
 - O áudio do microfone nunca é gravado (no modo letra, a voz fica na memória até o fim da música e é descartada)
+- A voz guia: a voz **da música** fica guardada no computador
 - O que fica salvo no computador e onde
 - Quando o app usa a internet (atualizações e letras do LRCLIB, se você permitir; YouTube, as ferramentas e o modelo de fala, quando você pede)
 - O acesso pelo celular na rede da casa: desligado por padrão, com código secreto
@@ -110,10 +111,11 @@ Se é a primeira vez, siga nesta ordem:
 - YouTube parou de baixar (**Atualizar yt-dlp**), música "Sem referência", karaokê em outro tom, disco cheio
 - O celular não abre a página (mesmo Wi-Fi, Firewall do Windows, rede privada)
 - A letra não contou na nota, o app reconheceu errado, como editar a letra, o LRCLIB fora do ar
+- Voz guia (treino, "o vídeo de origem não está mais disponível") e tela da TV (tela estendida, som atrasado na TV, testes bloqueados)
 - Mensagens de erro mais comuns e o que fazer
 
 ### 14. [Glossário](14-glossario.md)
-Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRCLIB, modelo de fala, modo letra, offset, oitava, placar da noite, referência melódica, ritmo, sustentação, treino, trilha MIDI, vazamento, versão anterior, yt-dlp.
+Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRCLIB, modelo de fala, modo letra, offset, oitava, placar da noite, referência melódica, ritmo, sustentação, tela da TV, texto grande, treino, trilha MIDI, vazamento, versão anterior, voz guia, yt-dlp.
 
 ### 15. [Músicas do YouTube](15-musicas-do-youtube.md)
 - **Aviso de responsabilidade**: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais
@@ -136,3 +138,16 @@ Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRC
 - A seção **Letra** da música: **Buscar letra** (LRCLIB), **Música errada?**, **Legendas do YouTube**, **Gerar da voz** (músicas da biblioteca), **Colar letra** / **Editar**, **Adiantar** / **Atrasar**, **Validar letra**, **Outras versões**, e o aviso **Confira o tempo da letra**
 - A análise no fim da música, o Resultado linha por linha e o ranking separado por modo
 - Privacidade: a voz fica só na memória até o fim da música; só título, artista e duração vão para o LRCLIB
+
+### 18. [Voz guia](18-voz-guia.md)
+- A voz do cantor original por cima do vídeo, com volume ajustável, na tela da referência e no player
+- De onde vem (preparo do YouTube, **Gerar automaticamente**, **Gerar da voz**) e **Preparar voz guia** nas músicas antigas
+- No player começa em 0 e a tecla **G** liga e desliga; com a voz guia, a partida vira treino e a letra não é analisada
+- Cerca de 3 MB por música; apagar uma ou todas
+
+### 19. [Tela da TV](19-tela-da-tv.md)
+- O jogo na TV e o controle no notebook: **Windows + P → Estender**
+- Abrir em **Ajustes → Tela da TV**; o que a TV mostra ao cantar, no resultado e entre músicas
+- A barra de controle no notebook: **Pausar**, **Encerrar**, **Pular**, **Sair**, volumes
+- O que fica bloqueado enquanto a TV canta
+- Som pela TV (HDMI): refaça o teste de latência

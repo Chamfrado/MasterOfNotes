@@ -58,6 +58,7 @@ Mexa o mouse ou aperte uma tecla para mostrar os controles. Eles somem sozinhos 
 | **Pausar** / **Continuar** | Espaço | Pausa e retoma. Pausar não tira a partida do ranking. |
 | Barra de posição | ← / → | Volta ou avança 5 segundos. Numa partida que vale ranking, pede confirmação (veja abaixo). |
 | **Volume** | ↑ / ↓ | Sobe ou desce 5%. Fica salvo. |
+| **Voz guia** | G | O volume da [voz guia](18-voz-guia.md), a voz do cantor original. Começa em 0 em cada música, e a tecla G liga (50%) e desliga. **Ligar faz a partida virar treino.** |
 | **Painel** | H | Troca o modo do painel. |
 | **Tela cheia** | F | Liga e desliga a tela cheia. |
 | **Sair** | Esc | Sai do player. **A partida é descartada: nada é salvo.** |
@@ -79,7 +80,8 @@ Uma partida **vale ranking** quando:
 2. o **teste de vazamento** está aprovado para o microfone e o volume atuais ([Microfone](04-microfone.md#teste-de-vazamento));
 3. você **não pula trechos** durante a música;
 4. o **áudio do microfone chega sem falhas**: se mais de 5% do áudio se perder (por exemplo, um microfone USB com mau contato), a partida vira treino;
-5. **pelo menos metade da música** é tocada.
+5. **pelo menos metade da música** é tocada;
+6. você **não liga a [voz guia](18-voz-guia.md#ouvir-ao-cantar)**.
 
 Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o selo **Treino**, mas não entra no ranking. O motivo aparece na tela [Resultado](#resultado). Os motivos que já se sabem antes de começar também aparecem no player, com a música pausada:
 

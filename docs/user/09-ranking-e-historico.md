@@ -1,6 +1,6 @@
 # 9. Ranking e histórico
 
-[← Modos de jogo](08-modos-de-jogo.md) · [Índice](README.md) · [Próximo: Ajustes e Modo TV →](10-ajustes-e-modo-tv.md)
+[← Modos de jogo](08-modos-de-jogo.md) · [Índice](README.md) · [Próximo: Ajustes e Texto grande →](10-ajustes-e-modo-tv.md)
 
 ## Ranking
 
@@ -71,4 +71,4 @@ As noites de [fila](16-fila-e-celular.md) também aparecem no Histórico, com o 
 
 ---
 
-[← Modos de jogo](08-modos-de-jogo.md) · [Índice](README.md) · [Próximo: Ajustes e Modo TV →](10-ajustes-e-modo-tv.md)
+[← Modos de jogo](08-modos-de-jogo.md) · [Índice](README.md) · [Próximo: Ajustes e Texto grande →](10-ajustes-e-modo-tv.md)

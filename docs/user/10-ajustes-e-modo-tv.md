@@ -1,4 +1,4 @@
-# 10. Ajustes, Modo TV e controle por setas
+# 10. Ajustes, Texto grande e controle por setas
 
 [← Ranking e histórico](09-ranking-e-historico.md) · [Índice](README.md) · [Próximo: Atualizações →](11-atualizacoes.md)
 
@@ -13,12 +13,12 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 ## Tela e acessibilidade
 
-- **Modo TV**: *textos e botões maiores, para ver de longe.* Use quando o computador estiver ligado na TV da sala.
+- **Texto grande**: *textos e botões maiores, para ver de longe.* Nas versões anteriores, ele se chamava **Modo TV**. Para usar a TV como uma segunda tela, com o jogo nela e o controle no notebook, veja [Tela da TV](#tela-da-tv).
 - **Reduzir movimento**: diminui animações e transições.
   - **Seguir o sistema** (padrão): segue a opção de animações do Windows (*Configurações → Acessibilidade → Efeitos visuais → Efeitos de animação*).
   - **Sempre reduzir** ou **Nunca reduzir**: ignora o Windows.
 
-![Tela Início com o Modo TV ligado: menu, título e botões bem maiores.](media/modo-tv.png)
+![Tela Início com o Texto grande ligado: menu, título e botões bem maiores.](media/modo-tv.png)
 
 ## Biblioteca
 
@@ -52,6 +52,16 @@ Aqui você instala as ferramentas que baixam músicas do YouTube (yt-dlp e ffmpe
 ## Celular
 
 O mesmo cartão **Celular** da tela **Fila**: **Ligar acesso pelo celular** mostra o QR code e o endereço em texto, com os botões **Gerar novo código** e **Desligar**. Vem desligado e não liga sozinho ao abrir o app. Veja [Pedir músicas pelo celular](16-fila-e-celular.md#pedir-músicas-pelo-celular), com o aviso do Firewall do Windows.
+
+## Voz guia
+
+<!-- RASCUNHO (T-020-06): conferir os rótulos com a UI. -->
+Mostra quantas músicas têm [voz guia](18-voz-guia.md) e o espaço que ocupam (cerca de 3 MB cada), com um botão para apagar todas. Elas podem ser preparadas de novo depois.
+
+## Tela da TV
+
+<!-- RASCUNHO (T-021-06): conferir os rótulos com a UI. -->
+Abre e fecha a [tela da TV](19-tela-da-tv.md): o jogo na TV, ligada como tela estendida (Windows + P → Estender), e o controle no notebook.
 
 ## Microfone e volume
 

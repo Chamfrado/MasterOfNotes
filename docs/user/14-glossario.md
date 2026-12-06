@@ -63,7 +63,11 @@
 
 **Sustentação** — O quanto você segurou cada nota afinado até o fim. Vale 15% da nota final.
 
+**Tela da TV** — Uma segunda janela do app, em tela cheia na TV ligada como tela estendida, que mostra o jogo enquanto o notebook controla. Veja [Tela da TV](19-tela-da-tv.md).
+
 **Teste de vazamento** — Teste de 10 segundos que confere se o microfone está captando a música das caixas de som. Precisa estar aprovado para valer ranking. Veja [Microfone](04-microfone.md#teste-de-vazamento).
+
+**Texto grande** — Ajuste que aumenta textos e botões para ver de longe. Antes se chamava Modo TV. Veja [Ajustes](10-ajustes-e-modo-tv.md#tela-e-acessibilidade).
 
 **Trilha (MIDI)** — Cada "instrumento" dentro de um arquivo MIDI (voz, bateria, baixo…). Na importação, você escolhe a trilha da voz.
 
@@ -76,6 +80,8 @@
 **Vazamento** — Quando o som da música sai pelas caixas e entra no microfone. Resolve-se com fones de ouvido ou volume mais baixo.
 
 **Versão anterior** — Selo das notas feitas com outra referência, outra revisão, outra versão do cálculo ou, no modo letra, outra versão da letra. Ficam no histórico, fora do ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
+
+**Voz guia** — A voz do cantor original, separada da música e guardada no computador, para ouvir junto com o vídeo. Ligada ao cantar, faz a partida virar treino. Veja [Voz guia](18-voz-guia.md).
 
 **yt-dlp** — Ferramenta gratuita, de outros autores, que busca e baixa vídeos do YouTube. O app a baixa do site oficial, só se você aceitar. Quando o YouTube muda e ela para de funcionar, use **Atualizar yt-dlp**. Veja [Músicas do YouTube](15-musicas-do-youtube.md).
 

@@ -73,7 +73,8 @@ Critérios:
 | T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | todo |
 | T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | todo |
 | T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | todo |
-| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | todo |
+| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | doing |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
+- 2026-12-05 — Agente 5 (T-021-06, `agent-5/v040-docs`): rascunho do guia pela spec, com o cap. 19 "Tela da TV" (Windows + P → Estender, latência e vazamento ao trocar a saída de som), FAQ, glossário, "Modo TV" → "Texto grande" (o arquivo `10-ajustes-e-modo-tv.md` mantém o nome, para não quebrar links) e CHANGELOG. Faltam as capturas e a conferência dos rótulos com a UI do Agente 3.

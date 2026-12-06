@@ -170,7 +170,7 @@ Se o app não encontra uma voz clara, o painel mostra o motivo, e nada é salvo:
 2. Se as notas acompanham a voz, clique em **Validar alinhamento**.
 3. Se houver erros, prefira outro caminho. O app não tem editor de notas: dá para ajustar o offset, mas não corrigir uma nota de cada vez. Use **Gravar cantando** ou importe um MIDI.
 
-O áudio do vídeo é analisado na memória e descartado. Só as notas são guardadas.
+O áudio do vídeo é analisado na memória e descartado. Ficam guardadas só as notas e a [voz guia](18-voz-guia.md) (a voz do cantor separada, cerca de 3 MB).
 
 ## Alinhar com o vídeo
 
@@ -182,6 +182,8 @@ O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem u
 4. Clique em **Salvar offset**. Para voltar ao valor salvo, use **Desfazer**.
 
 ![Animação: o vídeo tocando com as notas da referência por cima; três cliques em +100 ms alinham as barras com a música e depois Salvar offset.](media/referencia-alinhar.gif)
+
+Para ouvir o cantor original enquanto confere, use o controle **[Voz guia](18-voz-guia.md#ouvir-ao-conferir-a-referência)**. Ele ajuda muito num vídeo de karaokê, que não tem a voz.
 
 Salvar um novo offset volta a referência para **experimental**, porque o alinhamento mudou e precisa ser conferido de novo.
 
