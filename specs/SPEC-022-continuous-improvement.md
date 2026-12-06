@@ -28,3 +28,6 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
   - O gancho fica no comando `set_reference_offset`, e não no `set_offset`, que o job também chama: assim a voz guia não se desloca duas vezes.
   - Teste: `the_clip_guide_follows_a_manual_offset_correction`.
   - Aceita pelo coordenador; entra em main depois da v0.4.0.
+- 2026-12-06 — T-022-05, lote 1 (P1 de UX e de a11y) em review (Agente 3, `agent-3/improve-ux`).
+  - UX-01 a UX-06 (`docs/testing/ux-review-v0.4.md`), A11Y-401/402/403 e 407 (`a11y-v0.4.md`), mais o recarregar do `Song` depois de salvar o atraso das notas (T-022-06).
+  - Sem mudança de Rust nem de contrato. O valor `experimental` do IPC continua; só o texto mudou ("a conferir").
