@@ -8,7 +8,9 @@ Quando algo dá errado, o app mostra uma mensagem em português e, quando faz se
 
 ### O vídeo não toca / aparece "Formato incompatível"
 
-O Windows não consegue tocar a compressão desse arquivo dentro do app. Converta para **MP4 com vídeo H.264 e áudio AAC** e coloque o arquivo convertido na pasta da biblioteca. Veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo).
+O player mostra *"Este vídeo não pode ser reproduzido (formato ou codec não suportado). Converta para MP4 com vídeo H.264 e áudio AAC."* O Windows não consegue tocar a compressão desse arquivo dentro do app. Converta para **MP4 com vídeo H.264 e áudio AAC** e coloque o arquivo convertido na pasta da biblioteca. Veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo).
+
+**O vídeo está num disco externo ou num pendrive?** Com o disco desconectado, o player mostra a mesma mensagem, mas a música **não** fica marcada como *Formato incompatível*. Conecte o disco e clique em **Cantar** de novo. Se o arquivo foi apagado, clique em **Atualizar** na Biblioteca.
 
 ### Uma música não aparece na Biblioteca
 
@@ -131,6 +133,18 @@ Marque antes **Li e aceito os termos da fonte; o modelo é de terceiros e o uso 
 
 Leva cerca de 2,5 minutos para uma música de 4 minutos num processador de notebook recente, e mais em computadores mais lentos ou ocupados. Fique na tela da referência até terminar: sair dela cancela a geração. Para desistir, clique em **Cancelar**.
 
+### Gerar automaticamente parou com um erro
+
+As mesmas mensagens podem aparecer no preparo das [músicas do YouTube](15-musicas-do-youtube.md) e em **Preparar voz guia**, que também separam a voz.
+
+| Mensagem | O que fazer |
+|---|---|
+| *"Falta um componente do app para separar a voz. Reinstale o Master Of Notes."* | Rode o instalador de novo (veja [Instalação](01-instalacao.md#instalar)). Seus dados são mantidos. |
+| *"O modelo de separação não funcionou. Remova e instale de novo em Ajustes → Referência automática."* | Em [Ajustes → Referência automática](10-ajustes-e-modo-tv.md#referência-automática), clique em **Remover** e instale o modelo de novo, com o arquivo baixado. |
+| *"Não foi possível separar a voz desta música. Tente de novo."* | Tente de novo. Se continuar, prepare a referência de outro jeito: [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou [importe um arquivo (MIDI ou UltraStar)](05-referencia-melodica.md#importar). |
+| *"Não foi possível ler o áudio deste vídeo. Tente de novo; se continuar, converta o vídeo para MP4 (H.264 e AAC)."* | Converta o vídeo e coloque o arquivo convertido na pasta da biblioteca (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)). |
+| *"O disco está cheio. Libere espaço e tente de novo."* | Veja [O disco está cheio](#o-disco-está-cheio-libere-espaço-e-tente-de-novo). |
+
 ### A gravação cantando não salvou nada
 
 O app detectou menos de 3 notas. Confira se o microfone certo está escolhido e se o selo **Voz detectada** acende quando você canta (veja [Microfone](04-microfone.md)), e clique em **Gravar de novo**.
@@ -236,9 +250,15 @@ Um karaokê não tem a voz do cantor, e é da voz que o app tira as notas. Cliqu
 
 Muitos karaokês são gravados num tom diferente do original para facilitar para quem canta, ou num andamento um pouco diferente. Aí as notas do clipe não encaixam no karaokê, e o app prefere não salvar uma referência errada. Escolha **outro clipe** (outra versão, ao vivo ou de estúdio, que tenha o mesmo tom do karaokê), procure **outro vídeo de karaokê** no tom original ou crie a referência com [Gravar cantando](05-referencia-melodica.md#gravar-cantando).
 
-### O disco ficou cheio
+### O preparo de uma música do YouTube falhou
 
-Os vídeos do YouTube ficam na pasta da biblioteca, na subpasta `YouTube`, em até 1080p, e cada um ocupa dezenas de MB. Apague os vídeos que você não usa mais (o histórico deles continua guardado) e use **Tentar de novo** no pedido que falhou. Se faltar espaço no meio do download, nada fica pela metade. Veja [Espaço em disco](15-musicas-do-youtube.md#espaço-em-disco).
+| Mensagem | O que fazer |
+|---|---|
+| *"Não foi possível processar o áudio deste vídeo."* | Use **Tentar de novo** no pedido. Se continuar, escolha outro vídeo da mesma música. |
+| *"A música passa de 20 minutos; o preparo automático aceita até 20."* | O app só prepara músicas de até 20 minutos. Escolha um vídeo mais curto. |
+| *"O disco está cheio. Libere espaço e tente de novo."* | Veja [O disco está cheio](#o-disco-está-cheio-libere-espaço-e-tente-de-novo). |
+
+As mensagens sobre separar a voz estão em [Gerar automaticamente parou com um erro](#gerar-automaticamente-parou-com-um-erro).
 
 ### Minha nota apareceu no placar da noite, mas não no ranking
 
@@ -333,6 +353,14 @@ O app só usa a legenda no **idioma original** do vídeo, e só em português ou
 
 A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajustes → Pontuação pela letra**. Só o título, o artista e a duração saem do seu computador.
 
+### "Não foi possível reconhecer a letra na voz desta música."
+
+O reconhecimento da letra na voz falhou (em **Gerar da voz** ou no preparo de uma música do YouTube). Tente de novo. Se continuar, use **Buscar letra** ou **Colar letra** (veja [A letra da música](17-pontuacao-pela-letra.md#a-letra-da-música)).
+
+### "Não foi possível carregar o modelo de reconhecimento de fala."
+
+O modelo de fala instalado não abriu. Em [Ajustes → Pontuação pela letra](10-ajustes-e-modo-tv.md#pontuação-pela-letra), clique em **Remover modelo de fala** e depois em **Instalar modelo de fala** (veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala)).
+
 ### A tela "Analisando a letra…" não deixa sair
 
 É de propósito: o **Esc** não sai da tela, para a nota não se perder. A análise leva alguns segundos, e depois o Resultado aparece sozinho. Se não quiser esperar, clique em **Pular análise da letra**: a apresentação é gravada só com a nota de afinação, e o Resultado mostra o motivo.
@@ -354,6 +382,10 @@ Músicas que você já tinha antes desta versão, ou que ainda não passaram por
 ### "O vídeo de origem não está mais disponível no YouTube."
 
 Para preparar a voz guia de uma música do YouTube, o app precisa baixar o vídeo de novo. Se o vídeo saiu do ar, não há como: essa música fica sem voz guia. O vídeo que você já baixou continua tocando normalmente.
+
+### "Não foi possível gravar a voz guia desta música."
+
+A voz foi separada, mas o arquivo da voz guia não pôde ser gravado. Tente de novo em **Preparar voz guia**. Se continuar, confira o espaço livre no disco e, em [Ajustes → YouTube](15-musicas-do-youtube.md), remova e instale de novo as ferramentas do YouTube: é o ffmpeg delas que grava o arquivo.
 
 ### Preparar voz guia pede para instalar as ferramentas do YouTube
 
@@ -418,6 +450,51 @@ Por enquanto, só no Windows.
 ### Como faço backup dos meus dados?
 
 Feche o app e copie a pasta `%APPDATA%\com.masterofnotes.karaoke\`. Para restaurar, feche o app e coloque a pasta de volta. Seus vídeos ficam onde você os guardou; faça backup deles à parte.
+
+### "O disco está cheio. Libere espaço e tente de novo."
+
+O app não conseguiu gravar porque o disco encheu. **Nada fica gravado pela metade**: o que estava sendo salvo é desfeito, e o que já existia continua igual. Libere espaço e repita o que estava fazendo.
+
+Os vídeos do YouTube ficam na pasta da biblioteca, na subpasta `YouTube`, em até 1080p, e cada um ocupa dezenas de MB. Apague os vídeos que você não usa mais (o histórico deles continua guardado) e use **Tentar de novo** no pedido que falhou. Se faltar espaço no meio do download, nada fica pela metade. Veja [Espaço em disco](15-musicas-do-youtube.md#espaço-em-disco).
+
+### "O arquivo de dados do app está danificado: …. Nada foi apagado."
+
+O arquivo `masterofnotes.db`, onde ficam músicas, rankings, cantores e ajustes, foi danificado (por exemplo, o computador desligou no meio de uma gravação). O app não abre os dados, mas **não apaga nada**.
+
+Se a mensagem continua com *"Para recuperar, feche o app, mova o arquivo danificado para outra pasta e renomeie a cópia … para masterofnotes.db"*, há uma cópia de segurança feita antes da última atualização do app:
+
+1. Feche o app.
+2. Abra a pasta de dados: aperte **Windows + R**, cole `%APPDATA%\com.masterofnotes.karaoke` e aperte **Enter**.
+3. Mova `masterofnotes.db` para outra pasta (Documentos, por exemplo). Se houver também `masterofnotes.db-wal` e `masterofnotes.db-shm`, mova os dois junto: eles pertencem ao arquivo danificado.
+4. Renomeie a cópia que a mensagem indica (`masterofnotes.db.bak-v` seguido de um número) para `masterofnotes.db`. Se o Windows esconder as extensões, ligue **Exibir → Mostrar → Extensões de nomes de arquivos** no Explorador de Arquivos.
+5. Abra o app.
+
+A cópia tem os dados de **antes da última atualização do app**: o que foi cantado e ajustado depois disso fica só no arquivo danificado.
+
+Sem cópia, ou para **começar do zero**: feche o app e mova `masterofnotes.db` (e os arquivos `-wal` e `-shm`, se houver) para outra pasta. O app abre com os dados vazios; seus vídeos continuam onde estão, e é só escolher a pasta da biblioteca de novo. Guarde o arquivo danificado: ele pode ajudar se você [relatar o problema](#onde-peço-ajuda-ou-relato-um-problema).
+
+### "A atualização dos dados do app (versão N) falhou e foi desfeita."
+
+Uma versão nova do app precisava mudar o formato dos dados e não conseguiu. A mudança foi desfeita: **os seus dados continuam como estavam**, no formato da versão anterior. Quando há uma cópia de segurança de antes da atualização, a mensagem diz onde ela está.
+
+Instale de novo a versão que você usava antes, pela [página de versões do projeto](https://github.com/Chamfrado/MasterOfNotes/releases), e [relate o problema](#onde-peço-ajuda-ou-relato-um-problema) com o registro técnico.
+
+### "… Feche e abra o app de novo. Se continuar, veja Solução de problemas no guia."
+
+Aparece em *"Erro ao acessar o banco de dados local."* e em *"Falha interna ao processar a biblioteca."*: um erro que não dá para resolver pela tela.
+
+1. Feche e abra o app.
+2. Se continuar, confira se há espaço livre no disco e reinicie o computador.
+3. Se ainda continuar, [relate o problema](#onde-peço-ajuda-ou-relato-um-problema) com o registro técnico.
+
+### Mensagens sobre arquivos
+
+| Mensagem | O que fazer |
+|---|---|
+| *"O Windows não deixou o app usar um arquivo. Feche outros programas que possam estar com ele aberto e tente de novo."* | Feche programas que possam estar usando o vídeo ou a pasta (um editor de vídeo, um reprodutor) e tente de novo. |
+| *"Um arquivo do app sumiu. Tente de novo."* | Tente de novo. Se continuar, feche e abra o app. |
+| *"Não foi possível ler ou gravar um arquivo. Tente de novo."* | Tente de novo. Se continuar, confira o espaço livre no disco e se o disco externo (se houver) está conectado. |
+| *"Não foi possível usar a pasta de dados do app. Confira se há espaço no disco e tente de novo."* | Libere espaço no disco e abra o app de novo. |
 
 ### "Não foi possível abrir o banco de dados em …. Nenhum dado foi apagado."
 
