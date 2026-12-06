@@ -108,3 +108,8 @@ Critérios:
   - Rótulos e mensagens conferidos com a UI e o Rust em main (dfe4d0b): página da música (cartão **Voz guia**, etapas do preparo, **Tentar de novo**, **Instalar as ferramentas**), mensagens `tools_not_installed`, `model_not_installed`, `no_voice` e `busy`, **Voz guia (G)** no player, **Ligar a voz guia?**, Ajustes (*N músicas, X MB.*, **Apagar todas**).
   - Capturas novas: `voz-guia-preparar`, `voz-guia-referencia`, `voz-guia-confirmar`, `ajustes-voz-guia`; `cantar-controles` refeita com **Voz guia (G)**.
   - Faixa das notas e linha da letra no cap. 06. Rascunhos removidos (caps. 13, 18, CHANGELOG).
+- 2026-12-05 — Coordenador: E2E real ([e2e-v0.4.0.md](../docs/testing/evidence/e2e-v0.4.0.md)).
+  - Gerada com a referência, apagar, preparar (cancelar e completo), uso e sincronia no Player (deriva final de 9 ms depois de uma busca): todos ✅.
+  - O único áudio em disco é `guides/<id>.m4a`.
+  - Não exercitados no app real: o motivo de treino da voz guia (coberto pelo teste Rust e pelo fake) e o gancho do job do YouTube.
+  - Guia do usuário integrado (T-020-06, 9e2d3f9).

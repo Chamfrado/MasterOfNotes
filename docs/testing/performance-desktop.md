@@ -46,6 +46,21 @@ Benchmark em processo (`cargo test -p master-of-notes perf_index -- --ignored --
 
 Os scripts de CDP (`run.ps1`, `measure.mjs`, `ticks.mjs`) ficaram fora do repositório, no scratchpad da sessão do Agente 1. Se quiserem, viram ferramenta versionada.
 
+## v0.4.0: duas janelas
+
+Medido em 2026-12-05 pelo coordenador, com o mesmo método do LiveTick acima. Build release com o identificador `com.masterofnotes.e2etest`, `main` @ 4d23728, segunda tela real (DISPLAY5, 1920×1080, 144 Hz). Detalhes em [e2e-v0.4.0.md](evidence/e2e-v0.4.0.md).
+
+| Métrica | Meta | TV aberta, cantando na TV | Sem TV, cantando no notebook |
+|---|---|---|---|
+| Tick → UI na janela que canta (p50 / p95 / máx) | p95 < 80 ms | 40,3 / 44,8 / 45,9 e 27,8 / 32,4 / 34,0 (2 rodadas); 60,6 / 73,0 / 79,2 com a faixa estreita ✅ | 26,7 / 30,7 / 31,8 ✅ |
+| Intervalo entre ticks (p50 / p95) | ~33 Hz | 28,7 / 37,7 | 28,6 / 37,5 |
+| Processo Rust (WS / privada) | — | 34 / 8 MB | 34 / 8 MB |
+| Processos WebView2 (quantidade, WS / privada) | — | 8, 651–674 / 472–480 MB | 7, 566 / 379 MB |
+
+- **A janela da TV custa ~1 processo WebView2 e ~95 MB de memória privada.**
+- **Variação entre rodadas:** o nível da latência muda até ~33 ms entre execuções (dentro de uma, p95 − p50 ≤ 12 ms). É o desvio inicial da âncora da sincronização, que só ressincroniza acima de 40 ms. Acontece nas duas janelas.
+- Os números deste ciclo (p50 ~25–40 ms) ficaram abaixo dos de 2026-11-19 (52,6 ms). Lá o microfone estava mudo e o código era outro: compare só dentro da mesma tabela.
+
 ## Observações ❓ e pendências ⏳
 
 - ❓ **Outlier de 15,9 s** na primeira indexação do exe de debug recém-compilado. Repetida duas vezes do zero, deu 386 e 486 ms. A hipótese, não verificada, é a varredura do antivírus na primeira execução de um binário novo lendo 1.000 arquivos. Um início release de 4,4 s também ficou isolado; o resto ficou entre 0,94 e 1,80 s.
