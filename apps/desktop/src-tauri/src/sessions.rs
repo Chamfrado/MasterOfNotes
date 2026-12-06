@@ -996,6 +996,10 @@ mod tests {
 
     /// Simulates finish_performance: competitive performance + round completed.
     fn sing(conn: &Connection, round: &Round, score: f64) {
+        sing_with(conn, round, score, true, scoring_engine::ALGORITHM_VERSION);
+    }
+
+    fn sing_with(conn: &Connection, round: &Round, score: f64, competitive: bool, version: u32) {
         let (ref_id, rev): (i64, i64) = conn
             .query_row(
                 "SELECT id, revision FROM melody_references WHERE song_id = ?1 AND active = 1",
@@ -1006,8 +1010,8 @@ mod tests {
         conn.execute(
             "INSERT INTO performances (round_id, song_id, participant_id, reference_id, reference_revision, algorithm_version,
              difficulty, competitive, score, metrics_json, capture_json, created_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'normal', 1, ?7, '{}', '{}', ?8)",
-            (round.id, &round.song_id, round.participant_id, ref_id, rev, scoring_engine::ALGORITHM_VERSION, score, now_ms()),
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'normal', ?7, ?8, '{}', '{}', ?9)",
+            (round.id, &round.song_id, round.participant_id, ref_id, rev, version, competitive, score, now_ms()),
         )
         .unwrap();
         conn.execute(
@@ -1150,6 +1154,58 @@ mod tests {
             json,
             serde_json::json!({"kind": "incompatible", "message": "x"})
         );
+    }
+
+    /// T-022-22: a training run mixed into a round never replaces its competitive score, and a
+    /// game resumed across the update (v5 scores, then v6) behaves as the CHANGELOG says: the
+    /// duel has no winner, the party adds both.
+    #[test]
+    fn training_runs_and_games_across_the_update() {
+        let mut e = env();
+        let a = create_participant(&e.conn, "A").unwrap().id;
+        let b = create_participant(&e.conn, "B").unwrap().id;
+        let v6 = scoring_engine::ALGORITHM_VERSION;
+
+        // Duel: A 80 then a training re-sing at 95; B 85 → B wins by 5.
+        let s = create_session(&mut e.conn, args(GameMode::Duel, &[a, b], &["s1"])).unwrap();
+        sing(&e.conn, &s.rounds[0], 80.0);
+        sing_with(&e.conn, &s.rounds[0], 95.0, false, v6);
+        sing(&e.conn, &s.rounds[1], 85.0);
+        let g = get_session(&e.conn, s.id).unwrap();
+        assert_eq!(
+            g.duel,
+            Some(DuelResult::Result {
+                winner: Some(b),
+                margin: 5.0
+            })
+        );
+        assert_eq!(
+            g.rounds[0].score,
+            Some(80.0),
+            "the round shows its competitive score"
+        );
+
+        // Duel across the update: A at v5, B at v6 → no winner.
+        let s = create_session(&mut e.conn, args(GameMode::Duel, &[a, b], &["s1"])).unwrap();
+        sing_with(&e.conn, &s.rounds[0], 80.0, true, v6 - 1);
+        sing(&e.conn, &s.rounds[1], 70.0);
+        let duel = get_session(&e.conn, s.id).unwrap().duel;
+        assert!(
+            matches!(duel, Some(DuelResult::Incompatible { .. })),
+            "{duel:?}"
+        );
+
+        // Party across the update: both versions count (no key is compared in a party).
+        let s = create_session(&mut e.conn, args(GameMode::Party, &[a, b], &["s1"])).unwrap();
+        sing_with(&e.conn, &s.rounds[0], 70.0, true, v6 - 1);
+        sing(&e.conn, &s.rounds[1], 75.0);
+        sing_with(&e.conn, &s.rounds[1], 99.0, false, v6); // training: ignored
+        let st = get_session(&e.conn, s.id).unwrap().standings;
+        let got: Vec<_> = st
+            .iter()
+            .map(|x| (x.participant_id, x.total, x.rounds))
+            .collect();
+        assert_eq!(got, [(b, 75.0, 1), (a, 70.0, 1)]);
     }
 
     /// SPEC-016 R6: Ana 60 (training) and 80, Beto 70 → Ana 80 (2), Beto 70 (1); the queue

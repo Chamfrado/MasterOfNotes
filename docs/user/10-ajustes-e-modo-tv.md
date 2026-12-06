@@ -4,6 +4,10 @@
 
 Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão de salvar.
 
+No alto, uma fileira de botões (**Seções dos ajustes**) leva direto a cada cartão: Jogo, Tela e acessibilidade, Biblioteca, Atualizações, Referência automática e os demais.
+
+<!-- Recapturar media/configuracoes.png: os Ajustes agora começam pelo índice das seções (T-022-05, UX-16). -->
+
 ![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação pela letra, Tela da TV, Voz guia, YouTube e Celular.](media/configuracoes.png)
 
 ## Jogo

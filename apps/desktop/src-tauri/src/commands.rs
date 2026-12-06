@@ -128,12 +128,14 @@ pub async fn update_song(
 pub fn restore_library(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
+        let mut seen: Seen = None;
         let result = (|| -> AppResult<()> {
             let s = settings::load(&lock(app.state::<AppState>().db()?))?;
             let Some(folder) = s.library_folder else {
                 return Ok(());
             };
             let root = PathBuf::from(folder);
+            seen = Some((root.clone(), root.is_dir()));
             allow_library_files(&app)?; // saved catalog playable before the rescan ends
             run_scan(&app, &root, s.recursive_scan)?;
             start_watcher(&app, &root, s.recursive_scan);
@@ -142,7 +144,43 @@ pub fn restore_library(app: &AppHandle) {
         if let Err(e) = result {
             log::warn!("library restore failed: {e}");
         }
+        loop {
+            std::thread::sleep(REARM_EVERY);
+            if let Err(e) = rearm_tick(&app, &mut seen) {
+                log::warn!("library rearm failed: {e}");
+            }
+        }
     });
+}
+
+/// The library folder the rearm check saw last, and whether it was there.
+type Seen = Option<(PathBuf, bool)>;
+
+const REARM_EVERY: Duration = Duration::from_secs(5);
+
+/// Rearms the library when its folder comes back (external drive reconnected): a folder
+/// missing at startup never got a watcher, and the watcher of a vanished volume never fires
+/// again. ponytail: polls `is_dir` every 5 s; device-change notifications if that ever matters.
+fn rearm_tick<R: Runtime>(app: &AppHandle<R>, seen: &mut Seen) -> AppResult<()> {
+    let s = settings::load(&lock(app.state::<AppState>().db()?))?;
+    let Some(folder) = s.library_folder else {
+        *seen = None;
+        return Ok(());
+    };
+    let root = PathBuf::from(folder);
+    let there = root.is_dir();
+    // Only a return counts: a new folder chosen meanwhile was set up by set_library_folder.
+    let came_back = there && matches!(seen, Some((r, false)) if *r == root);
+    *seen = Some((root.clone(), there));
+    if came_back {
+        log::info!(
+            "library folder {} is back: rescan and watch",
+            root.display()
+        );
+        run_scan(app, &root, s.recursive_scan)?;
+        start_watcher(app, &root, s.recursive_scan);
+    }
+    Ok(())
 }
 
 pub async fn blocking<T: Send + 'static>(
@@ -194,7 +232,7 @@ fn run_scan<R: Runtime>(
 
 /// Replaces the current watcher. Any non-access event under the folder triggers a rescan
 /// (cheap: unchanged files are not re-hashed), which emits `library://changed`.
-fn start_watcher(app: &AppHandle, root: &Path, recursive: bool) {
+fn start_watcher<R: Runtime>(app: &AppHandle<R>, root: &Path, recursive: bool) {
     let handle = app.clone();
     let scan_root = root.to_path_buf();
     let debouncer = new_debouncer(
@@ -234,6 +272,46 @@ fn start_watcher(app: &AppHandle, root: &Path, recursive: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_library_rearms_when_its_folder_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path().join("drive").join("Karaoke");
+        let app = tauri::test::mock_app();
+        app.manage(AppState::new(crate::db::open(&dir.path().join("t.db"))));
+        let state = app.state::<AppState>();
+        let mut patch = Map::new();
+        patch.insert("libraryFolder".into(), json!(lib.to_string_lossy()));
+        settings::write(&mut lock(state.db().unwrap()), patch).unwrap();
+        let songs = || {
+            library::list_songs(&lock(state.db().unwrap()))
+                .unwrap()
+                .len()
+        };
+        let watching = || lock(&state.watcher).is_some();
+
+        // Drive unplugged at startup: nothing to scan or watch.
+        let mut seen: Seen = Some((lib.clone(), false));
+        rearm_tick(app.handle(), &mut seen).unwrap();
+        assert!(!watching());
+        // Plugged in, with a song added elsewhere meanwhile: scanned and watched.
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::write(lib.join("a.mp4"), b"a").unwrap();
+        rearm_tick(app.handle(), &mut seen).unwrap();
+        assert_eq!((songs(), watching()), (1, true));
+        // Still there: no rescan each tick.
+        std::fs::write(lib.join("b.mp4"), b"b").unwrap();
+        rearm_tick(app.handle(), &mut seen).unwrap();
+        assert_eq!(seen, Some((lib.clone(), true)));
+        // Unplugged and plugged again: rescanned (the old watcher saw nothing). A real unplug
+        // kills the watch handle; here it is dropped so Windows lets the folder be renamed.
+        *lock(&state.watcher) = None;
+        std::fs::rename(dir.path().join("drive"), dir.path().join("away")).unwrap();
+        rearm_tick(app.handle(), &mut seen).unwrap();
+        std::fs::rename(dir.path().join("away"), dir.path().join("drive")).unwrap();
+        rearm_tick(app.handle(), &mut seen).unwrap();
+        assert_eq!((songs(), watching()), (2, true));
+    }
 
     #[test]
     fn asset_scope_allows_only_indexed_videos() {

@@ -291,28 +291,27 @@ impl LivePerformance {
         let session = Arc::new(Mutex::new(Session::new(&cfg)));
         let shared = session.clone();
         let device = cfg.device_id.as_deref();
-        let capture = if cfg.latency_probe.is_some() {
-            Capture::start_raw(device, move |i, block| lock(&shared).on_samples(i, block))
-        } else if cfg.lyrics {
-            let tap = shared.clone();
-            Capture::start_tapped(
-                device,
-                cfg.capture,
-                move |i, sr, block| lock(&tap).on_voice(i, sr, block),
-                move |f| {
-                    let tick = lock(&shared).on_frame(&f);
-                    if let Some(t) = tick {
-                        on_tick(t);
-                    }
-                },
-            )
-        } else {
-            Capture::start(device, cfg.capture, move |f| {
+        let frames = {
+            let shared = shared.clone();
+            move |f| {
+                // The lock is released before `on_tick` runs.
                 let tick = lock(&shared).on_frame(&f);
                 if let Some(t) = tick {
                     on_tick(t);
                 }
-            })
+            }
+        };
+        let capture = if cfg.latency_probe.is_some() {
+            Capture::start_raw(device, move |i, block| lock(&shared).on_samples(i, block))
+        } else if cfg.lyrics {
+            Capture::start_tapped(
+                device,
+                cfg.capture,
+                move |i, sr, block| lock(&shared).on_voice(i, sr, block),
+                frames,
+            )
+        } else {
+            Capture::start(device, cfg.capture, frames)
         }
         .map_err(crate::mic::audio_err)?;
         lock(&session).set_sample_rate(capture.sample_rate());
@@ -401,6 +400,7 @@ struct Anchor {
 }
 
 /// Hardware-free session logic (unit-tested below).
+#[derive(Default)]
 struct Session {
     scorer: Option<Scorer>,
     /// Note spans in song time, for the leak heuristic.
@@ -493,43 +493,17 @@ impl Session {
         Self {
             competitive,
             started_competitive: competitive,
-            played_samples: 0,
-            last_sync_sample: 0,
-            dropped: 0,
-            last_sync_dropped: 0,
             scorer,
             spans,
-            voice: Vec::new(),
             latency_ms: cfg.latency_offset_ms,
             device_id: cfg.device_id.clone(),
             capture_cfg: cfg.capture,
-            sample_rate: 0,
-            half_window: 0,
-            anchor: None,
-            discard_before: 0,
-            last_video_ms: 0.0,
-            played_ms: 0.0,
-            frames_seen: 0,
-            scored_frames: 0,
-            clipped_frames: 0,
-            outside_frames: 0,
-            outside_voiced: 0,
-            feedback: None,
             leak_check: cfg.leak_check,
             reference_capture: cfg.reference_capture,
-            play_from: None,
-            seeked: false,
-            guided: false,
-            lyrics_skipped: false,
             probe: cfg.latency_probe.clone().map(|mut c| {
                 c.sort_by(f64::total_cmp);
                 c
             }),
-            probe_samples: Vec::new(),
-            probe_first: 0,
-            anchors: Vec::new(),
-            offsets: std::collections::VecDeque::new(),
-            provisional: false,
             anchor_log: std::env::var_os("MON_ANCHOR_LOG").map(|_| AnchorLog::default()),
             lyrics: cfg.lyrics.then(|| VoiceTap {
                 voice: LyricsVoice {
@@ -542,6 +516,7 @@ impl Session {
                 gate: None,
                 gated: Vec::new(),
             }),
+            ..Self::default()
         }
     }
 

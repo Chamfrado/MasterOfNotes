@@ -24,7 +24,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | done |
 | T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | done |
 | T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | done |
-| T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA. Inclui: recarregar o `Song` depois de aplicar o offset da referência, para a voz guia tocar com o `guideOffsetMs` novo (consequência do T-022-06). | Agente 3 | doing |
+| T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA. Inclui: recarregar o `Song` depois de aplicar o offset da referência, para a voz guia tocar com o `guideOffsetMs` novo (consequência do T-022-06). | Agente 3 | done |
 | T-022-07 | **Acessibilidade das telas novas da v0.4.0** (TV, barra remota, cartões da voz guia): axe, teclado, foco, live regions, Texto grande. Relatório para o Agente 3. | Agente 5 | done |
 | T-022-08 | **Margem do gate (SPEC-004 R4).** Detecção em voz × falsos positivos com ruído, para +4/+6/+8/+10 dB, sem enfraquecer o teste de vazamento. Implementar só se houver uma margem claramente melhor; senão, documentar a curva. | Agente 2 | done |
 | T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | done |
@@ -32,7 +32,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | done |
 | T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | done |
 | T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | done |
-| T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | doing |
+| T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | done |
 | T-022-15 | **README e primeira página do guia** para quem chega pelo GitHub (proposta em `README.proposta.md`; o coordenador integra). | Agente 5 | done |
 | T-022-16 | **Roteiro de teste com voz para o proprietário** (~20 min): exercícios com o esperado, tabela a preencher, comparação com `scoring-review-v6.md`. | Agente 5 | done |
 | T-022-17 | **Rascunho do CHANGELOG da v0.4.1** (proposta; o coordenador integra), em linguagem de usuário, com o efeito do algoritmo 6 nas notas. | Agente 5 | done |
@@ -41,7 +41,11 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | done |
 | T-022-20 | **Voz guia e separação com voz real:** acapellas CC + mistura sintética (acompanhamento gerado em código). Medir notas falsas do vazamento de instrumento no "Gerar da voz"/`transcribe` e a deriva do guia AAC em 4 min contra o vídeo (meta ≤ 30 ms). Corrigir pela causa só se errar, sem regressão no banco de robustez. | Agente 2 | todo |
 | T-022-21 | **Guia × mensagens de erro novas:** para `disk_full`, `db_corrupt` (cópia `bak-vN`), `song_file_missing` e as variantes do `analysis_failed`, o cap. 13 explica o que fazer com o texto exato do Rust; depois, revisar o cap. 13 pela ótica de quem busca o texto da mensagem. | Agente 5 | done |
-| T-022-22 | **Duelo, Festa e placar da noite com o v6:** desempates, médias e placar justos e determinísticos (empate exato, treino misturado na rodada, partida que atravessa a atualização com notas v5 + v6). Testar o que faltar; corrigir só se errar. | Agente 4 | todo |
+| T-022-22 | **Duelo, Festa e placar da noite com o v6:** desempates, médias e placar justos e determinísticos (empate exato, treino misturado na rodada, partida que atravessa a atualização com notas v5 + v6). Testar o que faltar; corrigir só se errar. | Agente 4 | done |
+| T-022-23 | **Conferência do release por script** (`apps/desktop/src-tauri/scripts/verify-release.mjs`): arquivos, versões, `latest.json`, assinatura minisign real e conteúdo do instalador (7-Zip, sem executar); portão 9 do `release-process.md`. | Agente 1 | done |
+| T-022-24 | **Regressão de ponta a ponta do v6:** áudio sintético pelo caminho do microfone (sem cpal) através da `Session` (âncora, latência, busca de sincronia, tom do cantor), comparado com o `Scorer` direto. | Agente 4 | todo |
+| T-022-25 | **Wake único + teste de fumaça do updater** (pacote assinado por chave de teste gerada na hora, servidor em 127.0.0.1, sem instalar): aceita só a assinatura certa, recusa outra chave, outros bytes e versão trocada. | Agente 1 | done |
+| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | todo |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -166,7 +170,46 @@ Vale para a UI, as mensagens do Rust e o guia:
   - Sem a variável, nada muda. Teste: `anchor_report_counts_restarts_and_reanchors`.
 - 2026-12-06 — Agente 0: integrados o lote 2 do A3 (UX P2/P3, A11Y-404..406, MSG-40..51), o log da âncora do A4 (`MON_ANCHOR_LOG`), os textos do A4 (mic via `audio_err`, "medição da latência", MSG-33/34) e o T-022-21 do A5. Gate anterior (b9b3837): `pnpm check` exit 0 (vitest 333), Playwright 189 passed, 1 skipped.
   - **Âncora no app real** (build release e2etest de 5449f1b, música CC de 60 s, referência sintética, treino; métrica = `video.currentTime·1000 − feedback.tMs` na chegada do tick): mediana por execução, janela principal, 6 execuções, entre 59,8 e 84,8 ms (faixa de 25 ms); TV, 4 execuções, entre 83,5 e 116,4 ms (faixa de 33 ms). ⚠️ CPU em 87% com os builds dos agentes: o nível absoluto não serve para comparar com a v0.4.0 e não separa a âncora da entrega. `SYNC_TOLERANCE_MS` fica em 40. ⏳ Nova rodada com `MON_ANCHOR_LOG=1` em CPU calma.
+- 2026-12-06, Agente 1 (`agent-1/improve-watcher`):
+  - **Disco externo que volta:** o watcher não se rearmava, nem com a pasta ausente na abertura (a restauração parava no scan que falhou) nem com o disco desconectado durante o uso (o watcher fica preso no volume que sumiu). Agora a thread da restauração confere a cada 5 s se a pasta voltou e, nesse caso, reescaneia e arma um watcher novo. Teste `the_library_rearms_when_its_folder_comes_back`, que falha sem a correção. E2E real (build `e2etest`): pasta ausente na abertura e religada com o app aberto → a música adicionada no meio aparece, e uma música nova é vista pelo watcher novo (7/7).
+  - **/ponytail-audit do src-tauri** (3 revisões só de leitura; cada corte conferido nos chamadores): −38 linhas nos meus arquivos, sem mudança de comportamento, testes verdes. O E2E real da TV/ACL foi repetido no mesmo build: 19/19.
+    - `lyrics::shift` reusa `offset_lines`;
+    - `has_validated_reference` virou `reference_kept(.., true)`;
+    - os guardas dos ajustes só de leitura viraram uma tabela;
+    - saíram os wrappers `verify` e `MicMonitor::slot`;
+    - um limite de offset só, e `prepare` usa `analysis::no_voice`;
+    - o `write_setting` ficou mais curto.
+  - **Cortes recusados de propósito:**
+    - unir `swap_in`/`remove_dir` de tools e speech: os erros são diferentes;
+    - fechos no `prepare_job`;
+    - unir `SeparationModel` e `InstalledSpeechModel`: o `id` tem sentidos diferentes;
+    - a checagem prévia de tamanho no `reference::read_file`: muda um caso de borda.
+  - **Achados nos arquivos de outros donos** (relatados ao coordenador): Agente 4 com `Session::new` → `Default`, `queue::wake_jobs` = `jobs::wake` e `running()`; Agente 2 com `model_not_installed` 3×, `remove_file` 2×, `generate_lyrics` copiando `prepare::separate` e `mono` 2×.
+- 2026-12-06, Agente 1: T-022-23 em `review` (`agent-1/release-verify`). `apps/desktop/src-tauri/scripts/verify-release.mjs` confere a pasta de um release baixado (`gh release download`) contra o repositório num ref (padrão HEAD) e imprime ✅/❌ por item, com saída ≠ 0 se algo falhar. Usa só Node e o 7-Zip.
+  - **O que confere:** os arquivos; o latest.json (versão, URL, assinatura = `.sig`); a assinatura minisign de verdade (keyid da chave do `tauri.conf.json`, Ed25519 sobre o instalador, comentário confiável); o conteúdo do instalador aberto com o 7-Zip (`onnxruntime.dll` com o SHA-256 de `fetch-onnxruntime.mjs`, `THIRD-PARTY-NOTICES.txt` não vazio, o exe do app); e a versão em package.json, tauri.conf.json, Cargo.toml, Cargo.lock e no título do CHANGELOG.
+  - **Teste contra a v0.4.0 publicada** (`--ref v0.4.0`): 19/19 ✅, keyid 09C130B69909F3B7.
+    - Instalador com um byte trocado → ❌ assinatura (saída 1).
+    - latest.json com outra versão → 7 ❌ (saída 1).
+    - Os downloads e as extrações temporárias foram apagados; nada foi publicado nem executado.
+- 2026-12-06 — T-022-22 em review (Agente 4, `agent-4/game-v6`).
+  - **Defeito corrigido** (`game::party_standings`): a Festa somava as notas em f32, e a soma dependia da ordem das rodadas. Por exemplo, 50 + 52,2 + 52,6 = 154,79999, mas 52,6 + 52,2 + 50 = 154,8. Assim, um empate exato era decidido por ruído de arredondamento, e não pelo total e pela ordem de cadastro. Agora soma e média são exatas, em décimos inteiros. Teste: `exact_ties_do_not_depend_on_the_order_of_the_rounds`, que falha no código antigo.
+  - **Conferido, sem defeito:**
+    - Duelo e placar da noite já comparam em décimos;
+    - rodadas da Festa e do Duelo só se completam com uma execução competitiva, e o treino nunca entra nem substitui a nota competitiva da rodada;
+    - o Duelo com v5 de um lado e v6 do outro fica sem vencedor (incompatível);
+    - a Festa soma as duas versões e o placar da noite mistura as duas, como diz o CHANGELOG.
+  - **Testes novos:** `duel_across_algorithm_versions_is_incompatible` e `training_runs_and_games_across_the_update`.
+- 2026-12-06 — Agente 0: integrados o watcher que se rearma e o audit do src-tauri (A1, 60042e1), o script de conferência do release (A1, T-022-23, 19/19 na v0.4.0), a Festa com soma exata e média exibida (A4, T-022-22; SPEC-008 atualizada) e a passada de leitura do guia (A5). Gate anterior (fc0c960): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped.
 - 2026-12-06 — T-022-05, lotes 2 e 3 em review (Agente 3, `agent-3/improve-ux`).
   - Lote 2: UX-07 a 10 e 12 a 21, A11Y-404/405/406, MSG-40 a 51 com o vocabulário decidido ("apresentação", "medidas do treino", "atraso das notas"), e o `song_file_missing` no erro do vídeo (T-022-14).
   - Lote 3: celular, MOB-01 a 13 (`docs/testing/mobile-review-v0.4.md`). As respostas viram toast; "sua vez" com a posição; texto honesto sem conexão e tempo-limite de 10 s; foco no passo do karaokê; AAA no celular; o diálogo ganha "Fechar" no topo.
   - Sem mudança de Rust nem de contrato. Fica de fora o UX-11 (backlog).
+- 2026-12-06, Agente 1: T-022-25 em `review` (`agent-1/improve-updater`).
+  - **Wake único:** o `queue::wake_jobs` duplicava o `jobs::wake`. Agora o `jobs::wake` é genérico e vira no-op onde não há worker; `queue.rs` e `lan.rs` usam ele.
+  - **Teste de fumaça do updater** (`updater_accepts_only_a_package_signed_by_the_app_key`): o `tauri-plugin-updater` de verdade faz check → download → verificação de assinatura contra um `latest.json` servido em 127.0.0.1. A chave minisign é gerada no teste (Ed25519 pelo provedor `ring` do rustls, sem dependência nova) e descartada com ele. O `download()` só devolve os bytes depois da assinatura; o `install()` nunca é chamado.
+    - Assinado pela chave do app → aceito.
+    - A chave certa sobre outros bytes → `InvalidSignature`.
+    - Outra chave → `UnexpectedKeyId`.
+    - Um pacote de 98.0.0 anunciado como 99.0.0 → `SignedVersionMismatch`.
+    - Limite: o teste assina no formato minisign antigo "Ed" (o plugin aceita os dois); o release usa o pré-hasheado "ED", conferido pelo `verify-release.mjs`.
+- 2026-12-06 — Agente 0: integrados o lote 3 do A3 (celular MOB-01..13; T-022-05 done), o wake único e o teste de fumaça do updater (A1, T-022-25) e a regra de empate da Festa no guia (A5). Gate anterior (8defaba): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped. T-022-14 done (textos da UI no lote 2). A5 começa as recapturas e o cap. 16.

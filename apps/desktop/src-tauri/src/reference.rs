@@ -14,7 +14,7 @@ use crate::library::{self, lock};
 
 /// Imported files are read fully into memory; real vocal lines are a few KB.
 const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
-const MAX_OFFSET_MS: i32 = 10_000;
+pub(crate) const MAX_OFFSET_MS: i32 = 10_000;
 
 /// Mirrors `RefNote` in ipc.ts (`lyric` always present, `null` when absent).
 #[derive(Debug, Clone, PartialEq, Serialize)]

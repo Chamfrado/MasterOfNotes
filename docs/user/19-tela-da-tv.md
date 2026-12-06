@@ -81,6 +81,8 @@ Com a música tocando ou pausada, **Pular (sem nota)** e **Sair (sem nota)** pau
 
 **Continuar cantando** fecha a pergunta e a música continua; **Pular sem salvar** ou **Sair sem salvar** confirma. Para guardar a nota antes do fim, use **Terminar e ver a nota**.
 
+Pelo teclado, a barra vem depois de toda a tela atual na ordem do **Tab**. Para chegar nela de uma vez, aperte **Tab** logo ao abrir uma tela: o primeiro item é **Ir para o controle da TV**.
+
 Você pode navegar pelo app à vontade enquanto a TV canta: montar a fila, ver o ranking, procurar músicas.
 
 ### O que fica bloqueado enquanto a TV canta

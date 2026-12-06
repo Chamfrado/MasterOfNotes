@@ -1,7 +1,7 @@
 //! Microphone commands (SPEC-004, T-004-04): device list, live meter, noise calibration.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use audio_engine::{AnalysisFrame, Capture, CaptureConfig, InputDevice, NoiseCalibration};
@@ -24,13 +24,9 @@ pub struct MicMonitor {
 }
 
 impl MicMonitor {
-    fn slot(&self) -> MutexGuard<'_, Option<(u64, Capture)>> {
-        lock(&self.capture)
-    }
-
     /// Stops the meter (also used before a performance takes the microphone).
     pub fn stop(&self) {
-        self.slot().take();
+        lock(&self.capture).take();
     }
 }
 
@@ -85,11 +81,11 @@ pub async fn start_mic_monitor(
         })
         .map_err(audio_err)?;
         let generation = monitor.generation.fetch_add(1, Ordering::Relaxed) + 1;
-        *monitor.slot() = Some((generation, capture));
+        *lock(&monitor.capture) = Some((generation, capture));
         // Device failure (e.g. unplugged) → stop the meter and emit `audio://error`.
         spawn_error_watch(app.clone(), move |app| {
             let monitor = app.state::<MicMonitor>();
-            let mut slot = monitor.slot();
+            let mut slot = lock(&monitor.capture);
             let (_, capture) = slot.as_ref().filter(|(g, _)| *g == generation)?;
             let err = audio_err(capture.take_error()?);
             slot.take();

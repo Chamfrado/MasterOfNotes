@@ -10,7 +10,13 @@ Quando algo dá errado, o app mostra uma mensagem em português e, quando faz se
 
 O player mostra *"Este vídeo não pode ser reproduzido (formato ou codec não suportado). Converta para MP4 com vídeo H.264 e áudio AAC."* O Windows não consegue tocar a compressão desse arquivo dentro do app. Converta para **MP4 com vídeo H.264 e áudio AAC** e coloque o arquivo convertido na pasta da biblioteca. Veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo).
 
-**O vídeo está num disco externo ou num pendrive?** Com o disco desconectado, o player mostra a mesma mensagem, mas a música **não** fica marcada como *Formato incompatível*. Conecte o disco e clique em **Cantar** de novo. Se o arquivo foi apagado, clique em **Atualizar** na Biblioteca.
+### "O arquivo desta música não foi encontrado: …"
+
+A mensagem completa termina com *"Se ele está num disco externo, conecte o disco e tente de novo; se foi apagado, atualize a biblioteca."* O vídeo estava num disco externo ou pendrive desconectado, ou foi apagado. A música **não** fica marcada como *Formato incompatível*. Conecte o disco e clique em **Cantar** de novo. Se o arquivo foi apagado, clique em **Atualizar** na Biblioteca.
+
+### "O vídeo não começou a tocar. Saia e tente de novo."
+
+O vídeo carregou, mas não começou. Saia do player e clique em **Cantar** de novo. Se continuar, feche e abra o app. Se o vídeo voltar a não tocar só no meio da música, aparece *"O vídeo não voltou a tocar. Clique em Continuar para tentar de novo."*: a apresentação fica pausada, e **Continuar** tenta de novo.
 
 ### Uma música não aparece na Biblioteca
 
@@ -60,7 +66,7 @@ O microfone escolhido não mandou som nenhum durante os 3 segundos da calibraç�
 
 ### A pontuação parece atrasada (ou adiantada) em relação ao que eu canto
 
-Ajuste a **latência**: use **Medir latência** ou o controle **Ajuste de latência**. Veja [Latência](04-microfone.md#5-latência-atraso).
+Ajuste a **latência**: use **Medir latência** ou o controle **Ajuste fino da latência**. Veja [Latência](04-microfone.md#5-latência-atraso).
 
 ### O teste de vazamento reprova
 
@@ -72,7 +78,7 @@ O mesmo problema, detectado durante a música. Use fones ou baixe o volume.
 
 ### A música parou com "O microfone parou de responder…"
 
-A mensagem completa é *"A partida foi interrompida. O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone)."* O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a apresentação e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
+A mensagem completa é *"A apresentação foi interrompida. O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone)."* O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a apresentação e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
 
 ### Posso cantar em dupla, com dois microfones ao mesmo tempo?
 
@@ -147,7 +153,7 @@ Leva cerca de 2,5 minutos para uma música de 4 minutos num processador de noteb
 
 ### "Não foi possível tocar o vídeo desta música."
 
-O vídeo não tocou na tela da referência. É o mesmo caso do player: veja [O vídeo não toca](#o-vídeo-não-toca--aparece-formato-incompatível), inclusive o caso do disco externo desconectado.
+O vídeo não tocou na tela da referência. Veja [O vídeo não toca](#o-vídeo-não-toca--aparece-formato-incompatível). Se o vídeo está num disco externo, confira se o disco está conectado.
 
 ### Gerar automaticamente parou com um erro
 
@@ -161,7 +167,7 @@ As mesmas mensagens podem aparecer no preparo das [músicas do YouTube](15-music
 | *"Não foi possível ler o áudio deste vídeo. Tente de novo; se continuar, converta o vídeo para MP4 (H.264 e AAC)."* | Converta o vídeo e coloque o arquivo convertido na pasta da biblioteca (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)). |
 | *"Música longa demais para a análise automática (máximo 20 minutos)."* | O app só gera a referência de músicas de até 20 minutos. Use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo. |
 | *"Não foi possível ler o áudio deste vídeo. O arquivo pode não ter som ou usar um formato de áudio não suportado."* | O app não conseguiu tirar o áudio do vídeo. Converta para MP4 com vídeo H.264 e áudio AAC (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)). |
-| *"Não foi possível ler o vídeo (HTTP …)."* | O arquivo não pôde ser lido. Confira se o disco dele está conectado e clique em **Atualizar** na Biblioteca. |
+| *"Não foi possível ler o vídeo desta música. Confira se o arquivo ainda está na pasta e tente de novo."* | O arquivo não pôde ser lido. Confira se ele ainda está na pasta (e se o disco dele está conectado) e clique em **Atualizar** na Biblioteca. |
 | *"O áudio desta música não está mais carregado. Tente de novo."* | Clique em **Gerar automaticamente** de novo, sem sair da tela da referência. |
 | *"Já existe uma referência sendo gerada. Aguarde ou cancele."* | O app gera uma referência por vez. Espere a outra terminar ou cancele-a na tela dela. |
 | *"O disco está cheio. Libere espaço e tente de novo."* | Veja [O disco está cheio](#o-disco-está-cheio-libere-espaço-e-tente-de-novo). |
@@ -239,7 +245,7 @@ O app confere cada ferramenta baixada pela "impressão digital" (SHA-256). Se o 
 
 ### Não encontro "Adicionar do YouTube", ou ele não deixa buscar
 
-O botão **Adicionar do YouTube** só aparece na Biblioteca depois que a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta) foi escolhida: é lá que o vídeo fica. Se a janela abre com *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."*, falta [instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas): clique em **Abrir Ajustes → YouTube**.
+O botão **Adicionar do YouTube** fica na Biblioteca. Sem a [pasta da biblioteca](03-biblioteca.md#escolher-a-pasta) escolhida, a janela diz *"O vídeo do YouTube é salvo na pasta da biblioteca. Escolha a pasta primeiro."*: clique em **Escolher pasta**. Se a janela abre com *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."*, falta [instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas): clique em **Abrir Ajustes → YouTube**.
 
 ### "Vídeo longo demais" ou "Transmissões ao vivo e estreias não são aceitas"
 
@@ -308,9 +314,9 @@ Confira, nesta ordem:
 
 Abra a **Segurança do Windows**, entre em **Firewall e proteção de rede** e escolha a opção de **permitir um aplicativo pelo firewall**. Libere a edição das configurações, encontre o Master Of Notes na lista e deixe marcada só a coluna de redes **privadas**, desmarcando a de redes **públicas**. Os nomes exatos variam um pouco conforme a versão do Windows.
 
-### O celular mostra "Escaneie o QR code da tela Fila do computador para entrar."
+### O celular mostra "Escaneie o QR code da Fila no computador, ou da TV, para entrar."
 
-A página foi aberta sem o código de acesso (por exemplo, pelo endereço digitado sem o final, ou por um favorito antigo). Leia o QR code do cartão **Celular** da Fila, ou digite o endereço completo que aparece embaixo dele.
+A página foi aberta sem o código de acesso (por exemplo, pelo endereço digitado sem o final, ou por um favorito antigo). Leia o QR code do cartão **Celular** da Fila (ou o da tela da TV, entre as músicas), ou digite o endereço completo que aparece embaixo dele.
 
 ### "Nenhuma rede local encontrada. Conecte o computador ao mesmo Wi-Fi dos celulares."
 
@@ -370,8 +376,8 @@ Na tela da música, seção **Letra**, clique em **Editar**. Corrija o texto, ma
 - **A letra é de outra música**: clique em **Música errada?**, corrija o título e o artista e busque de novo.
 - **"Esta música não tem letra."**: o LRCLIB marca a música como instrumental.
 - **"O LRCLIB não tem a letra desta música."**: o LRCLIB tem a música, mas sem letra. Use as outras opções abaixo.
-- **"O LRCLIB só tem a letra sem tempo…"**: gere ou importe a referência melódica e busque de novo.
-- **"Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou importe uma referência antes."**: aparece quando o app precisa distribuir uma letra sem tempo e a música ainda não tem referência melódica. Prepare a [referência melódica](05-referencia-melodica.md) primeiro, ou busque a letra no LRCLIB.
+- **"O LRCLIB só tem a letra sem tempo…"** (termina com *"Prepare a referência e busque de novo."*): prepare a [referência melódica](05-referencia-melodica.md) e busque de novo.
+- **"Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou prepare a referência antes."**: aparece quando o app precisa distribuir uma letra sem tempo e a música ainda não tem referência melódica. Prepare a [referência melódica](05-referencia-melodica.md) primeiro, ou busque a letra no LRCLIB.
 - Sem resultado no LRCLIB, use **Legendas do YouTube** (músicas do YouTube), **Gerar da voz** (músicas da biblioteca) ou **Colar letra**.
 
 ### O LRCLIB está fora do ar
@@ -488,7 +494,7 @@ Você clicou em **Cantar** enquanto a TV toca outra música. A TV canta uma mús
 
 A primeira música da noite começa pelo notebook. Na **Fila**, clique em **Cantar** na música da vez. Depois dela, as próximas começam sozinhas, depois de uma contagem de 10 segundos.
 
-### "A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas."
+### "A TV começou a cantar, então o preparo foi cancelado para a música não travar. Tente de novo entre as músicas."
 
 Uma geração ou preparo pesado (gerar a referência, a letra da voz ou a voz guia) estava rodando no notebook quando a TV começou uma música. O app cancela para não atrapalhar quem canta. Nada se perde: repita quando a TV estiver entre músicas.
 
@@ -532,11 +538,11 @@ Os vídeos do YouTube ficam na pasta da biblioteca, na subpasta `YouTube`, em at
 
 O arquivo `masterofnotes.db`, onde ficam músicas, rankings, cantores e ajustes, foi danificado (por exemplo, o computador desligou no meio de uma gravação). O app não abre os dados, mas **não apaga nada**.
 
-Se a mensagem continua com *"Para recuperar, feche o app, mova o arquivo danificado para outra pasta e renomeie a cópia … para masterofnotes.db"*, há uma cópia de segurança feita antes da última atualização do app:
+Se a mensagem continua com *"Para recuperar, feche o app, mova o arquivo danificado para outra pasta (mova junto os arquivos -wal e -shm, se houver) e renomeie a cópia … para masterofnotes.db"*, há uma cópia de segurança feita antes da última atualização do app:
 
 1. Feche o app.
 2. Abra a pasta de dados: aperte **Windows + R**, cole `%APPDATA%\com.masterofnotes.karaoke` e aperte **Enter**.
-3. Mova `masterofnotes.db` para outra pasta (Documentos, por exemplo). Se houver também `masterofnotes.db-wal` e `masterofnotes.db-shm`, mova os dois junto: eles pertencem ao arquivo danificado.
+3. Mova `masterofnotes.db` para outra pasta (Documentos, por exemplo). Se houver também `masterofnotes.db-wal` e `masterofnotes.db-shm`, mova os dois junto, como a mensagem pede: eles pertencem ao arquivo danificado.
 4. Renomeie a cópia que a mensagem indica (`masterofnotes.db.bak-v` seguido de um número) para `masterofnotes.db`. Se o Windows esconder as extensões, ligue **Exibir → Mostrar → Extensões de nomes de arquivos** no Explorador de Arquivos.
 5. Abra o app.
 
@@ -566,6 +572,14 @@ Aparece em *"Erro ao acessar o banco de dados local."* e em *"Falha interna ao p
 | *"Um arquivo do app sumiu. Tente de novo."* | Tente de novo. Se continuar, feche e abra o app. |
 | *"Não foi possível ler ou gravar um arquivo. Tente de novo."* | Tente de novo. Se continuar, confira o espaço livre no disco e se o disco externo (se houver) está conectado. |
 | *"Não foi possível usar a pasta de dados do app. Confira se há espaço no disco e tente de novo."* | Libere espaço no disco e abra o app de novo. |
+
+### "Algo deu errado. Tente de novo; se continuar, feche e abra o app."
+
+Um erro sem explicação própria. Repita o que estava fazendo. Se continuar, feche e abra o app e, se ainda assim não resolver, [relate o problema](#onde-peço-ajuda-ou-relato-um-problema) com o registro técnico.
+
+### "Não foi possível abrir a janela de escolha de arquivo." / "Não foi possível abrir o navegador."
+
+O Windows não abriu a janela de escolher arquivo ou pasta, ou o navegador padrão (nos botões que abrem páginas, como **Abrir página do projeto**). Tente de novo. Para o navegador, confira se há um navegador padrão em **Configurações → Aplicativos → Aplicativos padrão**.
 
 ### "Não foi possível abrir o banco de dados em …. Nenhum dado foi apagado."
 

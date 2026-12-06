@@ -21,7 +21,19 @@ Dono: coordenador (Agente 0). Vale para toda versão publicada.
 6. **Migração de banco:** se houver uma nova, teste de migração com dados da versão anterior + backup.
 7. **Versão** atualizada em `tauri.conf.json`, `Cargo.toml` (workspace) e `apps/desktop/package.json`; **CHANGELOG** escrito para leigos.
 8. **CI do GitHub verde** no commit exato da tag.
-9. **Workflow Release ok:** instalador + `.sig` + `latest.json` com a versão certa e assinatura da chave `09C130B69909F3B7` (conferida decodificando). Passos só do release (`.github/workflows/release.yml` + `.github/tauri-release.conf.json`): `apps/desktop/src-tauri/scripts/fetch-onnxruntime.mjs` baixa a DLL do ONNX Runtime com SHA-256 fixado e `gen-notices.mjs` (mesma pasta) gera o `THIRD-PARTY-NOTICES.txt` completo; os dois vão para dentro do instalador (conferir).
+9. **Workflow Release ok, conferido por script:** no rascunho do release, baixe os arquivos numa pasta temporária e rode a conferência a partir do commit do release:
+   ```sh
+   gh release download vX.Y.Z --dir <pasta-temp>        # funciona com rascunho para quem tem acesso
+   node apps/desktop/src-tauri/scripts/verify-release.mjs <pasta-temp>   # --ref vX.Y.Z se não estiver no commit do release
+   ```
+   Tudo precisa sair ✅ (saída 0):
+   - instalador, `.sig` e `latest.json` presentes;
+   - mesma versão no `latest.json`, em `apps/desktop/package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, no título do CHANGELOG e no nome do instalador;
+   - URL e assinatura do `latest.json` batendo com os arquivos;
+   - assinatura minisign válida da chave do app (`09C130B69909F3B7`, lida do `pubkey` do `tauri.conf.json`);
+   - dentro do instalador (aberto com o 7-Zip, sem executar), o `onnxruntime.dll` com o SHA-256 fixado em `fetch-onnxruntime.mjs` e o `THIRD-PARTY-NOTICES.txt` não vazio.
+
+   Apague a pasta temporária no fim. Requisitos: Node ≥ 22 e 7-Zip (no PATH, em `SEVEN_ZIP` ou na pasta padrão). Passos só do release (`.github/workflows/release.yml` + `.github/tauri-release.conf.json`): `apps/desktop/src-tauri/scripts/fetch-onnxruntime.mjs` baixa a DLL do ONNX Runtime com SHA-256 fixado e `gen-notices.mjs` (mesma pasta) gera o `THIRD-PARTY-NOTICES.txt` completo; os dois vão para dentro do instalador.
 10. **Publicação como release normal** (`--latest`), com notas = CHANGELOG + "como instalar/atualizar"; depois, endpoint `releases/latest/download/latest.json` = 200 com a versão nova.
 11. **Guia do usuário** atualizado (Agente 5) antes ou junto com a publicação.
 

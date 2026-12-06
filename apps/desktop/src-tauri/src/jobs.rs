@@ -445,9 +445,11 @@ impl JobSignal {
     }
 }
 
-/// Wakes the worker (new job, chosen clip, retry).
-pub fn wake(app: &AppHandle) {
-    app.state::<JobSignal>().notify();
+/// Wakes the worker (new job, chosen clip, retry); a no-op where no worker runs (tests).
+pub fn wake<R: tauri::Runtime>(app: &AppHandle<R>) {
+    if let Some(signal) = app.try_state::<JobSignal>() {
+        signal.notify();
+    }
 }
 
 // ---------- worker (one job at a time, background thread) ----------
@@ -736,7 +738,7 @@ fn save_reference(
     voice_level_db: f32,
     clip: Option<(i32, &str)>,
 ) -> AppResult<(JobStatus, Option<String>)> {
-    if has_validated_reference(conn, song_id)? {
+    if reference_kept(conn, song_id, true)? {
         log::info!("song {song_id} keeps its validated reference");
         return Ok((JobStatus::Ready, None));
     }
@@ -752,15 +754,6 @@ fn save_reference(
         (song_id, clip.map(|(_, url)| url), now_ms()),
     )?;
     Ok((JobStatus::Ready, None))
-}
-
-fn has_validated_reference(conn: &Connection, song_id: &str) -> AppResult<bool> {
-    Ok(conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM melody_references
-         WHERE song_id = ?1 AND active = 1 AND status = 'validated')",
-        [song_id],
-        |r| r.get(0),
-    )?)
 }
 
 /// A song already in the library keeps its reference on a re-run (resume, retry) when it was
@@ -1530,17 +1523,14 @@ mod tests {
             )
             .unwrap();
         };
-        assert!(
-            !has_validated_reference(&conn, "s1").unwrap(),
-            "no reference"
-        );
+        assert!(!reference_kept(&conn, "s1", true).unwrap(), "no reference");
         reference("experimental", true);
-        assert!(!has_validated_reference(&conn, "s1").unwrap());
+        assert!(!reference_kept(&conn, "s1", true).unwrap());
         reference("validated", true);
-        assert!(has_validated_reference(&conn, "s1").unwrap());
+        assert!(reference_kept(&conn, "s1", true).unwrap());
         reference("experimental", true); // the validated one is now inactive
-        assert!(!has_validated_reference(&conn, "s1").unwrap());
-        assert!(!has_validated_reference(&conn, "other").unwrap());
+        assert!(!reference_kept(&conn, "s1", true).unwrap());
+        assert!(!reference_kept(&conn, "other", true).unwrap());
     }
 
     #[test]
