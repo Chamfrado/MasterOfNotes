@@ -2,6 +2,8 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/bricolage-grotesque";
 @import "tailwindcss";
+/* T-022-26: a short window (≈ 200% zoom of 1280×720, or a small laptop window): the Stage tightens its overlays. */
+@custom-variant short (@media (max-height: 480px));
 
 @theme {
   /* Graphite surfaces, one vibrant accent. fg/muted pass AA on every surface. */

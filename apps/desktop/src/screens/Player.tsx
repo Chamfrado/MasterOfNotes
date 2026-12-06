@@ -563,11 +563,17 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           offsetMs={lane.ref.offsetMs}
           live={liveTick}
           overlay={overlay}
-          className="pointer-events-none absolute inset-x-8 top-[max(22%,8.5rem)] h-[22%] w-[calc(100%-4rem)] bg-bg/80!"
+          className="pointer-events-none absolute inset-x-8 top-[max(22%,8.5rem)] h-[22%] w-[calc(100%-4rem)] bg-bg/80! short:top-[6.5rem] short:h-[20%]"
         />
       )}
       {perf && live && (
-        <LyricsLine video={video} lines={lane.lines} overlay={overlay} className="pointer-events-none absolute inset-x-8 bottom-36 text-center" />
+        // T-022-26: on a short window the lyrics sit at the bottom with the current line only, clear of the lane.
+        <LyricsLine
+          video={video}
+          lines={lane.lines}
+          overlay={overlay}
+          className="pointer-events-none absolute inset-x-8 bottom-36 text-center short:bottom-2 short:py-2 short:[&>p]:text-xl! short:[&>p+p]:hidden"
+        />
       )}
 
       {/* SPEC-004 R9 */}
