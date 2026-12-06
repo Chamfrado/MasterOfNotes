@@ -2936,9 +2936,9 @@ mod tests {
     #[test]
     fn mic_path_scores_like_the_scorer_in_song_time() {
         // A lost packet at the edge of a late singer's note moves its points either way.
-        let runs = mic_path_runs(|k| k % 25 == 24);
+        let runs = mic_path_runs(&MicRig::default(), |k| k % 25 == 24);
         same_score(
-            runs.into_iter().map(|(c, s, direct, _)| (c, s, direct)),
+            runs.into_iter().map(|r| (r.case, r.summary, r.direct)),
             0.06,
         );
     }
@@ -2949,16 +2949,130 @@ mod tests {
     /// anchor. At 6.6% missing the run is training.
     #[test]
     fn bursts_of_lost_packets_keep_the_anchor() {
-        let runs = mic_path_runs(|k| k % 230 >= 220);
-        same_score(runs.into_iter().map(|(c, s, _, holed)| (c, s, holed)), 0.04);
-        for (case, sum, _, _) in mic_path_runs(|k| k % 150 >= 140) {
-            assert!(!sum.competitive, "{case}");
-            let reason = sum.reason.unwrap_or_default();
+        let runs = mic_path_runs(&MicRig::default(), |k| k % 230 >= 220);
+        same_score(runs.into_iter().map(|r| (r.case, r.summary, r.holed)), 0.04);
+        for MicRun { case, summary, .. } in mic_path_runs(&MicRig::default(), |k| k % 150 >= 140) {
+            assert!(!summary.competitive, "{case}");
+            let reason = summary.reason.unwrap_or_default();
             assert!(
                 reason.contains("(6,6% do áudio não chegou)"),
                 "{case}: {reason}"
             );
         }
+    }
+
+    /// T-022-43: each run is competitive, keeps one anchor per play stretch (2: the start and
+    /// the resume after the pause), sets no sync aside and scores within 0.1 of the `Scorer`
+    /// fed the frames that arrived at their true song time.
+    fn steady(runs: Vec<MicRun>) {
+        for r in runs {
+            let live = r.summary.result.expect("scored run");
+            assert!(r.summary.competitive, "{}", r.case);
+            assert_eq!((r.restarts, r.set_aside), (2, 0), "{}", r.case);
+            assert_eq!(live.notes_hit, r.holed.notes_hit, "{}", r.case);
+            assert!(
+                (live.score - r.holed.score).abs() <= 0.101,
+                "{}: session {} vs {}",
+                r.case,
+                live.score,
+                r.holed.score
+            );
+        }
+    }
+
+    /// T-022-43: packet sizes drivers use (441, 512 and 1024 samples, 480/512 alternating at
+    /// 48 kHz; 441 at 44.1 kHz; 960 at 96 kHz). No resampling on this path: the analysis and
+    /// the anchor run at the device rate. Without loss the frames at their true song time are
+    /// the direct ones, so this is also Δ ≤ 0.1 against the direct `Scorer`.
+    #[test]
+    fn packet_sizes_and_device_rates_keep_the_anchor() {
+        let d = MicRig {
+            singers: IN_TOLERANCE,
+            ..MicRig::default()
+        };
+        for rig in [
+            MicRig {
+                sizes: &[441],
+                ..d.clone()
+            },
+            MicRig {
+                sizes: &[512],
+                ..d.clone()
+            },
+            MicRig {
+                sizes: &[1024],
+                ..d.clone()
+            },
+            MicRig {
+                sizes: &[480, 512],
+                ..d.clone()
+            },
+            MicRig {
+                rate: 44_100,
+                sizes: &[441],
+                ..d.clone()
+            },
+            MicRig {
+                rate: 96_000,
+                sizes: &[960],
+                ..d.clone()
+            },
+        ] {
+            let runs = mic_path_runs(&rig, |_| false);
+            for r in &runs {
+                let live = r.summary.result.as_ref().expect("scored run");
+                assert!((live.score - r.direct.score).abs() <= 0.101, "{}", r.case);
+            }
+            steady(runs);
+        }
+    }
+
+    /// T-022-43: packets that arrive in groups of 2–4 (timestamps exact): the mic count at a
+    /// sync lags by up to 40 ms of audio still in the driver.
+    #[test]
+    fn grouped_delivery_keeps_the_anchor() {
+        steady(mic_path_runs(
+            &MicRig {
+                grouped: true,
+                singers: IN_TOLERANCE,
+                ..MicRig::default()
+            },
+            |_| false,
+        ));
+    }
+
+    /// T-022-43: a device crystal 0.1% fast or slow against the QPC over a 4 min song: the
+    /// median of 8 syncs and the re-anchor above 4 ms follow it without a restart. (Against
+    /// the frames at their true time: the device rate error also shifts the measured pitch by
+    /// 1.7 cents, which moves a semitone-off singer's score by ~1 against the direct `Scorer`.)
+    #[test]
+    fn crystal_drift_over_four_minutes_keeps_the_anchor() {
+        for clock in [1.001, 0.999] {
+            steady(mic_path_runs(
+                &MicRig {
+                    clock,
+                    notes: 218,
+                    singers: &[(0.0, 25.0)],
+                    ..MicRig::default()
+                },
+                |_| false,
+            ));
+        }
+    }
+
+    /// T-022-39/43: syncs up to 45 ms stale (offset p95−p5 ≈ 40 ms, the real app under heavy
+    /// load) keep one anchor per play stretch at `RESYNC_MS` = 40; at 20 the same run restarts
+    /// 8 times and sets 18 syncs aside.
+    #[test]
+    fn noisy_syncs_keep_the_anchor_at_resync_40() {
+        steady(mic_path_runs(
+            &MicRig {
+                stale_ms: 45.0,
+                singers: IN_TOLERANCE,
+                ..MicRig::default()
+            },
+            |_| false,
+        ));
     }
 
     /// Asserts each T-022-24 run is competitive and scores like the given `Scorer` result: total
@@ -2988,12 +3102,58 @@ mod tests {
         }
     }
 
-    /// The T-022-24 runs, one per singer (in tune, a semitone off, 25 ms and 150 ms late):
-    /// (case, the session's summary, the `Scorer` fed ideal frames in song time, the `Scorer` fed
-    /// the frames that arrived at their true song time); `lost(k)` = the driver lost packet k.
-    fn mic_path_runs(
-        lost: impl Fn(u64) -> bool,
-    ) -> Vec<(String, PerformanceSummary, ScoreResult, ScoreResult)> {
+    /// How the microphone delivers audio in a T-022-24 run.
+    #[derive(Clone)]
+    struct MicRig {
+        /// Device rate (Hz): the analysis and the session run at it, as with `Capture`.
+        rate: u32,
+        /// Packet sizes in samples, cycled.
+        sizes: &'static [usize],
+        /// Packets arrive in groups of 2–4 (timestamps stay exact).
+        grouped: bool,
+        /// Device samples per nominal sample (1.001 = crystal 0.1% fast against the QPC).
+        clock: f64,
+        /// Notes in the song, one every 1.1 s.
+        notes: u32,
+        /// (cents off the key, ms late) of each singer.
+        singers: &'static [(f64, f64)],
+        /// Periodic syncs carry a video time up to this stale (ms, uniform).
+        stale_ms: f64,
+    }
+
+    const ALL_SINGERS: &[(f64, f64)] = &[(0.0, 0.0), (100.0, 0.0), (0.0, 25.0), (0.0, 150.0)];
+    /// The singers inside the scorer's sync tolerance. 150 ms late is outside it: there a few
+    /// ms of anchor noise (stale syncs, audio in the driver) move the score by up to 0.5.
+    const IN_TOLERANCE: &[(f64, f64)] = &[(0.0, 0.0), (100.0, 0.0), (0.0, 25.0)];
+
+    impl Default for MicRig {
+        fn default() -> Self {
+            MicRig {
+                rate: SR,
+                sizes: &[480],
+                grouped: false,
+                clock: 1.0,
+                notes: 24,
+                singers: ALL_SINGERS,
+                stale_ms: 15.0,
+            }
+        }
+    }
+
+    /// One singer's T-022-24 run.
+    struct MicRun {
+        case: String,
+        summary: PerformanceSummary,
+        /// The `Scorer` fed ideal frames in song time.
+        direct: ScoreResult,
+        /// The `Scorer` fed the frames that arrived, at their true song time.
+        holed: ScoreResult,
+        restarts: u32,
+        set_aside: u32,
+    }
+
+    /// The T-022-24 runs, one per singer; `lost(k)` = the driver lost packet k.
+    fn mic_path_runs(rig: &MicRig, lost: impl Fn(u64) -> bool) -> Vec<MicRun> {
         const OFFSET: i32 = 250;
         const LATENCY_MS: f64 = 120.0;
         const PLAY_AT: f64 = 0.7; // s on the wall clock
@@ -3003,7 +3163,8 @@ mod tests {
         const PAUSE_AT: f64 = 11.97;
         const PAUSE_S: f64 = 2.0;
         const MELODY: [f32; 8] = [60.0, 62.0, 64.0, 65.0, 67.0, 65.0, 64.0, 62.0];
-        let notes: Vec<Note> = (0..24u32)
+        let rate = rig.rate;
+        let notes: Vec<Note> = (0..rig.notes)
             .map(|i| Note {
                 start_ms: 1000 + i * 1100,
                 dur_ms: 700,
@@ -3015,7 +3176,7 @@ mod tests {
             format_version: 1,
             notes: notes.clone(),
         };
-        let song_end_s = 28.0; // last note ends at 27 s
+        let song_end_s = (1000 + rig.notes * 1100) as f64 / 1000.0 + 0.6; // 1 s after the last note
         let video_end_s = song_end_s + OFFSET as f64 / 1000.0;
         // Video position and state at wall-clock time `w` (s).
         let video = |w: f64| {
@@ -3032,28 +3193,59 @@ mod tests {
         };
         // The singer's pitch at song time `t_ms`: `cents` off the key, `late_ms` behind.
         let pitch = |t_ms: f64, cents: f64, late_ms: f64| {
-            let t = t_ms - late_ms;
-            notes
-                .iter()
-                .find(|n| t >= n.start_ms as f64 && t < (n.start_ms + n.dur_ms) as f64)
-                .map(|n| 440.0 * 2f64.powf((n.midi as f64 + cents / 100.0 - 69.0) / 12.0))
+            let t = t_ms - late_ms - 1000.0;
+            let n = notes.get((t / 1100.0).floor().max(0.0) as usize)?;
+            (t >= 0.0 && t - f64::from(n.start_ms - 1000) < f64::from(n.dur_ms))
+                .then(|| 440.0 * 2f64.powf((n.midi as f64 + cents / 100.0 - 69.0) / 12.0))
         };
-        // Stale sync times (mean 7.5 ms) place frames early by a constant; the latency
-        // calibration runs through the same anchor and measures LATENCY_MS minus that bias.
-        let calibrated_ms = LATENCY_MS - 7.5;
         let cfg = CaptureConfig::default();
-        let win = window_len(SR) as u64;
+        let win = window_len(rate) as u64;
+        let half = (win / 2) as f64;
+        let lag = 5 * audio_engine::hop_len(rate) as u64; // the analysis thread trails ~5 hops
         let wall_end = PLAY_AT + PAUSE_S + video_end_s;
+        let device_hz = rate as f64 * rig.clock; // samples per real second
+
+        // Packets: start sample, size, QPC timestamp (exact), arrival (end of its group).
+        let mut packets: Vec<(usize, usize, f64, f64)> = Vec::new();
+        let (mut start, mut seed) = (0usize, 0x9E37_79B9_u64);
+        let total = (wall_end * device_hz) as usize;
+        while start < total {
+            let len = rig.sizes[packets.len() % rig.sizes.len()].min(total - start);
+            packets.push((start, len, start as f64 / device_hz, 0.0));
+            start += len;
+        }
+        let mut k = 0;
+        while k < packets.len() {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let g = if rig.grouped {
+                2 + (seed >> 40) as usize % 3
+            } else {
+                1
+            };
+            let last = (k + g).min(packets.len()) - 1;
+            let arrival = (packets[last].0 + packets[last].1) as f64 / device_hz;
+            for p in &mut packets[k..=last] {
+                p.3 = arrival;
+            }
+            k = last + 1;
+        }
+        let delivered: Vec<_> = packets
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| !lost(*k as u64))
+            .map(|(_, p)| *p)
+            .collect();
+
         let mut runs = Vec::new();
-        for (cents, late_ms) in [(0.0, 0.0), (100.0, 0.0), (0.0, 25.0), (0.0, 150.0)] {
+        for &(cents, late_ms) in rig.singers {
             // Direct: ideal frames in song time, reference without offset.
-            let ideal = sing((song_end_s * SR as f64) as usize, SR as f64, |i| {
-                pitch(i as f64 * 1000.0 / SR as f64, cents, late_ms)
+            let ideal = sing((song_end_s * rate as f64) as usize, rate as f64, |i| {
+                pitch(i as f64 * 1000.0 / rate as f64, cents, late_ms)
             });
             let mut scorer = Scorer::new(&reference, 0, Difficulty::Normal);
-            for f in audio_engine::analyze_buffer(&ideal, SR, &cfg) {
+            for f in audio_engine::analyze_buffer(&ideal, rate, &cfg) {
                 scorer.push(VoiceFrame {
-                    t_ms: (f.sample_index as f64 + HALF) * 1000.0 / SR as f64,
+                    t_ms: (f.sample_index as f64 + half) * 1000.0 / rate as f64,
                     f0_hz: f.f0_hz,
                     confidence: f.confidence,
                     voiced: f.voiced,
@@ -3061,28 +3253,38 @@ mod tests {
             }
             let direct = scorer.finish();
 
-            // The room: what reaches the mic at sample n (wall time n / SR), sung LATENCY_MS
-            // earlier; during the pause the singer hums off key.
-            let room = sing((wall_end * SR as f64) as usize, SR as f64, |n| {
-                let w = n as f64 / SR as f64 - LATENCY_MS / 1000.0;
+            // The room: what reaches the mic at device sample n, sung LATENCY_MS earlier;
+            // during the pause the singer hums off key.
+            let room = sing(total, device_hz, |n| {
+                let w = n as f64 / device_hz - LATENCY_MS / 1000.0;
                 match video(w) {
                     (v, true) => pitch(v * 1000.0 - OFFSET as f64, cents, late_ms),
                     (_, false) if w > PLAY_AT => Some(200.0), // below the melody (C4–G4)
                     _ => None,
                 }
             });
-            // 10 ms packets stamped on the wall clock, minus the ones the driver lost.
-            let packets = room
-                .chunks(HOP as usize)
-                .enumerate()
-                .filter(|(k, _)| !lost(*k as u64))
-                .map(|(k, c)| (k as f64 * HOP as f64 / SR as f64, c));
-            let (frames, counts) = audio_engine::analyze_packets(packets, SR, &cfg);
-            // The same frames, holes included, placed at their true song time.
+            let (frames, counts) = audio_engine::analyze_packets(
+                delivered
+                    .iter()
+                    .map(|&(s, len, t, _)| (t, &room[s..s + len])),
+                rate,
+                &cfg,
+            );
+            // Real time of capture index `c`: from the packet it falls in (or follows).
+            let first: Vec<u64> = counts
+                .iter()
+                .zip(&delivered)
+                .map(|(&(captured, _), p)| captured - p.1 as u64)
+                .collect();
+            let real_at = |c: f64| {
+                let j = first.partition_point(|&f| f as f64 <= c).max(1) - 1;
+                delivered[j].2 + (c - first[j] as f64) / device_hz
+            };
             let mut holed = Scorer::new(&reference, 0, Difficulty::Normal);
             for f in &frames {
-                let w = (f.sample_index as f64 + HALF) / SR as f64 - LATENCY_MS / 1000.0;
-                if let (v, true) = video(w) {
+                if let (v, true) =
+                    video(real_at(f.sample_index as f64 + half) - LATENCY_MS / 1000.0)
+                {
                     holed.push(VoiceFrame {
                         t_ms: v * 1000.0 - OFFSET as f64,
                         f0_hz: f.f0_hz,
@@ -3092,6 +3294,39 @@ mod tests {
                 }
             }
             let holed = holed.finish();
+
+            // The syncs every 250 ms: the mic count is what has arrived by then; periodic
+            // syncs carry a stale video time (0–15 ms), play/pause events are exact.
+            let mut syncs = Vec::new();
+            let (mut was_playing, mut seed) = (false, 0xA11CE_u64);
+            for k in 0..((wall_end - PLAY_AT) / 0.25) as u32 {
+                let w = PLAY_AT + k as f64 * 0.25;
+                let j = delivered.partition_point(|p| p.3 <= w);
+                let (now, dropped, real) = match j {
+                    0 => (0, 0, 0.0),
+                    j => (counts[j - 1].0, counts[j - 1].1, {
+                        let p = delivered[j - 1];
+                        (p.0 + p.1) as f64 / device_hz
+                    }),
+                };
+                let playing = video(w).1;
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                let stale = if playing == was_playing {
+                    (seed >> 40) as f64 / (1u64 << 24) as f64 * rig.stale_ms / 1000.0
+                } else {
+                    0.0
+                };
+                let pos = video(if playing { w - stale } else { w }).0;
+                // How far the sync's video time is ahead of the video at sample `now`.
+                let error = (playing && video(real).1).then(|| (pos - video(real).0) * 1000.0);
+                syncs.push((pos, playing, now, dropped, error));
+                was_playing = playing;
+            }
+            // The latency calibration runs through the same anchor: it measures LATENCY_MS
+            // plus the typical sync error (stale video times, audio still in the driver).
+            let mut errors: Vec<f64> = syncs.iter().filter_map(|s| s.4).collect();
+            let calibrated_ms = LATENCY_MS + pct(&mut errors, 0.5);
+
             let mut s = Session::new(&PerformanceConfig {
                 reference: Some((reference.clone(), OFFSET)),
                 competitive: true,
@@ -3104,54 +3339,47 @@ mod tests {
                 reference_capture: false,
                 lyrics: false,
             });
-            s.set_sample_rate(SR);
-            let (mut next, mut was_playing, mut seed) = (0, false, 0xA11CE_u64);
-            for k in 0..((wall_end - PLAY_AT) / 0.25) as u32 {
-                let w = PLAY_AT + k as f64 * 0.25;
-                let buffers = (w * SR as f64) as u64 / HOP; // 10 ms packets the room has filled
-                let delivered = (0..buffers).filter(|&k| !lost(k)).count();
-                let (now, dropped) = counts[delivered.min(counts.len()) - 1];
+            s.set_sample_rate(rate);
+            s.anchor_log = Some(AnchorLog::default());
+            let mut next = 0;
+            for (pos, playing, now, dropped, _) in syncs {
                 s.dropped = dropped;
-                // The analysis thread trails the capture by ~5 buffers.
-                while next < frames.len() && frames[next].sample_index + win + 5 * HOP <= now {
+                while next < frames.len() && frames[next].sample_index + win + lag <= now {
                     s.on_frame(&frames[next]);
                     next += 1;
                 }
-                let playing = video(w).1;
-                // Periodic syncs carry a stale video time; play/pause events are exact.
-                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                let stale = if playing == was_playing {
-                    (seed >> 40) as f64 / (1u64 << 24) as f64 * 0.015
-                } else {
-                    0.0
-                };
-                let pos = if playing {
-                    video(w - stale).0
-                } else {
-                    video(w).0
-                };
                 s.sync(pos.max(0.0), playing, false, now);
-                was_playing = playing;
             }
             for f in &frames[next..] {
                 s.on_frame(f);
             }
             let (end, dropped) = counts[counts.len() - 1];
             s.dropped = dropped;
-            let sum = s.summary(end);
-            let live = sum.result.as_ref().expect("scored run");
+            let (restarts, set_aside) = s
+                .anchor_log
+                .as_ref()
+                .map_or((0, 0), |l| (l.restarts, l.set_aside));
+            let summary = s.summary(end);
+            let live = summary.result.as_ref().expect("scored run");
             eprintln!(
-                "{cents:>5} c, {late_ms:>3} ms late: session {:.1} ({}/{}, missing {:.1}%), direct {:.1} ({}/{}), holed {:.1}",
+                "{cents:>5} c, {late_ms:>3} ms late: session {:.1} ({}/{}, missing {:.1}%), direct {:.1} ({}/{}), holed {:.1}, restarts {restarts}, set aside {set_aside}, calibrated {calibrated_ms:.1} ms",
                 live.score,
                 live.notes_hit,
                 live.notes_total,
-                sum.capture.missing_ratio * 100.0,
+                summary.capture.missing_ratio * 100.0,
                 direct.score,
                 direct.notes_hit,
                 direct.notes_total,
                 holed.score
             );
-            runs.push((format!("{cents} c, {late_ms} ms late"), sum, direct, holed));
+            runs.push(MicRun {
+                case: format!("{cents} c, {late_ms} ms late"),
+                summary,
+                direct,
+                holed,
+                restarts,
+                set_aside,
+            });
         }
         runs
     }

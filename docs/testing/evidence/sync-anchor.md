@@ -220,3 +220,69 @@ A diferença para o furado separa o que é erro de posição (âncora) do que é
 - Sem a correção (mutação `if false && …`), falha com "0 c, 0 ms late: a note moved 0.075".
 
 ❓ Não medido: com que frequência rajadas de 5 a 10 pacotes acontecem num driver real. A rodada do `MON_ANCHOR_LOG` (`gaps_over_1ms`, `max_gap`, `set_aside`) vai dizer.
+
+## 8. O `MON_ANCHOR_LOG` no app real e a decisão 40 × 20 (T-022-39)
+
+**Rodada do Agente 1:**
+- build release com identifier de teste, da main fdccfc2, ainda sem a correção do §7;
+- vídeo sintético de 62 s, 6 apresentações por lote;
+- não houve CPU ociosa, porque os builds dos colegas não pararam.
+
+| Lote | CPU | Offset bruto p95−p5 (ms) | Restarts | Reanchors | Lacuna total | Maior salto |
+|---|---|---|---|---|---|---|
+| A, carga moderada | 56% | 18,0 · 27,8 · 21,0 · 16,0 · 25,8 · 26,2 (mediana ~23) | 1 em todas | 8–20 | 8–135 ms | 8–49 ms |
+| B, carga pesada | 98% | 44,9 · 35,3 · 39,5 · 16,6* · 34,9 · 54,4 (mediana ~37) | 7 · 11 · 15 · 1* · 13 · 20 | 31–44 (10*) | 0,76*–7,4 s | 39*–446 ms |
+| C, carga externa | 76% | 86,0 · 22,4 · 33,8 · 29,6 | 59 · 1 · 9 · 9 | 21–73 | 1,3–18,3 s | 101–268 ms |
+
+(*) a apresentação caiu numa folga de CPU.
+
+- O offset bruto (mediana) fica estável, de −2988 a −3115 ms.
+- O range (máx − mín) tem outliers de até 1317 ms com carga.
+- Com carga pesada, os restarts acompanham as lacunas do driver (segundos de áudio perdido). Essas rodadas passam de 5% de áudio faltando e já viram treino.
+- Com a correção do §7, uma sincronia no meio de uma rajada fica de lado (`set_aside`) em vez de reiniciar.
+
+**Decisão: manter `RESYNC_MS` = 40 ms** (`SYNC_TOLERANCE_MS`).
+- **Dispersão real:** com carga moderada o offset bruto já tem p95−p5 de ~23 ms (±12 em volta da mediana); com carga pesada, 35–54 ms. Com ±20, as sincronias normais de uma máquina carregada passariam do limite.
+- **Harness (T-022-43, `noisy_syncs_keep_the_anchor_at_resync_40`):** sincronias até 45 ms atrasadas (p95−p5 ≈ 40 ms, como no lote B), 28 s com pausa, três cantores dentro da tolerância:
+
+| `RESYNC_MS` | Restarts | Postas de lado | Δ contra o `Scorer` |
+|---|---|---|---|
+| 40 | 2 (início + retomada) | 0 | ≤ 0,1 |
+| 20 | 8 | 18 | até −0,2 |
+
+- Com o mesmo atraso e pacotes de 1024 amostras chegando em grupos de 2 a 4 (dispersão ~65 ms): com 40, 6 restarts, 23 postas de lado e Δ até −0,7; com 20, 28 restarts, 38 postas de lado e Δ até −1,3.
+- Cada restart ancora num offset só, até a mediana encher de novo; é isso que custa pontos.
+- **O log por pacote do `capture.rs` saiu:** ~6500 linhas por apresentação (~1 MB) estouravam a rotação (1 MB × 3) e apagavam os resumos. Ficam só os pacotes com lacuna acima de 1 ms ou com preenchimento, e o resumo.
+
+## 9. O que drivers reais fazem (T-022-43)
+
+**Como foi medido:** o harness do T-022-24 ganhou um `MicRig`, com estes parâmetros:
+- tamanhos de pacote em ciclo;
+- taxa do dispositivo;
+- entrega em grupos;
+- relógio do dispositivo contra o QPC;
+- tamanho da música;
+- atraso das sincronias.
+
+A calibração de latência passa pela mesma âncora e mede a latência mais a mediana do erro das sincronias (vídeo velho, áudio ainda no driver), como a calibração real faria. Sem perda, os quadros no tempo verdadeiro são os diretos.
+
+**Critério:** competitiva; restarts = 2 (um por trecho tocado: o início e a retomada depois da pausa de 2 s); `set_aside` = 0; Δ ≤ 0,1 contra os quadros no tempo verdadeiro.
+
+| Caso | Restarts / postas de lado | Δ contra o direto, cantores na tolerância | 150 ms atrasado |
+|---|---|---|---|
+| 48 kHz, 441 amostras | 2 / 0 | 0,0 | +0,3 |
+| 48 kHz, 512 | 2 / 0 | 0,0 | 0,0 |
+| 48 kHz, 1024 | 2 / 0 | 0,0 | −0,3 |
+| 48 kHz, 480/512 alternando | 2 / 0 | 0,0 | +0,2 |
+| 44,1 kHz, 441 | 2 / 0 | 0,0 | +0,4 |
+| 96 kHz, 960 | 2 / 0 | 0,0 | +0,4 |
+| 48 kHz, chegada em grupos de 2–4 | 2 / 0 | 0,0 a −0,1 | +0,1 |
+| 4 min, cristal +0,1% | 2 / 0 | 0,0 (contra o furado) | −0,2 contra o furado |
+| 4 min, cristal −0,1% | 2 / 0 | 0,0 (contra o furado) | +0,1 contra o furado |
+
+- **Taxa:** não há reamostragem no caminho da pontuação (o `Resampler16k` é só da letra). A análise e a âncora usam a taxa do dispositivo (`capture.sample_rate()`).
+- **150 ms atrasado** está fora da tolerância de sincronia do `Scorer`. Ali, poucos ms de ruído da âncora mudam o placar em até 0,5; por isso os testes usam os três cantores dentro da tolerância.
+- **Cristal ±0,1%, um semitom acima:** Δ de ±1,1 contra o direto, mas 0,0 contra o furado. O erro de taxa desloca a altura medida em 1,7 cent. É física do dispositivo, não da âncora.
+- **Cristal −0,1% (lento):** o `GapClock` vê ~1 ms de atraso por segundo e preenche como se fosse perda. São 0,09% de áudio "faltando" e ~4% dos quadros descartados: 2968 contra 3091, porque cada preenchimento faz o `resume_at` jogar fora a janela parcial. O placar não mudou no harness. Um cristal real (20–100 ppm) dá um preenchimento a cada 10–50 s.
+
+**Testes:** `packet_sizes_and_device_rates_keep_the_anchor`, `grouped_delivery_keeps_the_anchor`, `crystal_drift_over_four_minutes_keeps_the_anchor`, `noisy_syncs_keep_the_anchor_at_resync_40` (falha com `RESYNC_MS` = 20: (8, 18) em vez de (2, 0)).
