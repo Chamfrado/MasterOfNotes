@@ -361,3 +361,9 @@ Vale para a UI, as mensagens do Rust e o guia:
   - O atraso, a letra e a voz guia não mudam.
   - O handler do fake fica alinhado ao Rust pelo Agente 4 (revisão do T-022-30).
 - 2026-12-06 — Correções do Agente 3 a partir da revisão do T-022-32: timeout sem `AbortSignal.timeout`, índice de Ajustes, blur só com toque, um polling por vez, letra no modo `short` com a barra visível. Também o ToastProvider limpando os timers (o `pnpm check` saía com exit 1), uma regra de plural para toda contagem e o cartão 3 do Microfone com o título primeiro.
+- 2026-12-06, Agente 4: T-022-24, perda em rajada, em `review` (`agent-4/burst-anchor`). Pedido do coordenador, que já aceitou a correção.
+  - **Medição:** rajadas de 3, 5 e 10 pacotes a cada 230, e de 10 a cada 150, 100 e 80, pelo `analyze_packets`. O corte de 5% de áudio faltando está certo.
+  - **Defeito:** uma sincronia no meio de uma rajada (o `captured_samples` atrás até o preenchimento) reancorava num offset até 100 ms errado. Com 10 a cada 230 (4,1%, competitiva), isso tirava até 1,0 a mais que o áudio faltante.
+  - **Correção:** uma sincronia fora do `RESYNC_MS` fica de lado até a seguinte confirmar o salto. Revisa o T-022-11: um salto real é seguido 250 ms depois.
+  - **Diagnóstico:** `set_aside` no `MON_ANCHOR_LOG` (linha por sincronia e total no resumo).
+  - **Teste:** `bursts_of_lost_packets_keep_the_anchor` (falha sem a correção). Evidência em `docs/testing/evidence/sync-anchor.md` §7.

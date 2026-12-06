@@ -161,3 +161,62 @@ O teste `mic_path_scores_like_the_scorer_in_song_time` (performance.rs) mostrou 
 1. Logar a lacuna por pacote (só diagnóstico, junto do `MON_ANCHOR_LOG`) e ver se ela explica a deriva.
 2. Se explicar, fazer a correção no `capture.rs` (Agente 2). A âncora em performance.rs não muda.
 3. Se não explicar (deriva sem lacuna = relógio do dispositivo), trocar a mediana por uma reta nos offsets da janela.
+
+## 7. Perda em rajada no driver (T-022-24 sobre o T-022-31, corrigido)
+
+**Como foi medido:** o teste de ponta a ponta do T-022-24 (`performance.rs`) passa pelo caminho real de captura, `audio_engine::analyze_packets` (preenchimento de lacunas, anel, análise).
+- Os pacotes têm 10 ms e carimbo do relógio de parede.
+- O driver perde B pacotes seguidos a cada P.
+- Há quatro cantores: afinado, um semitom acima, 25 ms atrasado e 150 ms atrasado.
+
+Cada rodada da `Session` é comparada com dois `Scorer`:
+- **direto:** quadros ideais, sem perda, no tempo da música;
+- **furado:** os mesmos quadros que chegaram pelo `analyze_packets`, postos no tempo verdadeiro da música.
+
+A diferença para o furado separa o que é erro de posição (âncora) do que é áudio que não chegou.
+
+**Antes da correção** (Δ = session − Scorer, faixa entre os quatro cantores; "pior nota" = maior |Δ| de pontos numa nota contra o furado):
+
+| Rajada | Áudio faltando | Competitiva | Δ direto | Δ furado | Pior nota |
+|---|---|---|---|---|---|
+| 3 a cada 230 | 1,1% | sim | 0,0 a −0,1 | −0,1 a +0,1 | 0,022 |
+| 5 a cada 230 | 2,0% | sim | 0,0 a −0,5 | 0,0 a −0,2 | 0,090 |
+| 10 a cada 230 | 4,1% | sim | −0,2 a −2,1 | −0,2 a −1,0 | 0,182 |
+| 10 a cada 150 | 6,6% | não (treino) | −0,4 a −2,6 | −0,4 a −1,5 | 0,095 |
+| 10 a cada 100 | 9,8% | não (treino) | −0,5 a −2,6 | −0,5 a −1,4 | 0,095 |
+| 10 a cada 80 | 12,3% | não (treino) | −0,7 a −3,8 | −0,2 a −2,6 | 0,182 |
+
+- O corte de 5% (`MAX_MISSING_RATIO`) e o cálculo do áudio faltante estão certos. Acima de 5% a rodada vira treino com "O áudio do microfone teve falhas (x% do áudio não chegou). Esta performance conta como treino."
+- Para o cantor afinado e no tempo, o furado dá o mesmo placar que o direto: o buraco em si não custa nada. A session, porém, perdia até 0,3 (rajada de 10) e, nos cantores atrasados, até 1,0 a 2,6 a mais. Isso é erro de posição.
+
+**Causa:** a sincronia periódica que cai no meio de uma rajada.
+- Até o preenchimento (no 2º pacote depois da perda), o `captured_samples` fica atrás do relógio de parede pelos pacotes perdidos. A sincronia vê um offset maior em até 100 ms.
+- Acima de `RESYNC_MS` (40 ms), a regra do §3 zerava a janela e reancorava nesse único offset errado. Os quadros ficavam até 100 ms adiantados até a sincronia seguinte (250 ms depois).
+- Com `RESYNC_MS` = 20, uma rajada de 2 a 3 pacotes já bastaria.
+
+**Provas:**
+- Preencher já no 1º pacote atrasado (mutação local no `GapClock`) não muda nada: não é o preenchimento.
+- Com `RESYNC_MS` = 150 (local), a rodada com rajadas de 10 a cada 230 bate com o furado: Δ de −0,1 a +0,1, pior nota 0,025.
+
+**Correção (`Session::sync`):** uma sincronia fora de `RESYNC_MS` fica de lado (`suspect`) e não entra na mediana.
+- Se a seguinte também estiver fora, é um salto de verdade: a janela recomeça nela.
+- Se a seguinte concordar com a âncora, a posta de lado é descartada.
+- Custo: um salto real (travada do vídeo, degrau de relógio) é seguido uma sincronia depois (+250 ms).
+- Limite: uma rajada de mais de 250 ms cobre duas sincronias e ainda reinicia. Isso fica perto de `FILL_MAX_MS` (500 ms), onde já é reinício de dispositivo.
+- O `MON_ANCHOR_LOG` mostra cada uma (`anchor: set aside … off_by=…`) e o resumo traz `set_aside=N`.
+
+**Depois da correção**, 10 a cada 230 (4,1%), session / direto / furado:
+
+| Cantor | Session | Direto | Furado |
+|---|---|---|---|
+| afinado | 100,0 | 100,0 | 100,0 |
+| um semitom acima | 50,1 | 50,2 | 50,2 |
+| 25 ms atrasado | 99,8 | 100,0 | 99,8 |
+| 150 ms atrasado | 83,7 | 84,6 | 83,5 |
+
+**Teste:** `bursts_of_lost_packets_keep_the_anchor`.
+- Com 10 a cada 230 (4,3% perdido), a rodada continua competitiva e bate com o furado: total ≤ 1, mesmas notas, pior nota ≤ 0,04.
+- Com 10 a cada 150, vira treino com "(6,6% do áudio não chegou)".
+- Sem a correção (mutação `if false && …`), falha com "0 c, 0 ms late: a note moved 0.075".
+
+❓ Não medido: com que frequência rajadas de 5 a 10 pacotes acontecem num driver real. A rodada do `MON_ANCHOR_LOG` (`gaps_over_1ms`, `max_gap`, `set_aside`) vai dizer.

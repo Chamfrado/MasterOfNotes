@@ -456,6 +456,10 @@ struct Session {
     /// stretch began, newest last; `provisional` = the anchor still comes from the event sync.
     offsets: std::collections::VecDeque<f64>,
     provisional: bool,
+    /// The last periodic sync was off by more than `RESYNC_MS` and was set aside: a jump is
+    /// believed only when the next one agrees (T-022-31: mid driver burst, the mic count lags
+    /// the wall clock by the lost packets until the gap fill).
+    suspect: bool,
     /// T-022-11 diagnostics, only with `MON_ANCHOR_LOG` set: one log line per periodic sync
     /// and a summary at the end (the anchor alone, apart from the delivery to the WebView).
     anchor_log: Option<AnchorLog>,
@@ -464,13 +468,15 @@ struct Session {
 }
 
 /// T-022-11 diagnostics: raw offsets (video ms − mic ms) of the periodic syncs; `restarts` =
-/// windows restarted (first sync after play/seek, or a jump > `RESYNC_MS`); `reanchors` =
-/// median moves > `REANCHOR_MS` inside a window.
+/// windows restarted (first sync after play/seek, or a confirmed jump > `RESYNC_MS`);
+/// `reanchors` = median moves > `REANCHOR_MS` inside a window; `set_aside` = syncs off by
+/// more than `RESYNC_MS` left out until the next one agrees (T-022-31, driver bursts).
 #[derive(Default)]
 struct AnchorLog {
     raw: Vec<f64>,
     restarts: u32,
     reanchors: u32,
+    set_aside: u32,
 }
 
 impl Session {
@@ -546,6 +552,7 @@ impl Session {
 
     fn close_segment(&mut self) {
         self.anchor = None;
+        self.suspect = false;
     }
 
     /// The guide vocal is audible: hearing the original singer is training, and the
@@ -599,10 +606,26 @@ impl Session {
         let offset = video_ms - self.samples_to_ms(now as f64);
         match self.anchor {
             Some(a) => {
-                // A jump (stall, clock step) restarts the window; so does the first periodic
-                // sync after the event one. Re-anchoring never reprocesses frames, and played
-                // time stays continuous.
-                if self.provisional || (self.video_ms_at(a, now) - video_ms).abs() > RESYNC_MS {
+                // A jump (stall, clock step) restarts the window once a second sync confirms it;
+                // so does the first periodic sync after the event one. Re-anchoring never
+                // reprocesses frames, and played time stays continuous.
+                let jumped = (self.video_ms_at(a, now) - video_ms).abs() > RESYNC_MS;
+                if jumped && !self.provisional && !self.suspect {
+                    self.suspect = true;
+                    let (mic_ms, off_by) = (
+                        self.samples_to_ms(now as f64),
+                        video_ms - self.video_ms_at(a, now),
+                    );
+                    if let Some(l) = &mut self.anchor_log {
+                        log::info!(
+                            "anchor: set aside video_ms={video_ms:.1} mic_ms={mic_ms:.1} offset={offset:.1} off_by={off_by:.1}"
+                        );
+                        l.set_aside += 1;
+                    }
+                    return;
+                }
+                self.suspect = false;
+                if self.provisional || jumped {
                     self.offsets.clear();
                 }
                 self.provisional = false;
@@ -672,12 +695,13 @@ impl Session {
             return Some("anchor summary: no periodic sync".into());
         };
         Some(format!(
-            "anchor summary: syncs={} raw offset median={p50:.1} p5={p5:.1} p95={p95:.1} range={:.1} (p95−p5 {:.1}) restarts={} reanchors={}",
+            "anchor summary: syncs={} raw offset median={p50:.1} p5={p5:.1} p95={p95:.1} range={:.1} (p95−p5 {:.1}) restarts={} reanchors={} set_aside={}",
             v.len(),
             v[v.len() - 1] - v[0],
             p95 - p5,
             l.restarts,
-            l.reanchors
+            l.reanchors,
+            l.set_aside
         ))
     }
 
@@ -1210,10 +1234,12 @@ mod tests {
         }
         s.sync(6.05, true, false, 6 * 48_000); // one sample 20 ms late: the median ignores it
         assert_eq!(at(&s), Some((1030.0, 48_000)));
-        s.sync(7.13, true, false, 7 * 48_000); // 100 ms jump: re-anchor at once
-        assert_eq!(at(&s), Some((7130.0, 7 * 48_000)));
-        // Played time follows the video clock: 7.13 s by the last sync + 1 s tail.
-        assert_eq!(s.summary(8 * 48_000).played_ms, 8130);
+        s.sync(7.13, true, false, 7 * 48_000); // 100 ms off: set aside (a driver burst?)
+        assert_eq!(at(&s), Some((1030.0, 48_000)));
+        s.sync(8.13, true, false, 8 * 48_000); // the next agrees: a jump, re-anchor
+        assert_eq!(at(&s), Some((8130.0, 8 * 48_000)));
+        // Played time follows the video clock: 8.13 s by the last sync + 1 s tail.
+        assert_eq!(s.summary(9 * 48_000).played_ms, 9130);
     }
 
     #[test]
@@ -1226,13 +1252,14 @@ mod tests {
             s.sync(k as f64 + 0.03, true, false, k * 48_000); // restart, then 4 × offset 30
         }
         s.sync(6.05, true, false, 6 * 48_000); // outlier: no move
-        s.sync(7.13, true, false, 7 * 48_000); // jump: restart
-        for k in 8..11 {
+        s.sync(7.13, true, false, 7 * 48_000); // jump: set aside
+        s.sync(8.13, true, false, 8 * 48_000); // confirmed: restart
+        for k in 9..12 {
             s.sync(k as f64 + 0.136, true, false, k * 48_000); // +6 ms: one reanchor
         }
         let r = s.anchor_report().unwrap();
         assert!(r.contains("syncs=10 "), "{r}");
-        assert!(r.contains("restarts=2 reanchors=1"), "{r}");
+        assert!(r.contains("restarts=2 reanchors=1 set_aside=1"), "{r}");
         assert!(r.contains("p5=30.0 p95=136.0"), "{r}");
     }
 
@@ -2841,17 +2868,71 @@ mod tests {
     /// into a `Session` fed like a live run: the mic started 0.7 s before the video and the
     /// driver loses one 10 ms packet in 25 (4%, under `MAX_MISSING_RATIO`; the gap fill keeps the
     /// sample count on the wall clock), 120 ms of latency, a reference offset, syncs every 250 ms
-    /// with stale video times (0–15 ms), and a 2 s pause between notes where the singer hums off key. The score must
-    /// match the `Scorer` fed directly with ideal frames in song time: a break between
-    /// performance.rs (anchor, latency, discards, offset) and the scoring engine (sync search,
-    /// key-relative rhythm) shows here even when each passes its own tests.
+    /// with stale video times (0–15 ms), and a 2 s pause between notes where the singer hums off
+    /// key. The score must match the `Scorer` fed directly with ideal frames in song time: a
+    /// break between performance.rs (anchor, latency, discards, offset) and the scoring engine
+    /// (sync search, key-relative rhythm) shows here even when each passes its own tests.
     #[test]
     fn mic_path_scores_like_the_scorer_in_song_time() {
-        mic_path_vs_scorer(25, 1.0);
+        // A lost packet at the edge of a late singer's note moves its points either way.
+        let runs = mic_path_runs(|k| k % 25 == 24);
+        same_score(
+            runs.into_iter().map(|(c, s, direct, _)| (c, s, direct)),
+            0.06,
+        );
     }
 
-    /// Runs the T-022-24 comparison; `drop_every` = one 10 ms packet lost in that many.
-    fn mic_path_vs_scorer(drop_every: u64, tolerance: f32) {
+    /// T-022-31: bursts of 10 lost packets (100 ms) every 2.3 s, 4.3% missing, stay competitive,
+    /// and what arrived scores like the same frames placed at their true song time: a sync that
+    /// lands mid-burst sees the mic count behind by the lost packets and must not move the
+    /// anchor. At 6.6% missing the run is training.
+    #[test]
+    fn bursts_of_lost_packets_keep_the_anchor() {
+        let runs = mic_path_runs(|k| k % 230 >= 220);
+        same_score(runs.into_iter().map(|(c, s, _, holed)| (c, s, holed)), 0.04);
+        for (case, sum, _, _) in mic_path_runs(|k| k % 150 >= 140) {
+            assert!(!sum.competitive, "{case}");
+            let reason = sum.reason.unwrap_or_default();
+            assert!(
+                reason.contains("(6,6% do áudio não chegou)"),
+                "{case}: {reason}"
+            );
+        }
+    }
+
+    /// Asserts each T-022-24 run is competitive and scores like the given `Scorer` result: total
+    /// within 1 point, the same notes hit, no note moved more than `note_tolerance`.
+    fn same_score(
+        runs: impl IntoIterator<Item = (String, PerformanceSummary, ScoreResult)>,
+        note_tolerance: f32,
+    ) {
+        for (case, sum, direct) in runs {
+            assert!(sum.competitive, "{case}");
+            let live = sum.result.expect("scored run");
+            let worst_note = live
+                .notes
+                .iter()
+                .zip(&direct.notes)
+                .map(|(a, b)| (a.points - b.points).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                (live.score - direct.score).abs() <= 1.0,
+                "{case}: session {live:?} vs {direct:?}"
+            );
+            assert_eq!(live.notes_hit, direct.notes_hit, "{case}");
+            assert!(
+                worst_note <= note_tolerance,
+                "{case}: a note moved {worst_note}"
+            );
+        }
+    }
+
+    /// The T-022-24 runs, one per singer (in tune, a semitone off, 25 ms and 150 ms late):
+    /// (case, the session's summary, the `Scorer` fed ideal frames in song time, the `Scorer` fed
+    /// the frames that arrived at their true song time); `lost(k)` = the driver lost packet k.
+    fn mic_path_runs(
+        lost: impl Fn(u64) -> bool,
+    ) -> Vec<(String, PerformanceSummary, ScoreResult, ScoreResult)> {
         const OFFSET: i32 = 250;
         const LATENCY_MS: f64 = 120.0;
         const PLAY_AT: f64 = 0.7; // s on the wall clock
@@ -2902,6 +2983,7 @@ mod tests {
         let cfg = CaptureConfig::default();
         let win = window_len(SR) as u64;
         let wall_end = PLAY_AT + PAUSE_S + video_end_s;
+        let mut runs = Vec::new();
         for (cents, late_ms) in [(0.0, 0.0), (100.0, 0.0), (0.0, 25.0), (0.0, 150.0)] {
             // Direct: ideal frames in song time, reference without offset.
             let ideal = sing((song_end_s * SR as f64) as usize, SR as f64, |i| {
@@ -2928,13 +3010,27 @@ mod tests {
                     _ => None,
                 }
             });
-            // 10 ms packets stamped on the wall clock; the driver loses one in `drop_every`.
+            // 10 ms packets stamped on the wall clock, minus the ones the driver lost.
             let packets = room
                 .chunks(HOP as usize)
                 .enumerate()
-                .filter(|(k, _)| *k as u64 % drop_every != drop_every - 1)
+                .filter(|(k, _)| !lost(*k as u64))
                 .map(|(k, c)| (k as f64 * HOP as f64 / SR as f64, c));
             let (frames, counts) = audio_engine::analyze_packets(packets, SR, &cfg);
+            // The same frames, holes included, placed at their true song time.
+            let mut holed = Scorer::new(&reference, 0, Difficulty::Normal);
+            for f in &frames {
+                let w = (f.sample_index as f64 + HALF) / SR as f64 - LATENCY_MS / 1000.0;
+                if let (v, true) = video(w) {
+                    holed.push(VoiceFrame {
+                        t_ms: v * 1000.0 - OFFSET as f64,
+                        f0_hz: f.f0_hz,
+                        confidence: f.confidence,
+                        voiced: f.voiced,
+                    });
+                }
+            }
+            let holed = holed.finish();
             let mut s = Session::new(&PerformanceConfig {
                 reference: Some((reference.clone(), OFFSET)),
                 competitive: true,
@@ -2952,7 +3048,7 @@ mod tests {
             for k in 0..((wall_end - PLAY_AT) / 0.25) as u32 {
                 let w = PLAY_AT + k as f64 * 0.25;
                 let buffers = (w * SR as f64) as u64 / HOP; // 10 ms packets the room has filled
-                let delivered = (buffers - buffers / drop_every) as usize;
+                let delivered = (0..buffers).filter(|&k| !lost(k)).count();
                 let (now, dropped) = counts[delivered.min(counts.len()) - 1];
                 s.dropped = dropped;
                 // The analysis thread trails the capture by ~5 buffers.
@@ -2982,33 +3078,20 @@ mod tests {
             let (end, dropped) = counts[counts.len() - 1];
             s.dropped = dropped;
             let sum = s.summary(end);
-            let live = sum.result.expect("scored run");
-            let worst_note = live
-                .notes
-                .iter()
-                .zip(&direct.notes)
-                .map(|(a, b)| (a.points - b.points).abs())
-                .fold(0.0f32, f32::max);
+            let live = sum.result.as_ref().expect("scored run");
             eprintln!(
-                "{cents:>5} c, {late_ms:>3} ms late: session {:.1} ({}/{}), direct {:.1} ({}/{}), worst note Δ {worst_note:.3}",
+                "{cents:>5} c, {late_ms:>3} ms late: session {:.1} ({}/{}, missing {:.1}%), direct {:.1} ({}/{}), holed {:.1}",
                 live.score,
                 live.notes_hit,
                 live.notes_total,
+                sum.capture.missing_ratio * 100.0,
                 direct.score,
                 direct.notes_hit,
-                direct.notes_total
+                direct.notes_total,
+                holed.score
             );
-            assert!(sum.competitive, "{cents} c, {late_ms} ms");
-            assert!(
-                (live.score - direct.score).abs() <= tolerance,
-                "{cents} c, {late_ms} ms late: session {live:?} vs direct {direct:?}"
-            );
-            assert_eq!(live.notes_hit, direct.notes_hit, "{cents} c, {late_ms} ms");
-            // A lost packet at the edge of a late singer's note moves its points either way.
-            assert!(
-                worst_note <= if drop_every < 100 { 0.06 } else { 0.04 },
-                "{cents} c, {late_ms} ms late: a note moved {worst_note}"
-            );
+            runs.push((format!("{cents} c, {late_ms} ms late"), sum, direct, holed));
         }
+        runs
     }
 }
