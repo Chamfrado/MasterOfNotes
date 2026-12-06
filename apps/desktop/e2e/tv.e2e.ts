@@ -127,20 +127,41 @@ test("fila: quando o 1º termina, a TV mostra o resultado e o placar, depois o p
   expect(pageErrors()).toEqual([]);
 });
 
-test("falha ao começar na TV (o Rust devolve busy): o notebook mostra o motivo (QA Q9)", async ({ context }) => {
+/** live.rs (QA Q1): a run belongs to the window that started it; the other window's start gets this `busy`. */
+const OTHER_SCREEN = "A outra tela está usando o microfone.";
+const holdRun = (page: Page) =>
+  withIpc(page, (ipc) => ipc.startPerformance({ songId: "c3", roundId: null, participantId: null }, () => {}).then(() => null), null);
+
+test("corrida: o notebook tem a execução e o start da TV perde; o notebook mostra o busy do Rust (QA Q1/Q9)", async ({ context }) => {
   test.setTimeout(60_000);
   const { main, tv, pageErrors } = await twoWindows(context, [70], 20_000);
-  const reason = "Outra janela está usando o microfone agora. Termine lá e tente de novo.";
-  await tv.evaluate((message) => {
-    window.__E2E_HANDLERS__!.start_performance = () => {
-      throw { code: "busy", message };
-    };
-  }, reason);
+  await holdRun(main); // e.g. a leak test that started a moment before
   await singOnTv(main, "Pôr do Sol em Óculos");
-  await expect(main.getByText(reason)).toBeVisible({ timeout: 15_000 });
-  await expect(tv.getByText(reason)).toBeVisible();
+  await expect(main.getByText(OTHER_SCREEN)).toBeVisible({ timeout: 15_000 });
+  await expect(tv.getByText(OTHER_SCREEN)).toBeVisible();
   await expect(main.getByRole("region", { name: "Controle da TV" })).toHaveCount(0);
   await expect(main.getByRole("button", { name: "Cantar", exact: true })).toBeEnabled(); // free again
+  expect(pageErrors()).toEqual([]);
+});
+
+test("corrida: a TV tem a execução antes do status chegar; vazamento, latência e captura cantada mostram o busy (QA Q1)", async ({ context }) => {
+  test.setTimeout(60_000);
+  const { main, tv, pageErrors } = await twoWindows(context, [70], 20_000);
+  await holdRun(tv); // the TV started; its status has not reached the notebook yet
+  await useSyntheticVideo(main, 3_000); // the leak test and the capture play the song's video
+  await nav(main, "Microfone");
+  await main.getByRole("button", { name: /Fazer teste|Testar de novo/ }).click();
+  await expect(main.getByText(OTHER_SCREEN)).toHaveCount(1);
+  await main.getByRole("button", { name: "Medir latência" }).click();
+  await expect(main.getByText(OTHER_SCREEN)).toHaveCount(2);
+
+  await nav(main, "Biblioteca");
+  await main.getByRole("button", { name: "Referência de Canção da Manhã" }).click();
+  await main.getByRole("button", { name: "Gravar cantando" }).click();
+  await main.getByRole("region", { name: "Gravar cantando" }).getByRole("button", { name: "Começar" }).click();
+  await expect(main.getByText(OTHER_SCREEN)).toBeVisible();
+  await expect(main.getByRole("region", { name: "Gravar cantando" }).getByText("Gravando notas")).toHaveCount(0);
+  expect((await ipcCalls(tv, "abort_performance")).length).toBe(0); // the TV's run was never touched
   expect(pageErrors()).toEqual([]);
 });
 
