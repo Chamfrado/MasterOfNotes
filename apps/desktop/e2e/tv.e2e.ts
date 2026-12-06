@@ -13,8 +13,10 @@ const tvSpec = (extra: MockSpec = {}) =>
 async function twoWindows(context: BrowserContext, scores: number[], videoMs: number, extra: MockSpec = {}) {
   const main = await context.newPage();
   const tv = await context.newPage();
-  await installFakeBackend(main, scores);
-  await installFakeBackend(tv, scores);
+  // c3's melody, so the TV draws the note lane (R9).
+  const references = [{ id: 7, songId: "c3", source: "midi" as const, status: "validated" as const, revision: 1, offsetMs: 0, notes: [{ startMs: 500, durMs: 400, midi: 60, lyric: null }] }];
+  await installFakeBackend(main, scores, { references });
+  await installFakeBackend(tv, scores, { references });
   const errors = [await mockTauri(main, tvSpec(extra)), await mockTauri(tv, tvSpec(extra), { label: "tv" })];
   await main.goto("/");
   await nav(main, "Ajustes");
@@ -44,6 +46,9 @@ test("fluxo completo: Cantar no notebook toca na TV; pausar, continuar, encerrar
   await expect(bar.getByText(/Na TV: Pôr do Sol em Óculos/)).toBeVisible({ timeout: 15_000 });
   await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByRole("button")).toHaveCount(0); // no controls on the TV
+  // R9: the note lane spans the screen (a canvas with only left/right set shrank to height × 2).
+  const lane = await tv.locator("canvas").first().boundingBox();
+  expect(lane?.width ?? 0).toBeGreaterThan(0.8 * (tv.viewportSize()?.width ?? Infinity));
   expect((await ipcCalls(tv, "start_performance")).length).toBe(1); // the TV owns the run
   expect((await ipcCalls(main, "start_performance")).length).toBe(0);
   await expectAccessible(main, "Barra de controle da TV");
