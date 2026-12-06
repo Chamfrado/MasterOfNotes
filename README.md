@@ -44,7 +44,7 @@ Depois disso, o próprio app instala as atualizações, conferidas por assinatur
    - **Gerar automaticamente**, se o vídeo tem a voz do cantor;
    - **Importar arquivo**, se você tem um arquivo (MIDI ou UltraStar);
    - **Gravar cantando**, para criar a melodia com a sua própria voz.
-3. **Confira o alinhamento** das notas com o vídeo e clique em **Validar alinhamento**.
+3. **Confira as notas sobre o vídeo**: ajuste o atraso, se precisar, apague as notas de um trecho sem canto (um solo, uma fala) e clique em **Validar alinhamento**.
 4. **[Prepare o microfone](docs/user/04-microfone.md)** na tela **Microfone**: escolha o dispositivo, calibre o ruído e faça o **teste de vazamento**, de preferência com fones.
 5. **[Cante!](docs/user/06-cantar.md)** Clique em **Cantar**, depois em **Começar**, espere o 3-2-1 e solte a voz.
 
@@ -56,8 +56,8 @@ Depois disso, o próprio app instala as atualizações, conferidas por assinatur
 
 | Recurso | O que faz |
 |---|---|
-| 🎯 **Nota de verdade** | Não é volume nem sorteio. O app detecta a nota que você canta e compara com a [melodia de referência](docs/user/05-referencia-melodica.md): afinação, ritmo e sustentação. Vibrato e enfeites naturais não tiram ponto. |
-| 🎵 **Sua biblioteca** | Escolha uma pasta de vídeos e o app monta o catálogo, com busca. Ele se atualiza sozinho quando você adiciona ou remove arquivos. |
+| 🎯 **Nota de verdade** | Não é volume nem sorteio. O app detecta a nota que você canta e compara com a [melodia de referência](docs/user/05-referencia-melodica.md): afinação, ritmo e sustentação. Vibrato e enfeites naturais não tiram ponto. [Saiba mais sobre a pontuação](docs/user/07-pontuacao.md) |
+| 🎵 **Sua biblioteca** | Escolha uma pasta de vídeos e o app monta o catálogo, com busca. Ele se atualiza sozinho quando você adiciona ou remove arquivos. [Saiba mais sobre a biblioteca](docs/user/03-biblioteca.md) |
 | ▶️ **Músicas do YouTube** | Busque ou cole um link. O app baixa o vídeo, tira a voz e prepara a referência sozinho. [Saiba mais sobre músicas do YouTube](docs/user/15-musicas-do-youtube.md) |
 | 📱 **Fila pelo celular** | Na festa, os convidados põem músicas na fila pelo celular (QR code, mesmo Wi-Fi) sem parar a música que está tocando. O placar da noite junta as notas de todos. [Saiba mais sobre a fila pelo celular](docs/user/16-fila-e-celular.md) |
 | 🎉 **Modos de jogo** | **Solo**, **Festa** (classificação pela média, justa com quem cantou menos), **Duelo** e **Desafio**. Uma partida interrompida pode ser retomada depois. [Saiba mais sobre os modos de jogo](docs/user/08-modos-de-jogo.md) |

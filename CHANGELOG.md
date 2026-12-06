@@ -6,32 +6,31 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ### Alterado
 - **Pontuação, versão 6 do cálculo.**
-  - O app agora perdoa o pequeno atraso entre o vídeo e o microfone que ele mesmo causa: até 40 ms, igual na música inteira. Antes, esse atraso podia tirar pontos de quem cantou no tempo, sobretudo em músicas com notas curtas.
+  - O app agora perdoa o pequeno atraso entre o vídeo e o microfone que ele mesmo causa: até 40 ms (milésimos de segundo), igual na música inteira. Antes, esse atraso podia tirar pontos de quem cantou no tempo, sobretudo em músicas com notas curtas. Como o app não distingue esse atraso de um atraso seu, quem canta sempre um pouco atrasado também ganha um pouco: entrando uns 150 ms atrasado, uns 6 a 7 pontos.
   - **Errar a nota continua custando o mesmo.** Atrasar uma nota e adiantar outra também.
-  - A mesma voz varia menos de uma apresentação para outra. Nos testes com vozes reais, a variação causada pela sincronia caiu de 4 a 7 pontos para 0 a 1,3.
+  - Cantando do mesmo jeito, a nota agora varia no máximo 1,3 ponto de uma apresentação para outra por causa da sincronia (antes, de 4 a 7).
   - A **voz soprosa** (com muito ar) não é mais lida uma oitava abaixo, e o painel mostra a nota na oitava certa.
   - A sincronia entre o vídeo e o microfone ficou mais precisa: o app passa a acompanhar várias medições durante a música, em vez de confiar na primeira.
   - Cliques de teclado não contam mais como voz. Antes, eles podiam acender o aviso de vazamento e reprovar o teste de vazamento sem motivo.
   - **Cantar a música inteira em outro tom** custa só na afinação: o app mede o ritmo e a sustentação no seu tom. Meio tom acima ou abaixo, cantando bem, fica perto de 50 no Normal (antes, cerca de 30). Errar notas soltas continua custando ritmo e sustentação.
-  - A nota final pode sair um pouco acima da pontuação parcial mostrada durante a música, porque essas duas correções são feitas no fim.
-  - Quem canta **sempre** um pouco atrasado também ganha um pouco, porque abaixo de 40 ms o app não distingue esse atraso do dele. Quem entra sempre uns 150 ms atrasado sobe uns 6 a 7 pontos.
-- **As notas antigas não mudam.**
+  - A nota final pode sair um pouco acima da parcial mostrada durante a música: o perdão do atraso e o ajuste ao seu tom são calculados no fim.
+- **As notas antigas ficam guardadas.**
   - Nenhuma nota é recalculada ou apagada. As notas antigas ficam no histórico da música (**Suas apresentações**) com o selo **Versão anterior**.
-  - Elas saem do ranking atual: **o ranking de cada música recomeça** com as notas feitas a partir desta versão, que, para quem acerta as notas, podem sair um pouco maiores, sobretudo em músicas com notas curtas.
+  - Elas saem do ranking atual: **o ranking de cada música recomeça** com as notas feitas a partir desta versão.
   - Uma partida ou noite de fila começada antes de atualizar e continuada depois mistura notas das duas versões no placar. Um Duelo em que cada lado cantou numa versão fica sem vencedor.
 
 ### Melhorado
 - Na revisão da referência, dá para **apagar as notas de um trecho** marcado no vídeo (um solo de instrumento, uma fala ou um efeito que a separação confundiu com a voz), com desfazer antes de salvar; ao validar, o aviso diz o que foi salvo (atraso, notas ou os dois).
-- O rastro da voz na tela **não pisca mais uma oitava acima ou abaixo** quando a leitura de um instante erra a oitava; uma troca de oitava de verdade aparece um instante depois. A pontuação não muda.
-- O resultado sai **mais rápido no fim da música** em computadores com vários núcleos, com a mesma nota de antes.
+- O rastro da voz na tela **não pisca mais uma oitava acima ou abaixo** quando o app erra a oitava por um instante; uma troca de oitava de verdade aparece um instante depois. A pontuação não muda.
+- O resultado sai **mais rápido no fim da música**, com a mesma nota de antes.
 - **Telas mais claras para quem começa:**
   - a referência melódica vazia oferece **Gerar automaticamente** (recomendado), **Gravar cantando** e **Importar arquivo**, e toda referência nova aparece como **Referência a conferir**;
-  - o ajuste passa a se chamar **atraso das notas**, e validar a referência é um clique só;
+  - o ajuste do alinhamento das notas passa a se chamar **atraso das notas**, e validar a referência é um clique só;
   - a tela inicial mostra a preparação em três passos (biblioteca, uma música com referência, microfone), e os testes do microfone dizem o que falta quando ainda não há música ou referência;
   - antes de cantar, a tela diz quando a apresentação não vai valer nota; **Sair** (ou Esc) no meio da música pergunta antes de descartar a apresentação;
   - apagar a voz guia pede confirmação;
   - a instalação do modelo de separação ficou em passos, com os detalhes técnicos recolhidos;
-  - os botões da barra da Tela da TV dizem o que acontece com a nota ("Terminar e ver a nota", "Pular (sem nota)", "Sair (sem nota)").
+  - os botões da barra da Tela da TV dizem o que acontece com a nota ("Terminar e ver a nota", "Pular (sem nota)", "Sair (sem nota)");
   - a tela **Microfone** ficou em quatro tarefas numeradas, na ordem certa: microfone e nível, calibração, teste de vazamento (obrigatório para o ranking) e, só se a nota parecer atrasada, a latência;
   - **Adicionar do YouTube** aparece sempre na Biblioteca; sem a pasta escolhida, a janela explica por que ela é necessária e oferece escolhê-la;
   - o botão **Editar** do cartão da música virou **Detalhes**, que abre a tela da música (onde também se corrige título e artista);
@@ -40,8 +39,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - o player mostra os atalhos de teclado antes de começar, e os botões dizem a tecla (**Pausar (Espaço)**);
   - os **Ajustes** ganharam um índice no alto, que leva direto a cada seção;
   - o aviso de versão nova traz o botão **Ver atualização**;
-  - nas músicas do YouTube, a tela da referência explica por que não há **Alinhar automaticamente**.
-- **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas. Com a Tela da TV aberta, um atalho no começo de cada tela leva direto ao controle da TV, e a contagem para a próxima música é anunciada uma vez só, sem repetir cada segundo.
+  - nas músicas do YouTube, a tela da referência explica por que não há **Alinhar automaticamente**;
+  - em janela baixa ou com zoom grande, a letra não cobre mais as notas no player, e os botões da preparação na tela inicial não ficam espremidos.
+- **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas. Com a Tela da TV aberta, ao navegar pelo teclado, um atalho no começo de cada tela leva direto à barra de controle da TV, e a contagem para a próxima música é anunciada uma vez só, sem repetir cada segundo.
 - **Voz guia de clipe:** nas músicas do YouTube de karaokê preparadas com o clipe oficial, ajustar à mão o **atraso das notas** agora leva a voz guia junto. Antes, ela ficava fora do tempo das notas.
 
 ### Celular (pedidos pela fila)
@@ -61,20 +61,22 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ### Corrigido
 - **Mensagens de erro mais claras:** falhas do microfone, da separação de voz, de arquivos e de disco agora dizem o que aconteceu e o que fazer, sem texto técnico (o detalhe vai para o registro técnico). O mesmo vale quando o vídeo não começa a tocar, quando a janela de escolher arquivo ou o navegador não abrem, e nos erros sem explicação própria ("Algo deu errado. Tente de novo; se continuar, feche e abra o app.").
-- **As telas falam a mesma língua:** "apresentação" para uma vez que alguém canta, "Medidas do treino" para o que se mede sem nota, "medição da latência" e "atraso das notas" em todas as telas.
+- **As telas falam a mesma língua:** "apresentação" para uma vez que alguém canta, "Medidas do treino" para o que se mede sem nota, "medição da latência" e "atraso das notas" em todas as telas, e as contagens no singular certo ("média de 1 rodada").
 - **Disco cheio** agora é avisado como "O disco está cheio. Libere espaço e tente de novo.", inclusive nos downloads do YouTube, e nada fica gravado pela metade.
 - **Arquivo de dados danificado:** o app abre e explica como restaurar a cópia de segurança, sem apagar nada. Um ajuste ilegível volta ao padrão, em vez de travar todas as telas.
-- **Disco externo desconectado:** as músicas dele não são mais marcadas como "Formato incompatível", e o player diz que o arquivo não foi encontrado e pede para conectar o disco. Basta conectar o disco de novo.
+- **Disco externo desconectado:** as músicas dele não são mais marcadas como "Formato incompatível", e o player diz que o arquivo não foi encontrado e pede para conectar o disco. Basta conectar o disco de novo: em alguns segundos o app percebe e atualiza a biblioteca sozinho, inclusive com as músicas copiadas para ele enquanto estava fora.
 - **Duas cópias do app abertas:** abrir o app de novo com ele já aberto apagava os arquivos temporários de uma música do YouTube em preparo e começava o mesmo preparo duas vezes. Agora a segunda abertura só traz a janela que já está aberta para a frente.
-- **Computador ocupado:** quando o Windows perde pedacinhos do som do microfone (por exemplo, com o computador muito carregado), o app agora percebe a falha e não deixa o tempo da voz escorregar em relação ao vídeo. Esses trechos contam como áudio faltando, não como silêncio. Quando vários pedaços se perdem em sequência, as notas também não ficam mais adiantadas por um instante: o app espera a confirmação antes de reajustar o tempo.
-- O registro técnico (log) guarda até cerca de 4 MB em 4 arquivos, em vez de apagar tudo a cada 40 KB.
-- **Música do YouTube retomada depois de fechar o app:** quem fechava o app no fim do preparo (enquanto a letra era reconhecida ou a voz guia gravada) podia ter dois problemas ao abrir de novo. O preparo terminava com "Este vídeo é de karaokê (sem voz)" numa música já pronta, ou a referência boa era trocada por uma ruim. Agora a referência é mantida.
+- **Computador ocupado:** quando o Windows perde pedacinhos do som do microfone (com o computador muito carregado, por exemplo), o tempo da voz não escorrega mais em relação ao vídeo, nem por um instante. Os trechos perdidos contam como áudio faltando, não como silêncio.
+- O registro técnico (log) não é mais apagado a cada 40 KB: agora guarda bem mais histórico (até cerca de 4 MB), o que ajuda a investigar um problema.
+- **Música do YouTube retomada depois de fechar o app:** fechar o app no fim do preparo podia, ao abrir de novo, trocar a referência boa por uma ruim ou terminar com "Este vídeo é de karaokê (sem voz)". Agora a referência é mantida.
 - **Biblioteca em outro disco:** adicionar uma música do YouTube travava a fila, a biblioteca e o celular enquanto o vídeo era copiado. Agora a cópia acontece sem travar o app.
 - **Tentar de novo** numa música do YouTube cuja voz deu poucas notas terminava com um motivo errado ("Este vídeo é de karaokê (sem voz)"). Agora o app explica o que houve e pede o clipe oficial, sem separar a voz de novo.
+- **Festa:** duas médias iguais na tela (por exemplo, "85,0" e "85,0") agora empatam, e o desempate vai para o total, como no Duelo e no placar da noite. Antes, uma diferença invisível nas casas decimais decidia a posição.
+- **Download do YouTube que cai ou trava:** antes pedia para atualizar o yt-dlp, o que não resolvia. Agora diz: "A conexão com o YouTube caiu ou ficou lenta demais durante o download. Verifique a internet e tente de novo."
 - **Remover** as ferramentas do YouTube ou o modelo de fala agora apaga também as sobras de instalações interrompidas. Antes, até cerca de 140 MB (ferramentas) e 230 MB (modelo) ficavam no disco.
 
 ### Aviso
-- **O ranking de cada música recomeça nesta versão.** A pontuação mudou (versão 6 do cálculo), então as notas antigas saem do ranking atual. Elas continuam no histórico, com o selo **Versão anterior**.
+- **O ranking de cada música recomeça nesta versão.** As notas antigas continuam no histórico, com o selo **Versão anterior** (veja *Alterado*).
 
 ## [0.4.0] - 2026-12-06
 
