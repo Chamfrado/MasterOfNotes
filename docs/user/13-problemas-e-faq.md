@@ -135,6 +135,10 @@ Nos dois casos, nada é salvo. Use [Gravar cantando](05-referencia-melodica.md#g
 
 A referência foi gerada, mas pode ter ficado incompleta. Revise as notas sobre o vídeo com atenção antes de validar. Se faltarem muitas notas, use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo (MIDI ou UltraStar).
 
+### A referência gerada tem notas onde ninguém canta
+
+Provavelmente é um solo de instrumento com vibrato parecido com o da voz (sax, violino, gaita, teclado), que a separação confundiu com o cantor. O app não edita notas uma a uma: use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo (MIDI ou UltraStar). Veja [Quando funciona](05-referencia-melodica.md#quando-funciona).
+
 ### O app recusou o arquivo do modelo
 
 Aparece *"Este arquivo não é um dos modelos conhecidos (o conteúdo não confere). Baixe um modelo da lista, na fonte indicada, sem alterá-lo."* O app só aceita os modelos da lista em **Ajustes → Referência automática**, e o arquivo precisa ser exatamente o da fonte. Confira se baixou o arquivo indicado na lista e baixe de novo se o download pode ter sido interrompido.

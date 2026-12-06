@@ -135,7 +135,8 @@ Se o vídeo tem a **voz do cantor**, o app pode criar a referência sozinho: ele
 - **Quase nenhuma nota.** Se a voz é separada, mas rende menos de 3 notas, o app também não salva nada e avisa: *"Quase nenhuma nota foi encontrada na voz do vídeo. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)."*
 - **Voz fraca.** Se a voz existe, mas está fraca, o app gera a referência e, logo em seguida, mostra um aviso abaixo do título e dos botões da tela da referência. O aviso volta sempre que você abre a referência, até validá-la ou trocá-la por outra: *"A voz deste vídeo está fraca: a referência pode ter ficado incompleta. Revise as notas com atenção antes de validar."* Nesse caso, faltam notas com mais frequência.
 - **A voz do vídeo vira o gabarito.** Se o cantor original enfeita, improvisa ou sai da melodia num trecho, a referência gerada copia isso.
-- Coro, segunda voz, muito efeito na voz ou instrumentos com som parecido com o da voz podem gerar notas erradas. Por isso a revisão no fim é obrigatória.
+- **Solos de instrumento podem virar notas.** Um solo com vibrato parecido com o da voz (sax, violino, gaita ou teclado imitando voz) pode ser confundido com o cantor, e as notas dele entram na referência, no começo ou no meio da música. Acordes, baixo, bateria e piano não passam. Ao revisar sobre o vídeo, confira os trechos sem canto: se houver notas onde ninguém canta, prefira **Gravar cantando** ou importe um arquivo (MIDI ou UltraStar).
+- Coro, segunda voz ou muito efeito na voz também podem gerar notas erradas. Por isso a revisão no fim é obrigatória.
 
 ### Instalar o modelo de separação
 
