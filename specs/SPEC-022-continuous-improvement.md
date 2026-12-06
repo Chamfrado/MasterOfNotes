@@ -148,3 +148,18 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **SPEC-006 A4 (c):** "+90 c ≤ 40" deixa de valer, e os testes passam a pedir +100 c entre 45 e 55. A SPEC-006 e o `scoring-accuracy.md` ficam com o coordenador.
 - 2026-12-06 — Agente 0: integrados no candidato da v0.4.1 (main) T-022-01/02/03/06/08/09/10/11/13/18 e as revisões do Agente 5 (04, 07, 12, 15, 16, 17, 19). T-022-05 segue em lotes (lote 1 integrado; lotes 2 e 3: UX P2/P3, A11Y-404..406, MSG-40..51, MOB-01..13). T-022-14 falta a parte da UI (lote 2 do Agente 3). Algoritmo v6 e A4(c) revisada na SPEC-006.
 - 2026-12-06 — Agente 0: texto do guia do lote 1 do A3 integrado (Agente 5, 29ca500); README e CHANGELOG [Unreleased] conferidos contra as telas. T-022-21 atribuída ao Agente 5.
+- 2026-12-06, Agente 1 (`agent-1/improve-watcher`):
+  - **Disco externo que volta:** o watcher não se rearmava, nem com a pasta ausente na abertura (a restauração parava no scan que falhou) nem com o disco desconectado durante o uso (o watcher fica preso no volume que sumiu). Agora a thread da restauração confere a cada 5 s se a pasta voltou e, nesse caso, reescaneia e arma um watcher novo. Teste `the_library_rearms_when_its_folder_comes_back`, que falha sem a correção. E2E real (build `e2etest`): pasta ausente na abertura e religada com o app aberto → a música adicionada no meio aparece, e uma música nova é vista pelo watcher novo (7/7).
+  - **/ponytail-audit do src-tauri** (3 revisões só de leitura; cada corte conferido nos chamadores): −38 linhas nos meus arquivos, sem mudança de comportamento, testes verdes. O E2E real da TV/ACL foi repetido no mesmo build: 19/19.
+    - `lyrics::shift` reusa `offset_lines`;
+    - `has_validated_reference` virou `reference_kept(.., true)`;
+    - os guardas dos ajustes só de leitura viraram uma tabela;
+    - saíram os wrappers `verify` e `MicMonitor::slot`;
+    - um limite de offset só, e `prepare` usa `analysis::no_voice`;
+    - o `write_setting` ficou mais curto.
+  - **Cortes recusados de propósito:**
+    - unir `swap_in`/`remove_dir` de tools e speech: os erros são diferentes;
+    - fechos no `prepare_job`;
+    - unir `SeparationModel` e `InstalledSpeechModel`: o `id` tem sentidos diferentes;
+    - a checagem prévia de tamanho no `reference::read_file`: muda um caso de borda.
+  - **Achados nos arquivos de outros donos** (relatados ao coordenador): Agente 4 com `Session::new` → `Default`, `queue::wake_jobs` = `jobs::wake` e `running()`; Agente 2 com `model_not_installed` 3×, `remove_file` 2×, `generate_lyrics` copiando `prepare::separate` e `mono` 2×.
