@@ -5,6 +5,7 @@ import { Button, Card, Dialog, Input, ToastProvider, closeTouchKeyboard, errorMe
 import { ClipChooser, JobStatusView, YoutubeFinder, queueItemLabel, wantsClip } from "../components/youtube";
 import type { AddToQueue, QueueState, SongJob, YoutubeResult } from "../lib/ipc";
 import { SCAN_HINT, api, takeToken, type ApiError, type LibraryHit, type PhoneState } from "./api";
+import { plural } from "../components/game";
 
 /** SPEC-017 R4: the page refreshes the queue every 2 s. */
 export const POLL_MS = 2000;
@@ -83,7 +84,7 @@ function Phone() {
       {token && state && (
         <div className="flex flex-col gap-6">
           {/* Said in words, not dimmed: dimming would drop the text below AA contrast. */}
-          {stale && <p className="text-sm text-warning">A fila abaixo é de {stale === 1 ? "1 segundo" : `${stale} segundos`} atrás.</p>}
+          {stale && <p className="text-sm text-warning">A fila abaixo é de {plural(stale, "segundo", "segundos")} atrás.</p>}
           {/* MOB-02: where this phone's singer is, at the top (plain text: it changes with the 2 s polling). */}
           {(myTurn || mine >= 0) && (
             <Card className="border-accent/50 p-4">
@@ -92,7 +93,7 @@ function Phone() {
                   ? `É a sua vez, ${me}!`
                   : mine === 0
                     ? `${me}: a sua música é a próxima.`
-                    : `${me}: a sua próxima música é a ${mine + 1}ª da fila; faltam ${mine} ${mine === 1 ? "música" : "músicas"} antes.`}
+                    : `${me}: a sua próxima música é a ${mine + 1}ª da fila; ${mine === 1 ? "falta" : "faltam"} ${plural(mine, "música", "músicas")} antes.`}
               </p>
             </Card>
           )}

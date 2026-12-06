@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MicMeter, PitchIndicator, RankingTable, ScoreBadge, StandingsTable, hzToMidi, midiToName } from "./game";
+import { MicMeter, PitchIndicator, RankingTable, ScoreBadge, StandingsTable, hzToMidi, midiToName, plural } from "./game";
 
 describe("midiToName", () => {
   it("maps MIDI numbers to note names", () => {
@@ -124,3 +124,12 @@ describe("StandingsTable", () => {
     expect(screen.getByText("Ninguém cantou ainda.")).toBeInTheDocument();
   });
 });
+
+describe("plural", () => {
+  it("singular only for exactly 1 (e.g. \"média de 1 rodada\"), plural for 0 and many", () => {
+    expect(plural(1, "rodada", "rodadas")).toBe("1 rodada");
+    expect(plural(0, "rodada", "rodadas")).toBe("0 rodadas");
+    expect(plural(2, "música cantada", "músicas cantadas")).toBe("2 músicas cantadas");
+  });
+});
+

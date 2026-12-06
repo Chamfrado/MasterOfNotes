@@ -3,7 +3,7 @@
 // T-012-04 (SPEC-012): or generate it from the video's own voice (third-party model), and auto-align the offset.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { MicMeter, formatMB } from "../components/game";
+import { MicMeter, formatMB, plural } from "../components/game";
 import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, Slider, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
   abortPerformance,
@@ -369,7 +369,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
             <div className="flex flex-wrap gap-2">
               <Badge tone={referenceLabel[ref.status].tone}>{referenceLabel[ref.status].text}</Badge>
               <Badge>{sourceLabel[ref.source]}</Badge>
-              <Badge>{ref.notes.length} notas</Badge>
+              <Badge>{plural(ref.notes.length, "nota", "notas")}</Badge>
             </div>
             <Slider
               label="Atraso das notas"
@@ -452,7 +452,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
               {edited && (
                 <div className="flex flex-col gap-3 rounded-md bg-surface-2 px-4 py-3">
                   <p>
-                    {ref.notes.length - edited.length === 1 ? "1 nota apagada" : `${ref.notes.length - edited.length} notas apagadas`}, ainda não
+                    {plural(ref.notes.length - edited.length, "nota apagada", "notas apagadas")}, ainda não
                     salvas. Sobram {edited.length}.
                   </p>
                   {tooFew && (
@@ -503,7 +503,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
                 }}
               >
                 <span>{t.name ?? `Trilha ${t.index + 1}`}</span>
-                <span className="text-muted">{t.noteCount} notas</span>
+                <span className="text-muted">{plural(t.noteCount, "nota", "notas")}</span>
               </Button>
             </li>
           ))}
@@ -946,7 +946,7 @@ function AlignPreview({
           </div>
         </section>
       )}
-      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Apagar ${inStretch === 1 ? "1 nota" : `${inStretch} notas`} entre ${span}?`}>
+      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Apagar ${plural(inStretch, "nota", "notas")} entre ${span}?`}>
         <p className="mb-6 text-muted">Dá para desfazer até salvar. O atraso das notas, a letra e a voz guia não mudam.</p>
         <div className="flex justify-end gap-3">
           <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
