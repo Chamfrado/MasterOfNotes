@@ -346,10 +346,19 @@ impl Scorer {
             W_PITCH * r.pitch as f64 + W_RHYTHM * r.rhythm as f64 + W_SUSTAIN * r.sustain as f64
         };
         let mut best = self.finish_aligned();
-        // ponytail: 8 full re-scores at the end of the song; a coarse-to-fine search
-        // if songs ever get long enough for it to show.
-        for k in (1..=steps).flat_map(|k| [-k, k]) {
-            let r = self.shifted(k as f64 * HOP_MS).finish_aligned();
+        // T-022-36: the 8 re-scores are independent, one thread each (a weak laptop's cores);
+        // the same order and tie rule (smaller shift first) as one after the other.
+        let this = &self;
+        let shifted: Vec<ScoreResult> = std::thread::scope(|scope| {
+            let runs: Vec<_> = (1..=steps)
+                .flat_map(|k| [-k, k])
+                .map(|k| scope.spawn(move || this.shifted(k as f64 * HOP_MS).finish_aligned()))
+                .collect();
+            runs.into_iter()
+                .map(|r| r.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                .collect()
+        });
+        for r in shifted {
             if total(&r) > total(&best) {
                 best = r;
             }
@@ -917,6 +926,74 @@ mod tests {
 
     fn within(t: f64, a: f64, b: f64) -> bool {
         (a..b).contains(&t)
+    }
+
+    #[test]
+    fn parallel_sync_search_equals_the_serial_one() {
+        // T-022-36: the search before the threads, kept here as the reference.
+        fn serial(mut s: Scorer) -> ScoreResult {
+            let steps = (SYNC_TOLERANCE_MS / HOP_MS).round() as i32;
+            let total = |r: &ScoreResult| {
+                W_PITCH * r.pitch as f64 + W_RHYTHM * r.rhythm as f64 + W_SUSTAIN * r.sustain as f64
+            };
+            let mut best = s.finish_aligned();
+            for k in (1..=steps).flat_map(|k| [-k, k]) {
+                let r = s.shifted(k as f64 * HOP_MS).finish_aligned();
+                if total(&r) > total(&best) {
+                    best = r;
+                }
+            }
+            best
+        }
+        let notes: Vec<(u32, u32, f32)> = (0..24)
+            .map(|i| {
+                (
+                    300 + i * 260,
+                    120 + (i * 37) % 180,
+                    55.0 + ((i * 5) % 12) as f32,
+                )
+            })
+            .collect();
+        let r = reference(&notes);
+        let at = |t: f64, lag: f64| {
+            notes
+                .iter()
+                .find(|n| t - lag >= n.0 as f64 && t - lag < (n.0 + n.1) as f64)
+                .map(|n| n.2 as f64)
+        };
+        type Sing<'a> = Box<dyn Fn(f64) -> Option<f64> + 'a>;
+        let runs: Vec<(&str, Sing)> = vec![
+            ("perfect", Box::new(move |t| at(t, 0.0))),
+            ("25 ms late", Box::new(move |t| at(t, 25.0))),
+            // Halfway between two shifts: a tie the order must break as before.
+            ("15 ms late", Box::new(move |t| at(t, 15.0))),
+            ("25 ms early", Box::new(move |t| at(t, -25.0))),
+            ("35 ms early", Box::new(move |t| at(t, -35.0))),
+            ("70 ms late", Box::new(move |t| at(t, 70.0))),
+            (
+                "150 c sharp",
+                Box::new(move |t| at(t, 10.0).map(|m| m + 1.5)),
+            ),
+            (
+                "octave + gaps",
+                Box::new(move |t| {
+                    at(t, 20.0)
+                        .filter(|_| !(t as u32 / 70).is_multiple_of(4))
+                        .map(|m| m - 12.0)
+                }),
+            ),
+            (
+                "siren",
+                Box::new(|t| Some(60.0 + 12.0 * ((t % 400.0) / 400.0))),
+            ),
+            ("silent", Box::new(|_| None)),
+        ];
+        for (name, f) in &runs {
+            for d in [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard] {
+                let par = fed(&r, d, 7000, f).finish();
+                assert_eq!(par, serial(fed(&r, d, 7000, f)), "{name} {d:?}");
+            }
+        }
     }
 
     #[test]

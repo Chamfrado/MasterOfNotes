@@ -412,11 +412,78 @@ Reproduzir: `cargo test -p audio-engine`
 
 **Dentro da meta, nada corrigido.**
 
+**Margem preventiva (depois da medida acima):** os 8 deslocamentos da busca de sincronia são independentes. Agora rodam um por thread (`std::thread::scope`), na mesma ordem e com a mesma regra de empate.
+- **Resultado bit a bit igual:**
+  - golden 33/33;
+  - `parallel_sync_search_equals_the_serial_one` compara com a busca serial em 10 execuções × 3 dificuldades, incluindo atrasos no meio do caminho entre dois deslocamentos.
+- **`finish` no pior caso (cantor fora do tom), com a máquina compartilhada:**
+
+| Núcleos | Antes (serial) | Depois (threads) |
+|---|---|---|
+| 1 núcleo, prioridade baixa | 0,76–1,28 s | 0,74 s |
+| 2 núcleos lógicos, prioridade baixa | — | 0,38–0,54 s (um de 4 rodou com 1,4 s, com a máquina a 54% de carga) |
+| Sem limite (12) | 0,55 s | 0,22 s |
+
+Com o cantor afinado: 0,23–0,25 s em 2 núcleos, 0,12 s sem limite.
+
 **Margem:**
 - A análise ao vivo aguenta uma CPU ~3× mais lenta por núcleo com folga (< 10%).
 - O `finish` no pior caso fica perto de 2 s numa CPU 1,5–2× mais lenta por núcleo. Numa CPU ~3× mais lenta (um Celeron de entrada) chegaria a ~2,5–3,8 s.
 - Se isso aparecer, o caminho já está anotado no código (`ponytail` em `Scorer::finish`): busca grossa-fina em vez de 9 recontagens completas.
 - A medida antiga (`analyze_buffer`, 2,7% de um núcleo) fica substituída por esta, que usa o caminho ao vivo.
+
+## Atraso do feedback ao vivo na tela (T-022-38, estudo)
+**Pergunta:** quanto tempo a nota cantada leva para aparecer no painel ao vivo, e se uma "nota provisória" sem a mediana centrada (±2 quadros) a mostraria antes sem piscar. Nada foi mudado em produção.
+
+**Caminho modelado** (`crates/scoring-engine/tests/live_latency.rs`, ignorado):
+1. Pacotes de 10 ms do driver entram no `analyze_packets`; um quadro fica pronto quando chega o pacote com a sua última amostra.
+2. O `Scorer::push` produz o feedback do quadro i quando chega o quadro i + 2.
+3. Um `LiveTick` sai a cada 3 quadros (`TICK_EVERY`).
+4. O rastro do `NoteLane` desenha o `sungMidi` no tempo do próprio quadro.
+
+O IPC e o quadro do WebView (≤ 16,7 ms) somam-se igual em todas as variantes. O teste confere que a variante "hoje" é a mediana do Scorer (mais de 1000 quadros iguais).
+
+**O que se mede:**
+- **Atraso:** da troca de nota até o 1º tick com a nota nova (±50 c), em passos A3↔E4 a cada 400 ms.
+- **Cabeça do rastro:** quanto o ponto mais novo fica atrás do quadro que ele representa.
+- **Picos:** um tick que sai > 100 c (ou > 600 c, oitava) dos dois vizinhos para o mesmo lado.
+- **Piscada:** um tick sem voz entre dois com voz.
+- **Vozes reais:** a1–a4 (CC, locais, sem gabarito).
+
+| Variante | Troca de nota até a tela: mediana / p90 | Cabeça do rastro | Picos > 100 c / min (a1, a2, a3, a4) | Picos de oitava / min (a1–a4) |
+|---|---|---|---|---|
+| Hoje: mediana ±2 | 80 / 90 ms | 49 ms | 9,7; 13,8; 16,0; 15,4 | 5,9; 9,7; 0; 11,6 |
+| Provisória: bruta | 60 / 70 ms | 29 ms | 18,9; 25,1; 37,6; 13,7 | 9,2; 14,4; 0; 10,8 |
+| Mediana ±1 | 70 / 80 ms | 39 ms | 14,0; 23,5; 28,7; 13,7 | 8,1; 11,3; 0,6; 9,6 |
+| Mediana ±2 + histerese de oitava só na tela | 80 / 90 ms | 49 ms | 3,8; 7,7; 16,0; 5,0 | 0,5; 2,0; 0; 1,7 |
+
+**Nas vozes sintéticas** (limpa e com sopro SNR 10 dB), longe das trocas de nota, não há picos nem piscadas em nenhuma variante. Nas trocas, os quadros que pegam as duas notas dão picos de oitava em todas as variantes menos na histerese.
+
+**De onde vêm os 49 ms da cabeça do rastro:**
+- meia janela do YIN (2048 amostras: 21 ms);
+- a mediana olha 2 quadros à frente (20 ms);
+- o pacote (0–10 ms);
+- o tick a cada 3 quadros (0–20 ms).
+
+Da troca de nota até a tela ainda entram os quadros de transição, cuja janela pega as duas notas.
+
+**Por que a mediana não tira os picos de oitava:** ela dobra os vizinhos para a oitava do próprio quadro. A pontuação precisa disso, porque erro de oitava não conta. Na tela, porém, um quadro lido uma oitava fora desenha um pico no rastro, porque o `sungMidi` não é dobrado.
+
+### Proposta (nada implementado)
+1. **Não usar a nota provisória bruta.**
+   - Ganha 20 ms: a troca de nota aparece em 60 ms em vez de 80, e a cabeça do rastro fica 29 ms atrás do quadro em vez de 49.
+   - Mas quase dobra os picos visíveis nas vozes reais. Em a3, por exemplo, vai de 16 para 37,6 por minuto.
+   - A mediana ±1 fica no meio: ganha 10 ms e aumenta os picos em 45–80%.
+2. **Histerese de oitava só na tela** (rastro do `NoteLane`, arquivo do A3; ou no Rust antes do tick):
+   - um salto de ~oitava (≥ 10 st, a até 2 st de oitavas inteiras) volta para a oitava do último ponto mostrado, a não ser que o tick seguinte confirme;
+   - picos de oitava caem de 5,9–11,6 para 0–2 por minuto, e os picos > 100 c caem em a1, a2 e a4;
+   - não atrasa movimento de melodia;
+   - uma troca de oitava de verdade aparece 1 tick (30 ms) depois;
+   - a pontuação não muda.
+3. **Ganho de atraso sem piscar: tick a cada quadro** (`TICK_EVERY` 3 → 1).
+   - Tira em média 10 ms (0–20 ms).
+   - Custa o triplo de eventos IPC (100/s em vez de 33/s) e de leituras do painel. Medir antes; a decisão é do A1/A3.
+4. **O resto é do detector.** A meia janela de 21 ms vem da janela de 43 ms, que o E2 (82 Hz) precisa. Encurtar a janela pioraria os graves. Não proponho.
 
 ## Dispositivo real (2026-11-19)
 
