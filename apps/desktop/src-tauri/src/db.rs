@@ -629,6 +629,187 @@ mod tests {
         );
     }
 
+    /// T-022-37: a database as each published version left it, with data that version could
+    /// write (cumulative: 0.1.3 data, then what each later schema added), upgraded by `open`.
+    /// Schema per release: v1 0.1.0–0.1.3, v2 0.1.4–0.1.6, v3 0.1.7, v4 0.2.0, v5 0.3.0,
+    /// v6 0.4.0.
+    fn upgrade_from(origin: usize) {
+        use crate::sessions;
+        use scoring_engine::{Difficulty, LyricsMode};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        v013_database(&path);
+        for version in 2..=origin {
+            let conn = open_with(&path, &MIGRATIONS[..version]).unwrap();
+            let seed = match version {
+                // 0.1.4: an UltraStar import kept as history.
+                2 => {
+                    r#"INSERT INTO melody_references (id, song_id, source, format_version, revision, status, offset_ms, notes_json, active, created_ms, updated_ms) VALUES
+                    (7, 'b2', 'ultrastar', 1, 1, 'experimental', 0, '{"format":"mon-melody","version":1,"notes":[{"startMs":0,"durMs":250,"midi":65,"lyric":"ô"}]}', 0, 26, 26);"#
+                }
+                // 0.1.7: the voice level of an extracted reference.
+                3 => "UPDATE melody_references SET voice_level_db = -14.5 WHERE id = 5;",
+                // 0.2.0: a YouTube song, a job and the queue of a night.
+                4 => {
+                    r#"UPDATE songs SET source_url = 'https://www.youtube.com/watch?v=AAAAAAAAAAA' WHERE id = 'a1';
+                    INSERT INTO song_jobs (id, source_url, title, status, song_id, created_ms, updated_ms) VALUES
+                      (1, 'https://www.youtube.com/watch?v=BBBBBBBBBBB', 'Vídeo sintético', 'ready', 'a1', 300, 301);
+                    INSERT INTO game_sessions VALUES (2, 'queue', 'Fila', 'active', '{}', 300, NULL);
+                    INSERT INTO queue_items (id, session_id, position, song_id, job_id, singer_name, participant_id, round_id, status, created_ms) VALUES
+                      (1, 2, 0, 'a1', NULL, 'Ana', 1, NULL, 'queued', 310),
+                      (2, 2, 1, NULL, 1, 'Bia', NULL, NULL, 'queued', 320);"#
+                }
+                // 0.3.0: lyrics and a lyrics-scored performance (old algorithm).
+                5 => {
+                    r#"INSERT INTO song_lyrics (id, song_id, source, language, lines_json, status, revision, active, offset_confidence, source_ref, created_ms) VALUES
+                      (1, 'a1', 'lrclib', 'pt', '[{"startMs":0,"endMs":1000,"text":"Linha sintética"}]', 'validated', 2, 1, 0.9, '123', 400);
+                    INSERT INTO performances (id, round_id, song_id, participant_id, reference_id, reference_revision, algorithm_version, difficulty, competitive, score, metrics_json, capture_json, created_ms, lyrics_mode, lyrics_id, lyrics_revision, lyrics_algorithm_version) VALUES
+                      (4, NULL, 'a1', 1, 2, 3, 5, 'normal', 1, 77.0, '{}', '{}', 410, 'gate', 1, 2, 1);"#
+                }
+                // 0.4.0: a guide vocal saved with an offset.
+                6 => "UPDATE songs SET guide_offset_ms = -250 WHERE id = 'a1';",
+                _ => unreachable!(),
+            };
+            conn.execute_batch(seed).unwrap();
+        }
+        let before = dump(&Connection::open(&path).unwrap());
+        let ids = |c: &Connection| -> Vec<String> {
+            // "table: [first column" of every row: ids survive, whatever columns were added.
+            dump(c)
+                .into_iter()
+                .map(|l| l.split(',').next().unwrap_or_default().to_owned())
+                .collect()
+        };
+        let before_ids = ids(&Connection::open(&path).unwrap());
+
+        let conn = open(&path).unwrap();
+        assert_eq!(version(&conn), MIGRATIONS.len());
+        let after_ids = ids(&conn);
+        for id in &before_ids {
+            assert!(after_ids.contains(id), "v{origin}: row lost: {id}");
+        }
+        let bak = dir.path().join(format!("masterofnotes.db.bak-v{origin}"));
+        if origin < MIGRATIONS.len() {
+            let bak = Connection::open(bak).unwrap();
+            assert_eq!(
+                (version(&bak), dump(&bak)),
+                (origin, before),
+                "v{origin}: backup"
+            );
+        } else {
+            assert!(!bak.exists(), "no backup without a migration");
+        }
+
+        // Read back through the app's own code.
+        // b2's file is gone (available 0): kept, out of the library list.
+        let songs = crate::library::list_songs(&conn).unwrap();
+        assert_eq!(
+            songs.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["a1"]
+        );
+        assert!(!crate::library::get_song(&conn, "b2").unwrap().available);
+        let a1 = crate::library::get_song(&conn, "a1").unwrap();
+        assert_eq!(
+            (a1.title.as_str(), a1.artist.as_deref()),
+            ("Canção A", Some("Banda"))
+        );
+        assert_eq!(a1.source_url.is_some(), origin >= 4);
+        assert_eq!(a1.guide_offset_ms, (origin >= 6).then_some(-250));
+        let r = crate::reference::active(&conn, "a1").unwrap().unwrap();
+        assert_eq!(
+            (r.id, r.revision, r.offset_ms, r.status.as_str()),
+            (2, 3, 120, "validated")
+        );
+        assert_eq!(r.notes[0].lyric.as_deref(), Some("lá"));
+        let b2 = crate::reference::active(&conn, "b2").unwrap().unwrap();
+        assert_eq!(b2.voice_level_db, (origin >= 3).then_some(-14.5));
+        let history: i64 = conn
+            .query_row("SELECT count(*) FROM melody_references", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            history,
+            if origin >= 2 { 4 } else { 3 },
+            "reference history kept"
+        );
+        assert_eq!(crate::settings::load(&conn).unwrap().video_volume, 0.8);
+
+        // History keeps every old run, marked as an older version; none of them ranks.
+        let runs = sessions::list_performances(
+            &conn,
+            &sessions::ListPerformances {
+                song_id: None,
+                participant_id: None,
+                limit: 50,
+            },
+        )
+        .unwrap();
+        assert_eq!(runs.len(), if origin >= 5 { 4 } else { 3 });
+        assert!(
+            runs.iter().all(|p| !p.is_current_key),
+            "old runs are an older version"
+        );
+        assert!(
+            sessions::leaderboard(&conn, "a1", Difficulty::Normal, LyricsMode::Off)
+                .unwrap()
+                .is_empty()
+        );
+        // A run of today's algorithm on the same reference ranks alone.
+        conn.execute(
+            "INSERT INTO performances (song_id, participant_id, reference_id, reference_revision, algorithm_version, difficulty, competitive, score, metrics_json, capture_json, created_ms)
+             VALUES ('a1', 1, 2, 3, ?1, 'normal', 1, 66.0, '{}', '{}', 999)",
+            [scoring_engine::ALGORITHM_VERSION],
+        )
+        .unwrap();
+        let board =
+            sessions::leaderboard(&conn, "a1", Difficulty::Normal, LyricsMode::Off).unwrap();
+        assert_eq!(
+            board.iter().map(|r| r.score).collect::<Vec<_>>(),
+            vec![66.0]
+        );
+
+        if origin >= 4 {
+            assert_eq!(crate::jobs::list_jobs(&conn).unwrap().len(), 1);
+            assert_eq!(crate::queue::queue_state(&conn).unwrap().items.len(), 2);
+        }
+        if origin >= 5 {
+            let l = crate::lyrics::active(&conn, "a1").unwrap().unwrap();
+            assert_eq!(
+                (l.revision, l.status),
+                (2, crate::lyrics::LyricsStatus::Validated)
+            );
+        }
+    }
+
+    #[test]
+    fn upgrades_from_0_1_0() {
+        upgrade_from(1);
+    }
+
+    #[test]
+    fn upgrades_from_0_1_4() {
+        upgrade_from(2);
+    }
+
+    #[test]
+    fn upgrades_from_0_1_7() {
+        upgrade_from(3);
+    }
+
+    #[test]
+    fn upgrades_from_0_2_0() {
+        upgrade_from(4);
+    }
+
+    #[test]
+    fn upgrades_from_0_3_0() {
+        upgrade_from(5);
+    }
+
+    #[test]
+    fn opens_0_4_0_as_is() {
+        upgrade_from(6);
+    }
+
     #[test]
     fn migration_with_dangling_reference_rolls_back() {
         let dir = tempfile::tempdir().unwrap();
