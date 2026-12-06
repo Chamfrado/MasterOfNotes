@@ -80,9 +80,10 @@ pub struct Standing {
 
 /// Party standings (SPEC-008): eligible first, then average desc, total desc, id asc
 /// (ids are assigned in registration order). Anonymous records are ignored.
-/// Sums and averages are exact, in integer tenths (the score's precision): the same scores in
-/// another order give the same standing, so exact ties always reach the documented tie-breaks
-/// (T-022-22; f32 sums used to differ by one ulp with the order of the rounds).
+/// Sums are exact, in integer tenths (the score's precision), so the order of the rounds never
+/// matters (T-022-22: f32 sums differed by one ulp). The average is compared as shown, rounded
+/// to 0.1 (half up), and `average` carries that rounded value: "85,0" and "85,0" tie and go to
+/// the total, like the duel and the night scoreboard.
 pub fn party_standings(records: &[PerformanceRecord], min_rounds: u32) -> Vec<Standing> {
     // (participant, total in tenths, rounds)
     let mut sums: Vec<(i64, i64, u32)> = Vec::new();
@@ -94,21 +95,22 @@ pub fn party_standings(records: &[PerformanceRecord], min_rounds: u32) -> Vec<St
             None => sums.push((id, t, 1)),
         }
     }
+    // Average in tenths, rounded half up: (2t + r) / 2r (scores are ≥ 0).
+    let avg = |s: &(i64, i64, u32)| (2 * s.1 + s.2 as i64) / (2 * s.2 as i64);
     sums.sort_by(|a, b| {
         let eligible = |s: &(i64, i64, u32)| s.2 >= min_rounds;
         eligible(b)
             .cmp(&eligible(a))
-            // a.1 / a.2 vs b.1 / b.2, exactly.
-            .then((b.1 * a.2 as i64).cmp(&(a.1 * b.2 as i64)))
+            .then(avg(b).cmp(&avg(a)))
             .then(b.1.cmp(&a.1))
             .then(a.0.cmp(&b.0))
     });
     sums.into_iter()
         .enumerate()
-        .map(|(i, (id, t, rounds))| Standing {
+        .map(|(i, s @ (id, t, rounds))| Standing {
             participant_id: id,
             total: (t as f64 / 10.0) as f32,
-            average: (t as f64 / 10.0 / rounds as f64) as f32,
+            average: (avg(&s) as f64 / 10.0) as f32,
             rounds,
             eligible: rounds >= min_rounds,
             rank: i as u32 + 1,
@@ -392,6 +394,26 @@ mod tests {
             assert_eq!((s[0].total, s[0].average), (s[1].total, s[1].average));
             assert_eq!(s[0].total, 154.8);
         }
+    }
+
+    /// T-022-22: averages equal as shown (same tenth) tie; the total decides, then the id.
+    #[test]
+    fn averages_equal_on_screen_tie_and_the_total_decides() {
+        // 1: 85.1 × 4 + 85.3 = 425.7, average 85.14 → "85,1"; 2: 85.1 × 6 = 510.6, average 85.1.
+        // Exactly, 1 is ahead by 0.04; as shown it is a tie, and 2's larger total wins.
+        let mut recs: Vec<_> = [85.1, 85.1, 85.1, 85.1, 85.3]
+            .iter()
+            .map(|&x| rec(1, x))
+            .collect();
+        recs.extend((0..6).map(|_| rec(2, 85.1)));
+        let s = party_standings(&recs, 1);
+        let got: Vec<_> = s.iter().map(|x| (x.participant_id, x.average)).collect();
+        assert_eq!(got, [(2, 85.1), (1, 85.1)]);
+        // Rounded half up, as shown: 85.0 + 85.1 → 85.05 → 85.1.
+        assert_eq!(
+            party_standings(&[rec(3, 85.0), rec(3, 85.1)], 1)[0].average,
+            85.1
+        );
     }
 
     #[test]
