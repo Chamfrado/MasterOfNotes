@@ -455,6 +455,7 @@ pub fn wake(app: &AppHandle) {
 const MSG_NO_MODEL: &str = "Instale o modelo de separação em Ajustes para preparar a referência.";
 const MSG_NEEDS_ORIGINAL: &str =
     "Este vídeo é de karaokê (sem voz). Escolha o videoclipe oficial para gerar a referência.";
+const MSG_ONLY_INSTRUMENTAL: &str = "A voz deste vídeo não rendeu uma referência, e a biblioteca guarda só o instrumental. Escolha o videoclipe oficial para gerar a referência, ou use Gravar cantando.";
 const MSG_MISMATCH: &str = "O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando.";
 const MSG_CLIP_NO_VOICE: &str =
     "Não encontramos uma voz clara no clipe escolhido. Escolha outro clipe ou use Gravar cantando.";
@@ -781,6 +782,15 @@ fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
 /// Final status + message of a job.
 type Outcome = (JobStatus, Option<String>);
 
+/// A song with a guide vocal had its voice separated from its own video: its library file is
+/// the instrumental (the voice path). Without a clip, separating it again only gives "karaokê
+/// (sem voz)", so the job asks for the clip. ponytail: the guide is the only trace of that
+/// path; a deleted guide falls back to separating the file.
+fn only_instrumental(song: &Song, with_clip: bool) -> Option<Outcome> {
+    (song.guide_offset_ms.is_some() && !with_clip)
+        .then(|| done(JobStatus::NeedsOriginal, Some(MSG_ONLY_INSTRUMENTAL)))
+}
+
 fn done(status: JobStatus, message: Option<&str>) -> Outcome {
     (status, message.map(str::to_owned))
 }
@@ -954,6 +964,9 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
         }
         // A song already in the library (karaoke waiting for its clip, or a retry).
         (Some(song), Some((model_path, model))) => {
+            if let Some(outcome) = only_instrumental(&song, job.original_url.is_some()) {
+                return Ok(outcome);
+            }
             ctx.status(JobStatus::Preparing, Some(JobStage::Decode), None)?;
             let (l, r) = tools::decode_stereo_44k(&tools, Path::new(&song.path), cancel)?;
             if job.original_url.is_none() {
@@ -1527,6 +1540,29 @@ mod tests {
         reference("experimental", true); // the validated one is now inactive
         assert!(!has_validated_reference(&conn, "s1").unwrap());
         assert!(!has_validated_reference(&conn, "other").unwrap());
+    }
+
+    #[test]
+    fn retry_of_an_instrumental_asks_for_the_clip() {
+        let (_d, conn) = db();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        let song = || library::get_song(&conn, "s1").unwrap();
+        // Kept as is (no model then, or a karaoke video): its file is prepared.
+        assert_eq!(only_instrumental(&song(), false), None);
+        // The voice path saved a guide and kept the instrumental: no new separation.
+        conn.execute("UPDATE songs SET guide_offset_ms = 0", [])
+            .unwrap();
+        assert_eq!(
+            only_instrumental(&song(), false),
+            Some(done(JobStatus::NeedsOriginal, Some(MSG_ONLY_INSTRUMENTAL)))
+        );
+        // With a clip, the instrumental is the karaoke track to align: prepared.
+        assert_eq!(only_instrumental(&song(), true), None);
     }
 
     #[test]
