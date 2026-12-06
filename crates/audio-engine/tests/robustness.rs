@@ -517,6 +517,23 @@ fn bank() -> Vec<(&'static str, Take, f64, f64)> {
     let mut rev = render(&phrase(57.0), ADULT, 13);
     add_reverb(&mut rev, 0.4, 14);
     v.push(("eco RT60 0,4 s", rev, -60.0, 0.4));
+    // T-022-28: household noise at SNR 20 dB, the floor calibrated as the app does.
+    let mut t = render(&phrase(57.0), ADULT, 23);
+    let floor = add_noise(&mut t, &|n| air_conditioner(n, 60.0, 24), 20.0);
+    v.push(("ar-condicionado 60 Hz SNR 20 dB", t, floor, 0.0));
+    let mut t = render(&low, ADULT, 25);
+    let floor = add_noise(&mut t, &|n| power_supply(n, 2200.0, 26), 20.0);
+    v.push(("grave + fonte 2,2 kHz SNR 20 dB", t, floor, 0.0));
+    let mut t = render(&high, CHILD, 27);
+    small_room(&mut t, 28);
+    highpass(&mut t, 200.0);
+    let floor = add_noise(&mut t, &|n| fan_unit(n, 29), 20.0);
+    v.push((
+        "aguda, sala pequena + notebook + ventilador SNR 20 dB",
+        t,
+        floor,
+        0.25,
+    ));
     v
 }
 
@@ -927,6 +944,153 @@ fn gate_margin_real_voices() {
                 "| a{n}, SNR {snr} dB (mediana do canto) | {} |",
                 cells.join(" | ")
             );
+        }
+    }
+}
+
+// ---------- T-022-28: fan / air conditioner / power supply noise, small-room echo ----------
+
+/// An air conditioner: broadband (pink-ish, below 1.2 kHz) plus the compressor's mains hum
+/// (`mains` Hz and harmonics, strongest at 2× as in a transformer), 6 dB under the broadband,
+/// slowly wavering (±1 dB, 0.2 Hz). Unit RMS.
+fn air_conditioner(n: usize, mains: f64, seed: u64) -> Vec<f64> {
+    let mut v = noise(n, seed, false);
+    scale_to(&mut v, 0.0);
+    let hum = [(1.0, 0.5), (2.0, 1.0), (3.0, 0.4), (4.0, 0.25)];
+    let norm = hum.iter().map(|h| h.1 * h.1 / 2.0).sum::<f64>().sqrt();
+    let g = 10f64.powf(-6.0 / 20.0) / norm;
+    for (i, x) in v.iter_mut().enumerate() {
+        let t = i as f64 / SRF;
+        let h: f64 = hum
+            .iter()
+            .map(|&(k, a)| a * (TAU * mains * k * t).sin())
+            .sum();
+        *x = (*x + g * h) * 10f64.powf((TAU * 0.2 * t).sin() / 20.0);
+    }
+    scale_to(&mut v, 0.0);
+    v
+}
+
+/// A power supply / charger: coil whine (a steady tone at `whine` Hz, the loudest part), mains
+/// hum at 120 Hz, and a faint hiss 20 dB under the whine. Unit RMS.
+fn power_supply(n: usize, whine: f64, seed: u64) -> Vec<f64> {
+    let mut rng = Rng(seed);
+    let mut v: Vec<f64> = (0..n)
+        .map(|i| {
+            let t = i as f64 / SRF;
+            (TAU * whine * t).sin() + 0.3 * (TAU * 120.0 * t).sin() + 0.07 * rng.next()
+        })
+        .collect();
+    scale_to(&mut v, 0.0);
+    v
+}
+
+/// The fan of T-022-08 (rumble + 90 Hz blade hum), unit RMS.
+fn fan_unit(n: usize, seed: u64) -> Vec<f64> {
+    let mut v: Vec<f64> = fan(n as f64 / SRF + 0.01, 0.0, seed)
+        .iter()
+        .take(n)
+        .map(|&s| f64::from(s))
+        .collect();
+    scale_to(&mut v, 0.0);
+    v
+}
+
+/// `noise` (unit RMS) at `snr_db` under the sung level (−18 dBFS); returns the floor the
+/// app's calibration measures on 3 s of that noise alone (p90 of the frames).
+fn add_noise(t: &mut Take, noise: &dyn Fn(usize) -> Vec<f64>, snr_db: f64) -> f64 {
+    let g = 10f64.powf((-18.0 - snr_db) / 20.0);
+    let v = noise(t.x.len());
+    for (x, n) in t.x.iter_mut().zip(&v) {
+        *x += (n * g) as f32;
+    }
+    let cal: Vec<f32> = noise(3 * SR as usize)
+        .iter()
+        .map(|n| (n * g) as f32)
+        .collect();
+    calibrated(&cal)
+}
+
+/// A small room (a bedroom, the laptop on a desk): early reflections at 3–12 ms plus a short
+/// tail (RT60 0.25 s).
+fn small_room(t: &mut Take, seed: u64) {
+    let dry = t.x.clone();
+    for (ms, g) in [(3.1, 0.5), (5.7, 0.4), (8.9, 0.3), (12.3, 0.25)] {
+        let d = (ms / 1000.0 * SRF) as usize;
+        for i in d..t.x.len() {
+            t.x[i] += g * dry[i - d];
+        }
+    }
+    add_reverb(t, 0.25, seed);
+}
+
+/// T-022-28: the bank's voices with fan, air-conditioner and power-supply noise (SNR 20 and
+/// 10 dB, floor calibrated as the app does), alone and with a small room + laptop mic.
+#[test]
+#[ignore = "study: cargo test -p audio-engine --release --test robustness room -- --ignored --nocapture"]
+fn room_noise_study() {
+    let low = vec![
+        Seg::Silence(0.3),
+        note(40.0, 0.8),
+        Seg::Silence(0.25),
+        note(43.0, 0.8),
+        Seg::Silence(0.25),
+        note(45.0, 0.8),
+        Seg::Silence(0.4),
+    ];
+    let high = vec![
+        Seg::Silence(0.3),
+        note(72.0, 0.8),
+        Seg::Silence(0.25),
+        note(79.0, 0.8),
+        Seg::Silence(0.25),
+        note(84.0, 0.8),
+        Seg::Silence(0.4),
+    ];
+    let voices: [(&str, Vec<Seg>, Timbre); 5] = [
+        ("frase A3", phrase(57.0), ADULT),
+        ("grave E2–A2", low, ADULT),
+        ("aguda C5–C6", high, CHILD),
+        ("vibrato 6 Hz", vibrato(62.0, 6.0, 80.0), ADULT),
+        ("soprosa", phrase(57.0), BREATHY),
+    ];
+    type Noise = (&'static str, Box<dyn Fn(usize) -> Vec<f64>>);
+    let noises: Vec<Noise> = vec![
+        ("ventilador", Box::new(|n| fan_unit(n, 31))),
+        ("ar-cond. 60 Hz", Box::new(|n| air_conditioner(n, 60.0, 32))),
+        ("ar-cond. 50 Hz", Box::new(|n| air_conditioner(n, 50.0, 33))),
+        ("fonte 2,2 kHz", Box::new(|n| power_supply(n, 2200.0, 34))),
+        ("fonte 8 kHz", Box::new(|n| power_supply(n, 8000.0, 35))),
+    ];
+    println!(
+        "\n| Voz | Ruído | SNR | Ambiente | Detectado | Mediana (c) | Oitava | Atraso (ms) | Falso positivo |\n|---|---|---|---|---|---|---|---|---|"
+    );
+    for (vname, segs, timbre) in &voices {
+        for (nname, noise) in &noises {
+            for snr in [20.0, 10.0] {
+                for room in [false, true] {
+                    let mut t = render(segs, *timbre, 40);
+                    if room {
+                        small_room(&mut t, 41);
+                        highpass(&mut t, 200.0);
+                    }
+                    let floor = add_noise(&mut t, noise.as_ref(), snr);
+                    let s = measure(&t, floor, if room { 0.25 } else { 0.0 });
+                    println!(
+                        "| {vname} | {nname} | {snr} dB | {} | {:.1}% | {:.1} | {:.1}% | {:.0} | {:.1}% |",
+                        if room {
+                            "sala pequena + notebook"
+                        } else {
+                            "seco"
+                        },
+                        s.detected * 100.0,
+                        s.median_cents,
+                        s.octave * 100.0,
+                        s.delay_ms,
+                        s.false_pos * 100.0
+                    );
+                }
+            }
         }
     }
 }

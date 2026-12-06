@@ -47,7 +47,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-25 | **Wake único + teste de fumaça do updater** (pacote assinado por chave de teste gerada na hora, servidor em 127.0.0.1, sem instalar): aceita só a assinatura certa, recusa outra chave, outros bytes e versão trocada. | Agente 1 | done |
 | T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | review |
 | T-022-27 | **Fila do YouTube com rede ruim:** queda, servidor parado e app fechado no meio do download (yt-dlp real contra servidor local); mensagem certa para conexão caída/lenta, sem parcial em `downloads/`, "Tentar de novo" limpo. | Agente 1 | done |
-| T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | todo |
+| T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | review |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -230,3 +230,9 @@ Vale para a UI, as mensagens do Rust e o guia:
     - Stage com até 480 px de altura: a letra (`bottom-36`) cobria a faixa de notas e, com Texto grande, também o painel de afinação e o placar. A variante `short` (max-height 480px) sobe a faixa e põe a letra embaixo, só com a linha atual.
     - Início em 1024×640 com Texto grande: os botões dos passos encolhiam abaixo do rótulo. Agora mantêm o tamanho e quebram para baixo do texto.
   - Teste: `e2e/reflow.e2e.ts` (Player, Início, Referência cheia e vazia, Resultado e Ajustes). Os dois testes falham sem as correções.
+- 2026-12-06, Agente 2: T-022-28 em `review` (`agent-2/improve-room`). Ruído de ventilador, ar-condicionado 50/60 Hz e fonte (2,2/8 kHz) sintéticos, com e sem sala pequena + mic. de notebook, em 100 cenários (`room_noise_study`, ignorado). Detalhes em `docs/testing/pitch-robustness.md`.
+  - **Falso positivo:** 0% em todos. Com SNR 20 dB, detecção de 99,5–100%. Com SNR 10 dB, o limite é o gate, como já se sabia.
+  - **Erro real:** oitava abaixo em soprosa + sala pequena (4–7%), vibrato + chiado de fonte 2,2 kHz com SNR 10 (19,7%) e aguda + sala + ventilador com SNR 10 (13,7%).
+  - **Correção recusada:** a regra de meio período corrige o sintético, mas sobe 37 quadros de oitava nas a cappellas reais e aumenta os outliers (a1 de 143 para 154). As faixas de CMND dos dois casos se sobrepõem.
+  - **Por que não custa pontos:** a pontuação dobra a oitava. Detector inalterado, golden igual, `ALGORITHM_VERSION` 6.
+  - **Banco:** passou a ter 3 cenários novos com SNR 20 dB (ar-condicionado, fonte, e sala pequena + notebook + ventilador).
