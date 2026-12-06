@@ -55,9 +55,15 @@ Critérios:
 | T-020-01 | `guide.rs` (codificar, gravar atômico, ler bytes, apagar, uso) + ganchos em `analysis.rs`/`prepare.rs` + `prepare_guide_vocal` | Agente 2 | todo |
 | T-020-02 | Medição da sincronia do AAC + compensação do priming | Agente 2 | todo |
 | T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | todo |
-| T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | todo |
+| T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | review |
 | T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | todo |
 | T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | todo |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
+- 2026-12-05 — T-020-04 (Agente 4), entregue para revisão:
+  - `sync_performance(.., guide)`: a 1ª chamada com `true` torna a execução treino (`performance.rs` `Session::guide`);
+  - o motivo `REASON_GUIDE` entra depois do da busca e antes do do áudio faltando;
+  - numa execução com letra, a voz de 16 kHz é descartada na hora (`lyricsReason` = `REASON_GUIDE_LYRICS`); a afinação continua pontuada;
+  - o fake (`e2e/fake-backend.ts`) segue a mesma regra;
+  - teste: `guide_vocal_makes_training_after_the_seek_reason_and_skips_lyrics`.

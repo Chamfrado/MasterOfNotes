@@ -74,6 +74,11 @@ pub struct PerformanceConfig {
     pub lyrics: bool,
 }
 
+/// SPEC-020 R8: the guide vocal was heard during a competitive run.
+pub const REASON_GUIDE: &str = "Voz guia ligada: esta vez é treino.";
+/// SPEC-020 R8: the lyrics analysis would hear the guide vocal through the speakers.
+pub const REASON_GUIDE_LYRICS: &str = "Com a voz guia ligada, a letra não é analisada.";
+
 /// Longest voice kept for the lyrics analysis (ADR-0007: 20 min).
 pub const MAX_VOICE_MS: u64 = 20 * 60 * 1000;
 /// Initial voice capacity (5 min): a longer song grows it a few times on the
@@ -229,8 +234,9 @@ pub struct PerformanceSummary {
     /// Validated reference, a result, no seek and ≤ 5% missing audio. The
     /// command still requires `played_ms ≥ 50%` of the song (SPEC-007 R2).
     pub competitive: bool,
-    /// pt-BR: why a run that started competitive ended as training (seek or
-    /// missing audio). `None` otherwise; the start reason covers the rest.
+    /// pt-BR: why a run that started competitive ended as training (seek, guide
+    /// vocal, missing audio, in this order). `None` otherwise; the start reason
+    /// covers the rest.
     pub reason: Option<String>,
     /// Song time actually played (playing = true), skipped stretches excluded.
     pub played_ms: u64,
@@ -302,14 +308,18 @@ impl LivePerformance {
     }
 
     /// Call on play, pause, seeking/seeked and every ~250 ms with the video's
-    /// media time. Non-finite or negative times are ignored.
-    pub fn sync(&self, video_time_s: f64, playing: bool, seeked: bool) {
+    /// media time. Non-finite or negative times are ignored. `guide`: the guide
+    /// vocal is audible; the first `true` makes the run training (SPEC-020 R8).
+    pub fn sync(&self, video_time_s: f64, playing: bool, seeked: bool, guide: bool) {
         let (now, dropped) = (
             self.capture.captured_samples(),
             self.capture.dropped_samples(),
         );
         let mut session = lock(&self.session);
         session.dropped = dropped;
+        if guide {
+            session.guide();
+        }
         session.sync(video_time_s, playing, seeked, now);
     }
 
@@ -418,6 +428,10 @@ struct Session {
     /// Video time where playback first started (leak check coverage).
     play_from: Option<f64>,
     seeked: bool,
+    /// The guide vocal was heard (SPEC-020 R8): training, lyrics skipped.
+    guided: bool,
+    /// A lyrics run whose voice was dropped because of the guide vocal.
+    lyrics_skipped: bool,
     /// Latency probe: click times (video ms), raw samples since the first play
     /// and every anchor used, so each onset maps with the anchor of its time.
     probe: Option<Vec<f64>>,
@@ -474,6 +488,8 @@ impl Session {
             reference_capture: cfg.reference_capture,
             play_from: None,
             seeked: false,
+            guided: false,
+            lyrics_skipped: false,
             probe: cfg.latency_probe.clone().map(|mut c| {
                 c.sort_by(f64::total_cmp);
                 c
@@ -521,6 +537,16 @@ impl Session {
 
     fn close_segment(&mut self) {
         self.anchor = None;
+    }
+
+    /// The guide vocal is audible: hearing the original singer is training, and the
+    /// mic hears it through the speakers, so the lyrics voice stops being kept.
+    fn guide(&mut self) {
+        if !self.guided {
+            self.guided = true;
+            self.competitive = false;
+            self.lyrics_skipped = self.lyrics.take().is_some();
+        }
     }
 
     fn sync(&mut self, video_s: f64, playing: bool, seeked: bool, now: u64) {
@@ -791,6 +817,8 @@ impl Session {
                 "A música foi avançada ou voltada durante a performance. Esta performance conta como treino."
                     .to_owned(),
             )
+        } else if self.guided {
+            Some(REASON_GUIDE.to_owned())
         } else if gappy {
             let pct = format!("{:.1}", missing_ratio * 100.0).replace('.', ",");
             Some(format!(
@@ -826,7 +854,7 @@ impl Session {
                 voice
             }),
             lyrics_transcript: None,
-            lyrics_reason: None,
+            lyrics_reason: self.lyrics_skipped.then(|| REASON_GUIDE_LYRICS.to_owned()),
         }
     }
 
@@ -1307,6 +1335,38 @@ mod tests {
     }
 
     #[test]
+    fn guide_vocal_makes_training_after_the_seek_reason_and_skips_lyrics() {
+        // SPEC-020 R8: a competitive lyrics run; the guide vocal becomes audible.
+        let mut s = lyrics_session(0.0);
+        s.sync(10.0, true, false, 0);
+        s.on_voice(0, SR, &vec![0.25f32; SR as usize]);
+        feed(&mut s, 0, 48_000, Some(midi_hz(57.0)));
+        s.guide();
+        s.guide(); // later `true`s change nothing
+        s.on_voice(48_000, SR, &vec![0.25f32; SR as usize]);
+        let sum = s.summary(96_000);
+        assert!(!sum.competitive && sum.voice.is_none(), "{sum:?}");
+        assert_eq!(sum.reason.as_deref(), Some(REASON_GUIDE));
+        assert_eq!(sum.lyrics_reason.as_deref(), Some(REASON_GUIDE_LYRICS));
+        assert_eq!(sum.result.unwrap().notes_hit, 1, "pitch is still scored");
+        // The seek reason comes first; a pitch-only run gets no lyrics reason.
+        let mut s = session(Some(&[(100, 500, 60.0)]), true, 0.0);
+        s.sync(0.0, true, false, 0);
+        s.guide();
+        s.sync(5.0, true, true, 48_000);
+        let sum = s.summary(96_000);
+        assert!(
+            sum.reason
+                .is_some_and(|m| m.contains("avançada ou voltada"))
+        );
+        assert!(sum.lyrics_reason.is_none());
+        // Never competitive from the start: the start reason covers it (none here).
+        let mut s = session(Some(&[(100, 500, 60.0)]), false, 0.0);
+        s.guide();
+        assert!(s.summary(0).reason.is_none());
+    }
+
+    #[test]
     fn unseeked_validated_run_stays_competitive() {
         let notes = [(100, 500, 60.0)];
         let mut s = session(Some(&notes), true, 0.0);
@@ -1374,9 +1434,9 @@ mod tests {
         })
         .expect("default microphone opens");
         std::thread::sleep(std::time::Duration::from_millis(1000)); // stream start-up
-        p.sync(0.0, true, false);
+        p.sync(0.0, true, false, false);
         std::thread::sleep(std::time::Duration::from_millis(1500));
-        p.sync(1.5, true, false);
+        p.sync(1.5, true, false, false);
         std::thread::sleep(std::time::Duration::from_millis(500));
         assert!(p.take_error().is_none());
         let sum = p.finish();
@@ -1864,7 +1924,7 @@ mod tests {
         })
         .expect("default microphone opens");
         std::thread::sleep(std::time::Duration::from_millis(800));
-        p.sync(0.0, true, false);
+        p.sync(0.0, true, false, false);
         std::thread::sleep(std::time::Duration::from_millis(2300));
         let sum = p.finish();
         let v = sum.latency.expect("probe verdict");
@@ -2440,14 +2500,14 @@ mod tests {
         for run in 1..=10 {
             let p = LivePerformance::start(song_config(false), |_| {}).expect("mic opens");
             let start = Instant::now();
-            p.sync(0.0, true, false);
+            p.sync(0.0, true, false, false);
             while start.elapsed() < Duration::from_secs(secs) {
                 std::thread::sleep(Duration::from_millis(250));
-                p.sync(start.elapsed().as_secs_f64(), true, false);
+                p.sync(start.elapsed().as_secs_f64(), true, false, false);
             }
             // End of the song (pause), as the UI does before finishing; the
             // stats call below must not count as played time.
-            p.sync(start.elapsed().as_secs_f64(), false, false);
+            p.sync(start.elapsed().as_secs_f64(), false, false, false);
             let during = proc_stats();
             // finish() step by step (same code path) to attribute its cost.
             let t = Instant::now();
