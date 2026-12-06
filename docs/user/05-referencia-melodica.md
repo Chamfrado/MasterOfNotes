@@ -194,6 +194,9 @@ Use quando a referência tem notas num trecho em que ninguém canta: um [solo de
 4. As notas somem da prévia na hora, mas ainda não estão salvas: *"4 notas apagadas, ainda não salvas. Sobram 25."* Repita para outros trechos, se precisar. **Desfazer** devolve o último trecho apagado; clicando de novo, o anterior.
 5. Clique em **Salvar notas** (*"Notas salvas. Confira e valide de novo."*). A referência volta a ficar **a conferir**. Ou pule este passo: **Validar alinhamento** salva as notas e valida de uma vez.
 
+<!-- conferir após first-night: as setas no vídeo (T-022-40, d26eb8a) -->
+**Só pelo teclado:** chegue ao vídeo com Tab. Com ele selecionado, Espaço toca e pausa, e ← e → voltam e avançam 5 segundos. Depois, siga com Tab até **Marcar início** e **Marcar fim** (passando pelos controles da voz guia, se houver); Shift+Tab volta ao vídeo. O leitor de tela lê o trecho marcado (*"Início 0:10 · fim 0:15"*). As notas sobre o vídeo são um desenho que ele não lê: quantas notas saem aparece no título da janela (*"Apagar 4 notas entre 0:10 e 0:15?"*). A janela abre com **Cancelar** selecionado: Enter ou Esc cancelam; para apagar, Tab até **Apagar** e Enter.
+
 ![Prévia da referência pausada em 0:14, num trecho instrumental: o trecho de 0:12 a 0:15 aparece destacado sobre as notas, com quatro notas falsas dentro dele. Abaixo, o painel Apagar notas de um trecho, com Marcar início, Marcar fim, "Início 0:12 · fim 0:15" e o botão Apagar notas deste trecho.](media/referencia-trecho-marcar.png)
 
 ![Janela "Apagar 4 notas entre 0:12 e 0:15?" com o texto "Dá para desfazer até salvar. O atraso das notas, a letra e a voz guia não mudam." e os botões Cancelar e Apagar.](media/referencia-trecho-apagar.png)
@@ -215,12 +218,14 @@ O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem u
 
 1. Na tela da referência, dê play no vídeo. As **notas da referência aparecem desenhadas por cima do vídeo**: cada barra é uma nota (mais alta na tela = nota mais aguda), e a linha branca vertical marca o instante atual. A nota que está tocando agora, a que cruza a linha, fica **amarela**.
 2. Compare com a voz do vídeo (ou com a letra destacada). Se as barras chegam **antes** da voz, aumente o atraso. Se chegam **depois**, diminua.
-3. Ajuste com o controle **Atraso das notas** (até ±10 segundos) ou com os botões **−100 ms**, **−10 ms**, **+10 ms** e **+100 ms**. *Positivo atrasa as notas; negativo adianta.*
+3. Ajuste com o controle **Atraso das notas** (até ±10 segundos) ou com os botões **−100 ms**, **−10 ms**, **+10 ms** e **+100 ms**. *Positivo atrasa as notas; negativo adianta.* Pelo teclado, com o controle selecionado, ← e → mudam 10 ms.
 4. Clique em **Salvar atraso** (*"Atraso salvo. Confira e valide de novo."*). Para voltar ao valor salvo, use **Desfazer**. Se as notas já estão certas, dá para pular este passo: **Validar alinhamento** salva o atraso e valida num clique só (veja [Validar](#validar)).
 
 ![Animação: ajustar o atraso das notas.](media/referencia-alinhar.gif)
 
 *Na animação: o vídeo tocando com as notas da referência por cima; três cliques em +100 ms alinham as barras com a música e depois Salvar atraso.*
+
+Pelo teclado, chegue ao vídeo com Tab: Espaço toca e pausa. As notas desenhadas sobre o vídeo não são lidas pelo leitor de tela: **sem enxergar a tela**, use [Alinhar automaticamente](#alinhar-automaticamente) e, se puder, peça a alguém que confira antes de validar. As [músicas do YouTube](15-musicas-do-youtube.md) já vêm alinhadas ao vídeo.
 
 Para ouvir o cantor original enquanto confere, use o controle **[Voz guia](18-voz-guia.md#ouvir-ao-conferir-a-referência)**. Ele ajuda muito num vídeo de karaokê, que não tem a voz.
 
