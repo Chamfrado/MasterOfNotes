@@ -267,3 +267,9 @@ Vale para a UI, as mensagens do Rust e o guia:
      - Limite: depende de o notify relatar o erro quando o volume some. Um disco que sai e volta dentro de um mesmo tick sem erro continua sem detecção.
   3. **WARNING acima do ERROR:** um "nsig extraction failed" acima de um ERROR de conexão virava "atualize o yt-dlp". Agora decide a última linha `ERROR:`, e o tail inteiro é o reserva.
   - O E2E real do rearm foi repetido (build `e2etest`): 7/7.
+- 2026-12-06 — T-022-30, parte da UI em review (Agente 3, `agent-3/reflow`).
+  - Na prévia de alinhamento: "Marcar início" e "Marcar fim" no instante atual do vídeo (botões, pelo teclado), o trecho sombreado na faixa e "Apagar notas deste trecho". Saem as notas cujo meio cai no trecho, em tempo de vídeo, pelo atraso mostrado. Antes, "Apagar N notas entre m:ss e m:ss?".
+  - A edição fica pendente com "Desfazer" até "Salvar notas" (`setReferenceNotes`, contracts §4 v0.4.1). Com menos de 3 notas, não deixa salvar nem validar, e diz o motivo. "Validar" salva antes as notas pendentes; se falhar no meio, recarrega a referência.
+  - O atraso, a letra e a voz guia não mudam.
+  - O handler do fake fica alinhado ao Rust pelo Agente 4 (revisão do T-022-30).
+- 2026-12-06 — Correções do Agente 3 a partir da revisão do T-022-32: timeout sem `AbortSignal.timeout`, índice de Ajustes, blur só com toque, um polling por vez, letra no modo `short` com a barra visível. Também o ToastProvider limpando os timers (o `pnpm check` saía com exit 1), uma regra de plural para toda contagem e o cartão 3 do Microfone com o título primeiro.
