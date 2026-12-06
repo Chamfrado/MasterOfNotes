@@ -44,6 +44,12 @@ Quando um passo está pronto, ele ganha um ✓ verde. Na Biblioteca aparece o ca
 
 Os atalhos **Escolher música** e **Configurar microfone**, no alto da tela, levam aos mesmos lugares.
 
+> **Os dois ✓ ainda não bastam para o ranking.** Para uma nota valer ranking, a música precisa de uma [referência melódica validada](05-referencia-melodica.md), e o microfone precisa do [teste de vazamento](04-microfone.md#teste-de-vazamento) aprovado. Esse teste toca uma música que já tenha referência. Por isso, a ordem que funciona é esta:
+>
+> 1. escolher a pasta da biblioteca;
+> 2. preparar a referência de uma música (o jeito mais simples é **Gerar automaticamente**);
+> 3. no Microfone, calibrar e fazer o teste de vazamento.
+
 Depois desses dois passos, falta uma coisa para a pontuação valer: a [referência melódica](05-referencia-melodica.md) de cada música.
 
 ---
