@@ -106,7 +106,7 @@ Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o sel
 | *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | [Valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | [Prepare outra referência](05-referencia-melodica.md). |
-| *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | [Prepare uma referência](05-referencia-melodica.md). |
+| *Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.* | [Prepare uma referência](05-referencia-melodica.md). |
 
 ### Avisos antes de começar
 
@@ -159,7 +159,7 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 | *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | **Fazer teste de vazamento** | Faça o [teste](04-microfone.md#teste-de-vazamento) e cante de novo. |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | **Abrir referência** | [Confira e valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Preparar referência** | [Prepare outra referência](05-referencia-melodica.md). |
-| *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | **Preparar referência** | [Prepare uma referência](05-referencia-melodica.md). |
+| *Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.* | **Preparar referência** | [Prepare uma referência](05-referencia-melodica.md). |
 | *A música foi avançada ou voltada durante a performance. Esta performance conta como treino.* | — | Cante de novo sem pular trechos. |
 | *O áudio do microfone teve falhas (N% do áudio não chegou). Esta performance conta como treino.* | — | Confira o cabo ou a conexão USB do microfone, feche programas pesados e cante de novo. |
 | *Menos da metade da música foi tocada: a apresentação valeu como treino.* | — | Cante a música até o fim. |
@@ -172,7 +172,7 @@ Sem referência não há nota. O cartão de treino aparece com o botão **Prepar
 - **Estabilidade da afinação**: o quanto sua voz ficou firme, sem oscilar, em cada nota que você sustentou.
 
 <!-- Recapturar media/resultado-sem-referencia.png: o botão agora é Preparar referência (T-022-05, UX-04). -->
-![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há pontuação, só métricas de treino." e o botão Preparar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
+![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
 
 *Valores ilustrativos.*
 

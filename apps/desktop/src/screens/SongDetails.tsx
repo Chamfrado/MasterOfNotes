@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
 import { GuideVocalCard } from "../components/guide";
 import { RankingTable, ScoreBadge, difficultyLabel, formatMB, formatScore } from "../components/game";
-import { Badge, Button, Card, ErrorState, Input, LoadingState, Select, errorMessage, useToast } from "../components/ui";
+import { Badge, Button, Card, ErrorState, Input, LoadingState, Select, BROWSER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
   getLeaderboard,
   getSettings,
@@ -143,7 +143,7 @@ function ExternalLink({ url }: { url: string }) {
       href={url}
       onClick={(e) => {
         e.preventDefault();
-        openUrl(url).catch((err: unknown) => toast(errorMessage(err), "error"));
+        openUrl(url).catch(pluginFailed(BROWSER_FAILED, toast));
       }}
       className="break-all text-info underline"
     >

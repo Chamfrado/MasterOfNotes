@@ -82,6 +82,8 @@ describe("NewSession (party)", () => {
     expect(await screen.findByRole("button", { name: "Bia", pressed: true })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("checkbox", { name: /Choro/ }));
     await userEvent.click(screen.getByRole("checkbox", { name: /Aquarela/ }));
+    expect(screen.getByRole("radio", { name: "Sorteada" })).toBeInTheDocument(); // UX-20: no "(reproduzível)"
+    expect(screen.getByText("Deixe vazio para contar quem cantou menos vezes.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: /Na ordem em que escolhi/ }));
     await userEvent.type(screen.getByRole("textbox", { name: /Mínimo de rodadas/ }), "2");
     expect(create).toBeEnabled();

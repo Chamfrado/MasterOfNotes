@@ -128,6 +128,7 @@ describe("TvApp (SPEC-021)", () => {
     const video = await playOnTv();
     expect(video.paused).toBe(false);
     expect(screen.queryByRole("button")).toBeNull(); // controls live on the notebook
+    expect(screen.getByRole("main")).toContainElement(video); // A11Y-405: the singing view has its landmark
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(lastStatus()).toMatchObject({ phase: "playing", songId: "s1", competitive: true, videoVolume: 0.8, guideVolume: 0 });
 
@@ -162,6 +163,9 @@ describe("TvApp (SPEC-021)", () => {
     expect(await screen.findByRole("region", { name: "Placar da noite" })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(await screen.findByText("Começa em 10 s")).toBeInTheDocument();
+    // A11Y-406: the live region says it once; the seconds are outside it.
+    expect(screen.getByText("A próxima música começa em instantes.")).toHaveAttribute("role", "status");
+    expect(screen.getByText("Começa em 10 s").closest('[role="status"]')).toBeNull();
     expect(lastStatus()).toMatchObject({ phase: "between", countdownS: 10 }); // Q1: the notebook stays busy meanwhile
     for (let i = 0; i < 10; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(ipc.startQueueItem).toHaveBeenCalledWith(2);

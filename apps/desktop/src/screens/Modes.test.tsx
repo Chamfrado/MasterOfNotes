@@ -27,4 +27,20 @@ describe("Modes", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Festa/ }));
     expect(navigate).toHaveBeenCalledWith({ name: "new-session", mode: "party" });
   });
+
+  it("UX-12: the queue is a mode here too, and each card says when to use it", async () => {
+    vi.mocked(ipc.listSessions).mockResolvedValue([]);
+    const navigate = vi.fn();
+    render(
+      <NavContext.Provider value={{ route: { name: "modes" }, navigate, replace: vi.fn(), back: vi.fn() }}>
+        <Modes />
+      </NavContext.Provider>,
+    );
+    const queue = screen.getByRole("button", { name: /^Fila/ });
+    expect(queue).toHaveTextContent("Noite livre: cada um põe sua música, pelo notebook ou pelo celular.");
+    expect(screen.getByRole("button", { name: /^Festa/ })).toHaveTextContent("Rodadas sorteadas, placar e vencedor");
+    expect(screen.getByRole("button", { name: /^Solo/ })).toHaveTextContent("registra quem cantou, para os recordes pessoais");
+    await userEvent.click(queue);
+    expect(navigate).toHaveBeenCalledWith({ name: "queue" });
+  });
 });

@@ -45,7 +45,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const e = (data ?? {}) as Partial<AppError>;
-    throw { code: e.code ?? "http", message: e.message ?? `O computador respondeu com erro ${res.status}.`, status: res.status } satisfies ApiError;
+    throw { code: e.code ?? "http", message: e.message ?? "O computador não conseguiu atender. Tente de novo em instantes.", status: res.status } satisfies ApiError;
   }
   return data as T;
 }

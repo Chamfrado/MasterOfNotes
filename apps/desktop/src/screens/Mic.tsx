@@ -97,9 +97,11 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
     }
   };
 
+  // UX-08: four tasks in order, the one the ranking requires marked as such; latency last (only if scores lag).
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card className="flex flex-col gap-6">
+        <h2 className="font-semibold">1. Microfone e nível</h2>
         <Select
           label="Dispositivo de entrada"
           value={deviceId ?? ""}
@@ -111,10 +113,10 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
           hint={devices.length === 0 ? "Nenhum microfone encontrado. Conecte um e volte a esta tela." : undefined}
         />
         <div className="flex flex-col gap-2">
-          <h2 className="font-semibold">Nível ao vivo</h2>
+          <h3 className="font-semibold">Nível ao vivo</h3>
           <p className="text-muted">
             Cante uma nota: o selo “Voz detectada” deve acender e a nota aparecer. Use fones de ouvido — se o microfone
-            captar a música durante a partida, avisamos na tela.
+            captar a música durante a apresentação, avisamos na tela.
           </p>
           {monitorError ? (
             <p role="alert" className="text-danger">
@@ -128,7 +130,7 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
 
       <Card className="flex flex-col gap-6">
         <div className="flex flex-col items-start gap-3">
-          <h2 className="font-semibold">Calibração de ruído</h2>
+          <h2 className="font-semibold">2. Calibração de ruído</h2>
           <p className="text-muted">Fique em silêncio por {CALIBRATION_S} segundos enquanto medimos o ambiente.</p>
           <Button variant="primary" onClick={calibrate} disabled={calibrating}>
             {calibrating ? "Medindo… silêncio, por favor" : settings.noiseFloorDbfs == null ? "Calibrar" : "Calibrar de novo"}
@@ -146,18 +148,9 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
               ))}
           </div>
         </div>
-        <Slider
-          label="Ajuste de latência"
-          min={-500}
-          max={500}
-          step={10}
-          value={settings.latencyOffsetMs}
-          onChange={(v) => {
-            setSettings((s) => ({ ...s, latencyOffsetMs: v }));
-            void patch({ latencyOffsetMs: v });
-          }}
-          format={(v) => `${v > 0 ? "+" : ""}${v} ms`}
-        />
+      </Card>
+
+      <Card className="flex flex-col gap-6">
         <Slider
           label="Volume da música"
           min={0}
@@ -170,14 +163,30 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
           }}
           format={(v) => `${Math.round(v * 100)}%`}
         />
-        <p className="-mt-3 text-sm text-muted">
-          Se a pontuação parece atrasada em relação ao que você canta, aumente; se parece adiantada, diminua.
-        </p>
-        <LatencyProbe onFinished={afterRun} />
+        <LeakTest settings={settings} onFinished={afterRun} />
       </Card>
 
-      <Card className="lg:col-span-2">
-        <LeakTest settings={settings} onFinished={afterRun} />
+      <Card className="flex flex-col gap-6">
+        <h2 className="font-semibold">4. Latência (só se a nota parecer atrasada)</h2>
+        <LatencyProbe onFinished={afterRun} />
+        {/* UX-07: the manual slider is the fine-tuning, with its own hint. */}
+        <div className="flex flex-col gap-2">
+          <Slider
+            label="Ajuste fino da latência"
+            min={-500}
+            max={500}
+            step={10}
+            value={settings.latencyOffsetMs}
+            onChange={(v) => {
+              setSettings((s) => ({ ...s, latencyOffsetMs: v }));
+              void patch({ latencyOffsetMs: v });
+            }}
+            format={(v) => `${v > 0 ? "+" : ""}${v} ms`}
+          />
+          <p className="text-sm text-muted">
+            Se a pontuação parece atrasada em relação ao que você canta, aumente; se parece adiantada, diminua.
+          </p>
+        </div>
       </Card>
     </div>
   );

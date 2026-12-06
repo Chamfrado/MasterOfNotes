@@ -22,7 +22,7 @@ import { warn } from "../player/sync";
 export const TV_BUSY = "A TV está cantando agora: espere a música acabar ou encerre pela barra da TV.";
 export const TV_CLOSED = "A tela da TV foi fechada; a música foi interrompida.";
 /** Q10: a voice job (separation/ffmpeg/recognition) running when the TV starts singing is cancelled (SPEC-021 R8). */
-export const TV_STOPPED_JOB = "A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas.";
+export const TV_STOPPED_JOB = "A TV começou a cantar, então o preparo foi cancelado para a música não travar. Tente de novo entre as músicas."; // MSG-47
 
 export interface Tv {
   open: boolean;

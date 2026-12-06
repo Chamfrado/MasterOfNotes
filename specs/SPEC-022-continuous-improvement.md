@@ -159,6 +159,10 @@ Vale para a UI, as mensagens do Rust e o guia:
     - 15 ms é igual a 20 ms, por causa dos passos de 10 ms.
     - A decisão espera o resíduo medido no app real.
   - **M1 (SPEC-006):** o caso aparece na voz real, mas a correção sugerida dá à trapaça aleatória do E1 cerca de 1/3 do ganho do ornamento (54,5 sem margem, acima do limite de 50). Na voz real, o ganho é de 0,1 a 2,4. Sem mudança; curva documentada.
+- 2026-12-06 — T-022-11, instrumentação (Agente 4, `agent-4/anchor-log`): com `MON_ANCHOR_LOG` no ambiente, o `Session::sync` loga cada sincronia periódica e, no fim da execução, um resumo.
+  - **Linha por sincronia:** `video_ms`, `mic_ms`, offset bruto, mediana da janela e offset da âncora em uso, mais as marcas `restart` e `reanchor`.
+  - **Resumo:** número de sincronias, mediana, p5, p95 e faixa do offset bruto, reinícios e reancoragens.
+  - Sem a variável, nada muda. Teste: `anchor_report_counts_restarts_and_reanchors`.
 - 2026-12-06, Agente 1 (`agent-1/improve-watcher`):
   - **Disco externo que volta:** o watcher não se rearmava, nem com a pasta ausente na abertura (a restauração parava no scan que falhou) nem com o disco desconectado durante o uso (o watcher fica preso no volume que sumiu). Agora a thread da restauração confere a cada 5 s se a pasta voltou e, nesse caso, reescaneia e arma um watcher novo. Teste `the_library_rearms_when_its_folder_comes_back`, que falha sem a correção. E2E real (build `e2etest`): pasta ausente na abertura e religada com o app aberto → a música adicionada no meio aparece, e uma música nova é vista pelo watcher novo (7/7).
   - **/ponytail-audit do src-tauri** (3 revisões só de leitura; cada corte conferido nos chamadores): −38 linhas nos meus arquivos, sem mudança de comportamento, testes verdes. O E2E real da TV/ACL foi repetido no mesmo build: 19/19.

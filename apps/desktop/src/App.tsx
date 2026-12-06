@@ -3,7 +3,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { NavBar, ToastProvider, useToast } from "./components/ui";
 import { getSettings } from "./lib/ipc";
 import { applyReducedMotion, applyTvMode } from "./display";
-import { NavContext, type Nav, type Route } from "./nav";
+import { NavContext, useNav, type Nav, type Route } from "./nav";
 import { handleSpatialKey } from "./spatial";
 import { Home } from "./screens/Home";
 import { Library } from "./screens/Library";
@@ -74,12 +74,13 @@ function Screen({ route }: { route: Route }) {
 /** SPEC-009 R4: background check at startup, only with consent (autoCheckUpdates); never installs on its own. */
 function UpdateWatcher() {
   const toast = useToast();
+  const { navigate } = useNav();
   useEffect(() => {
     let alive = true;
     getSettings()
       .then((s) => (s.autoCheckUpdates ? check({ timeout: 30_000 }) : null))
       .then((u) => {
-        if (u && alive) toast(`Versão ${u.version} disponível. Veja em Ajustes → Verificar agora.`);
+        if (u && alive) toast(`Versão ${u.version} disponível.`, "info", { label: "Ver atualização", onClick: () => navigate({ name: "updates" }) }); // UX-17
         void u?.close();
       })
       .catch((e: unknown) => console.warn("update check:", e)); // R7: the app keeps working; the Updates screen shows details
@@ -167,6 +168,16 @@ function Shell() {
           />
         )}
         <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : `mx-auto max-w-7xl p-8 outline-none ${tv.bar ? "pb-[calc(var(--tv-bar,10rem)+2rem)]" : ""}`}>
+          {/* A11Y-404: the fixed bar comes after the whole screen in the Tab order; one stop gets there. */}
+          {tv.bar && !inPlayer && (
+            <button
+              type="button"
+              className="sr-only rounded-md bg-accent px-4 py-2 font-semibold text-accent-fg focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50"
+              onClick={() => document.querySelector('[aria-label="Controle da TV"]')?.querySelector<HTMLElement>("button, input")?.focus()}
+            >
+              Ir para o controle da TV
+            </button>
+          )}
           <Screen route={route} />
         </main>
         {!inPlayer && <RemoteBar />}
