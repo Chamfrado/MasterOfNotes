@@ -33,7 +33,7 @@ Numa música sem voz guia, o lugar do controle mostra o botão **Preparar voz gu
 O que é preciso:
 
 - **as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas)**, também para as músicas da biblioteca, porque é o ffmpeg que grava a voz guia num arquivo pequeno. Sem elas, o app oferece instalar, com o aceite de sempre;
-- o **[modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação)**, que tira a voz da música;
+- o **[modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação)**, que tira a voz da música. Sem ele, o app avisa e leva você a **Ajustes → Referência automática**, como em Gerar automaticamente;
 - **voz na música**: num vídeo de karaokê da biblioteca, que não tem a voz do cantor, não há o que guardar, e nada é gravado.
 
 Preparar a voz guia pesa no computador. Por isso, não dá para preparar enquanto o app gera uma referência ou uma letra, enquanto alguém canta no [modo letra](17-pontuacao-pela-letra.md) ou enquanto a [tela da TV](19-tela-da-tv.md) toca uma música. Espere terminar e tente de novo.
@@ -61,7 +61,7 @@ Antes de o cantor entrar (na introdução, por exemplo), a voz guia fica em sil�
 
 Cada voz guia ocupa **cerca de 3 MB**. Elas ficam em `%APPDATA%\com.masterofnotes.karaoke\guides\`.
 
-- Para apagar a voz guia de uma música, use **Apagar voz guia**, na tela da referência dessa música.
+- Para apagar a voz guia de uma música, use **Apagar voz guia**, na [página da música](03-biblioteca.md#tela-da-música-detalhes).
 - Em **[Ajustes](10-ajustes-e-modo-tv.md)**, a seção da voz guia mostra quantas músicas têm voz guia e o espaço total, com um botão para apagar todas.
 
 Uma música que some da biblioteca (você apagou ou moveu o vídeo) continua com a voz guia guardada, como acontece com o histórico.

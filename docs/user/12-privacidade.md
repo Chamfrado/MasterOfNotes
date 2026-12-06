@@ -46,7 +46,7 @@ Se você instalar o [modelo de fala](17-pontuacao-pela-letra.md#instalar-o-model
 
 Se você instalar o [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), uma cópia dele fica em `%APPDATA%\com.masterofnotes.karaoke\models\`. Ao gerar uma referência a partir do vídeo, o áudio do vídeo é analisado na memória e descartado. Ficam guardadas as notas e a voz guia.
 
-A [voz guia](18-voz-guia.md) de cada música (a voz do cantor original, separada da música, cerca de 3 MB) fica em `%APPDATA%\com.masterofnotes.karaoke\guides\`. Ela é tirada de um arquivo que você já tem e não sai do computador. Para apagar, use **Ajustes** (todas) ou a tela da referência (uma música).
+A [voz guia](18-voz-guia.md) de cada música (a voz do cantor original, separada da música, cerca de 3 MB) fica em `%APPDATA%\com.masterofnotes.karaoke\guides\`. Ela é tirada de um arquivo que você já tem e não sai do computador. Para apagar, use **Ajustes** (todas) ou a página da música (uma só).
 
 O app também mantém um **registro técnico** (log) em `%LOCALAPPDATA%\com.masterofnotes.karaoke\logs\`, para ajudar a entender erros. Ele não contém áudio.
 
