@@ -412,6 +412,20 @@ Reproduzir: `cargo test -p audio-engine`
 
 **Dentro da meta, nada corrigido.**
 
+**Margem preventiva (depois da medida acima):** os 8 deslocamentos da busca de sincronia são independentes. Agora rodam um por thread (`std::thread::scope`), na mesma ordem e com a mesma regra de empate.
+- **Resultado bit a bit igual:**
+  - golden 33/33;
+  - `parallel_sync_search_equals_the_serial_one` compara com a busca serial em 10 execuções × 3 dificuldades, incluindo atrasos no meio do caminho entre dois deslocamentos.
+- **`finish` no pior caso (cantor fora do tom), com a máquina compartilhada:**
+
+| Núcleos | Antes (serial) | Depois (threads) |
+|---|---|---|
+| 1 núcleo, prioridade baixa | 0,76–1,28 s | 0,74 s |
+| 2 núcleos lógicos, prioridade baixa | — | 0,38–0,54 s (um de 4 rodou com 1,4 s, com a máquina a 54% de carga) |
+| Sem limite (12) | 0,55 s | 0,22 s |
+
+Com o cantor afinado: 0,23–0,25 s em 2 núcleos, 0,12 s sem limite.
+
 **Margem:**
 - A análise ao vivo aguenta uma CPU ~3× mais lenta por núcleo com folga (< 10%).
 - O `finish` no pior caso fica perto de 2 s numa CPU 1,5–2× mais lenta por núcleo. Numa CPU ~3× mais lenta (um Celeron de entrada) chegaria a ~2,5–3,8 s.

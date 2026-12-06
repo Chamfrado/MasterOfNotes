@@ -310,4 +310,8 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Análise ao vivo** (gap fill + YIN + gate + `push`): 1,5–3,2% de um núcleo (meta < 10%).
   - **`finish`:** 0,27–0,56 s com o cantor afinado, 0,76–1,28 s com o cantor 150 c fora, o pior caso por causa da nota transposta em cada alinhamento (meta < 2 s).
   - **Sem correção.** A margem do `finish` numa CPU ~3× mais lenta está registrada em `scoring-accuracy.md` (Custo de CPU). O teste é o `cpu_budget.rs`, ignorado.
+- 2026-12-06, Agente 2: T-022-36 (margem preventiva, pedida pelo coordenador) em `review` (`agent-2/improve-finish`, sobre `agent-2/improve-cpu`).
+  - **Mudança:** os 8 deslocamentos do `Scorer::finish` rodam em `std::thread::scope`, na mesma ordem e com a mesma regra de empate. São 9 linhas líquidas.
+  - **Resultado bit a bit igual:** golden 33/33, e `parallel_sync_search_equals_the_serial_one` (10 execuções × 3 dificuldades) contra a busca serial.
+  - **Tempo:** o `finish` no pior caso cai de 0,55 para 0,22 s sem limite. Em 2 núcleos fica em 0,38–0,54 s; em 1 núcleo não muda.
 
