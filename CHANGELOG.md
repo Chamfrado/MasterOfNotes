@@ -29,7 +29,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - apagar a voz guia pede confirmação;
   - a instalação do modelo de separação ficou em passos, com os detalhes técnicos recolhidos;
   - os botões da barra da Tela da TV dizem o que acontece com a nota ("Terminar e ver a nota", "Pular (sem nota)", "Sair (sem nota)").
-- **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas.
+  - a tela **Microfone** ficou em quatro tarefas numeradas, na ordem certa: microfone e nível, calibração, teste de vazamento (obrigatório para o ranking) e, só se a nota parecer atrasada, a latência;
+  - **Adicionar do YouTube** aparece sempre na Biblioteca; sem a pasta escolhida, a janela explica por que ela é necessária e oferece escolhê-la;
+  - o botão **Editar** do cartão da música virou **Detalhes**, que abre a tela da música (onde também se corrige título e artista);
+  - a tela **Jogar** mostra também a **Fila** e diz, em cada modo, quando usar;
+  - o Resultado explica cada medida numa linha (afinação, ritmo, sustentação, cobertura), e numa música sem nota não mostra mais **Ver ranking**;
+  - o player mostra os atalhos de teclado antes de começar, e os botões dizem a tecla (**Pausar (Espaço)**);
+  - os **Ajustes** ganharam um índice no alto, que leva direto a cada seção;
+  - o aviso de versão nova traz o botão **Ver atualização**;
+  - nas músicas do YouTube, a tela da referência explica por que não há **Alinhar automaticamente**.
+- **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas. Com a Tela da TV aberta, um atalho no começo de cada tela leva direto ao controle da TV, e a contagem para a próxima música é anunciada uma vez só, sem repetir cada segundo.
 - **Voz guia de clipe:** nas músicas do YouTube de karaokê preparadas com o clipe oficial, ajustar à mão o **atraso das notas** agora leva a voz guia junto. Antes, ela ficava fora do tempo das notas.
 
 ### Segurança
@@ -38,10 +47,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - ela não consegue mais apagar vozes guia, reler a biblioteca nem mudar outros ajustes, além do volume do vídeo e do painel de feedback.
 
 ### Corrigido
-- **Mensagens de erro mais claras:** falhas do microfone, da separação de voz, de arquivos e de disco agora dizem o que aconteceu e o que fazer, sem texto técnico (o detalhe vai para o registro técnico).
+- **Mensagens de erro mais claras:** falhas do microfone, da separação de voz, de arquivos e de disco agora dizem o que aconteceu e o que fazer, sem texto técnico (o detalhe vai para o registro técnico). O mesmo vale quando o vídeo não começa a tocar, quando a janela de escolher arquivo ou o navegador não abrem, e nos erros sem explicação própria ("Algo deu errado. Tente de novo; se continuar, feche e abra o app.").
+- **As telas falam a mesma língua:** "apresentação" para uma vez que alguém canta, "Medidas do treino" para o que se mede sem nota, "medição da latência" e "atraso das notas" em todas as telas.
 - **Disco cheio** agora é avisado como "O disco está cheio. Libere espaço e tente de novo.", inclusive nos downloads do YouTube, e nada fica gravado pela metade.
 - **Arquivo de dados danificado:** o app abre e explica como restaurar a cópia de segurança, sem apagar nada. Um ajuste ilegível volta ao padrão, em vez de travar todas as telas.
-- **Disco externo desconectado:** as músicas dele não são mais marcadas como "Formato incompatível". Basta conectar o disco de novo.
+- **Disco externo desconectado:** as músicas dele não são mais marcadas como "Formato incompatível", e o player diz que o arquivo não foi encontrado e pede para conectar o disco. Basta conectar o disco de novo.
 - O registro técnico (log) guarda até cerca de 4 MB em 4 arquivos, em vez de apagar tudo a cada 40 KB.
 - **Música do YouTube retomada depois de fechar o app:** quem fechava o app no fim do preparo (enquanto a letra era reconhecida ou a voz guia gravada) podia ter dois problemas ao abrir de novo. O preparo terminava com "Este vídeo é de karaokê (sem voz)" numa música já pronta, ou a referência boa era trocada por uma ruim. Agora a referência é mantida.
 - **Biblioteca em outro disco:** adicionar uma música do YouTube travava a fila, a biblioteca e o celular enquanto o vídeo era copiado. Agora a cópia acontece sem travar o app.
