@@ -261,4 +261,12 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Trapaça:** a sirene de 3 oitavas tira ≤ 2,1, e a nota fixa pulando oitavas fica ≤ 22, o mesmo teto da nota fixa do A5.
   - **Sem correção:** nada errou, `ALGORITHM_VERSION` 6.
   - **Teste de unidade novo:** prende a dobra de oitava da mediana, que o teste de ponta a ponta não pegava (mutação).
+- 2026-12-06, Agente 2: T-022-31 `analyze_packets` em `review` (`agent-2/improve-packets`, sobre `agent-2/improve-range`). Pedido do A4 para o T-022-24, OK do coordenador.
+  - **A função:** `audio_engine::analyze_packets(packets: (carimbo s, amostras mono), taxa, cfg) -> (quadros, (captured, dropped) por pacote)`.
+  - **Sem cópia:** o corpo do callback virou `Intake::packet` (`GapClock` + marcas NaN + contadores), usado pelo callback do cpal e pela `analyze_packets`. O lado da análise também é um só: `drain` → `deliver` → `analysis` (`resume_at` + `push`), usado por `start`, `start_tapped` e `analyze_packets`.
+  - **Tempo real:** caminho inalterado. `live_analysis_does_not_allocate_per_frame` passa, e o `#[ignore]` com o microfone real também.
+  - **Testes:**
+    - `packets_without_loss_analyse_like_the_buffer`: igual ao `analyze_buffer`.
+    - `lost_packets_keep_frames_on_real_time`: com 5% de perda num chirp de 2400 c/s, os quadros ficam no tempo real (viés igual ao da rodada sem perda, ±2 c), `captured` = tempo real e `dropped` = 30 × 480.
+    - Mutações: sem o preenchimento ou sem o `resume_at`, os quadros saem 275 c fora.
 

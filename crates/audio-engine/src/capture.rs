@@ -175,6 +175,20 @@ impl GapLog {
     }
 }
 
+/// The analysis side of the ring: blocks (index of their first sample) → frames; a jump in the
+/// index is audio the driver lost, and no frame spans it.
+fn analysis(
+    sample_rate: u32,
+    cfg: CaptureConfig,
+    mut on_frame: impl FnMut(AnalysisFrame),
+) -> impl FnMut(u64, &[f32]) {
+    let mut analyzer = Analyzer::new(sample_rate, cfg);
+    move |first, block| {
+        analyzer.resume_at(first);
+        analyzer.push(block, &mut on_frame)
+    }
+}
+
 /// Running capture. Analysis runs on its own thread (which also owns the cpal
 /// stream, so `Capture` is `Send`). Drop = stop.
 pub struct Capture {
@@ -190,14 +204,10 @@ impl Capture {
     pub fn start(
         device_id: Option<&str>,
         cfg: CaptureConfig,
-        mut on_frame: impl FnMut(AnalysisFrame) + Send + 'static,
+        on_frame: impl FnMut(AnalysisFrame) + Send + 'static,
     ) -> Result<Capture, AudioError> {
         Self::spawn(device_id, move |sample_rate| {
-            let mut analyzer = Analyzer::new(sample_rate, cfg);
-            move |first: u64, block: &[f32]| {
-                analyzer.resume_at(first);
-                analyzer.push(block, &mut on_frame)
-            }
+            analysis(sample_rate, cfg, on_frame)
         })
     }
 
@@ -208,14 +218,13 @@ impl Capture {
         device_id: Option<&str>,
         cfg: CaptureConfig,
         mut on_block: impl FnMut(u64, u32, &[f32]) + Send + 'static,
-        mut on_frame: impl FnMut(AnalysisFrame) + Send + 'static,
+        on_frame: impl FnMut(AnalysisFrame) + Send + 'static,
     ) -> Result<Capture, AudioError> {
         Self::spawn(device_id, move |sample_rate| {
-            let mut analyzer = Analyzer::new(sample_rate, cfg);
+            let mut analyze = analysis(sample_rate, cfg, on_frame);
             move |first: u64, block: &[f32]| {
                 on_block(first, sample_rate, block);
-                analyzer.resume_at(first);
-                analyzer.push(block, &mut on_frame)
+                analyze(first, block)
             }
         })
     }
@@ -339,22 +348,34 @@ fn run<P: FnMut(u64, &[f32])>(
         if error.lock().map(|e| e.is_some()).unwrap_or(true) {
             break;
         }
-        let n = consumer.slots();
-        if n == 0 {
+        if !drain(&mut consumer, &mut consumed, &mut process) {
             thread::sleep(IDLE_SLEEP);
-            continue;
-        }
-        if let Ok(chunk) = consumer.read_chunk(n) {
-            let (a, b) = chunk.as_slices();
-            deliver(a, &mut consumed, &mut process);
-            deliver(b, &mut consumed, &mut process);
-            chunk.commit_all();
         }
     }
     drop(stream);
     if packets.is_some() {
         log::info!("{}", gaps.summary(sample_rate));
     }
+}
+
+/// Everything in the ring to `process`; false when it was empty.
+fn drain(
+    consumer: &mut rtrb::Consumer<f32>,
+    consumed: &mut u64,
+    process: &mut impl FnMut(u64, &[f32]),
+) -> bool {
+    let n = consumer.slots();
+    if n == 0 {
+        return false;
+    }
+    let Ok(chunk) = consumer.read_chunk(n) else {
+        return false;
+    };
+    let (a, b) = chunk.as_slices();
+    deliver(a, consumed, process);
+    deliver(b, consumed, process);
+    chunk.commit_all();
+    true
 }
 
 /// Hands the audio runs of `block` to `process` (index of their first sample); "no audio"
@@ -404,11 +425,12 @@ fn open(
         }
     };
     use cpal::SampleFormat as F;
+    let intake = Intake::new(sample_rate, producer, tx, counters);
     let stream = match supported.sample_format() {
-        F::F32 => build::<f32>(&device, &config, channels, producer, tx, counters, on_error),
-        F::I16 => build::<i16>(&device, &config, channels, producer, tx, counters, on_error),
-        F::U16 => build::<u16>(&device, &config, channels, producer, tx, counters, on_error),
-        F::I32 => build::<i32>(&device, &config, channels, producer, tx, counters, on_error),
+        F::F32 => build::<f32>(&device, &config, channels, intake, on_error),
+        F::I16 => build::<i16>(&device, &config, channels, intake, on_error),
+        F::U16 => build::<u16>(&device, &config, channels, intake, on_error),
+        F::I32 => build::<i32>(&device, &config, channels, intake, on_error),
         other => {
             return Err(AudioError::Device(format!(
                 "formato de amostra não suportado: {other}"
@@ -443,9 +465,7 @@ fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
     channels: usize,
-    mut producer: rtrb::Producer<f32>,
-    mut packets: Option<rtrb::Producer<Packet>>,
-    counters: Arc<Counters>,
+    mut intake: Intake,
     on_error: impl FnMut(cpal::StreamError) + Send + 'static,
 ) -> Result<cpal::Stream, AudioError>
 where
@@ -456,13 +476,9 @@ where
     let scale = 1.0 / channels as f32;
     let mut boosted = false;
     let mut first: Option<cpal::StreamInstant> = None;
-    let mut clock = GapClock::new(config.sample_rate.0);
-    let mut counted = 0u64;
     device
         .build_input_stream(
             config,
-            // Real-time callback: downmix + push only. A full ring drops samples
-            // (analysis lagging > RING_SECONDS) instead of blocking the driver.
             move |data: &[T], info: &cpal::InputCallbackInfo| {
                 if !boosted {
                     boosted = true;
@@ -473,45 +489,110 @@ where
                     .duration_since(first.get_or_insert(at))
                     .unwrap_or_default()
                     .as_secs_f64();
-                let (gap, fill) = clock.packet(t, counted);
-                if fill > 0 {
-                    // Lost by the driver: "no audio" in the ring (a full ring loses the
-                    // marks, as it loses samples), counted and missing.
-                    for _ in 0..fill {
-                        let _ = producer.push(NO_AUDIO);
-                    }
-                    counters.dropped.fetch_add(fill, Ordering::Release);
-                    counters.captured.fetch_add(fill, Ordering::Release);
-                    counted += fill;
-                }
-                if let Some(tx) = &mut packets {
-                    // A full queue loses the record, never the audio.
-                    let _ = tx.push(Packet {
-                        t,
-                        counted,
-                        gap,
-                        fill,
-                    });
-                }
-                let mut lost = 0u64;
-                for frame in data.chunks_exact(channels) {
-                    let mono = frame.iter().map(|s| s.to_sample::<f32>()).sum::<f32>() * scale;
-                    lost += u64::from(producer.push(mono).is_err());
-                }
-                // ponytail: a dropped push also desyncs sample_index from `captured`
-                // (frames after it map earlier); only if analysis stalls > RING_SECONDS.
-                // Drops are counted so the session can treat them as missing audio.
-                if lost > 0 {
-                    counters.dropped.fetch_add(lost, Ordering::Release);
-                }
-                let n = (data.len() / channels) as u64;
-                counters.captured.fetch_add(n, Ordering::Release);
-                counted += n;
+                intake.packet(
+                    t,
+                    data.chunks_exact(channels)
+                        .map(|f| f.iter().map(|s| s.to_sample::<f32>()).sum::<f32>() * scale),
+                );
             },
             on_error,
             None,
         )
         .map_err(device_err)
+}
+
+/// One driver packet into the ring, in the real-time callback: the T-022-31 gap fill, then the
+/// mono samples, and the counters. Downmix + push only: no allocation, no lock, no DSP. Shared
+/// by the cpal callback and [`analyze_packets`].
+struct Intake {
+    clock: GapClock,
+    /// Samples counted so far (`Counters::captured`, kept here without a load).
+    counted: u64,
+    producer: rtrb::Producer<f32>,
+    /// `MON_ANCHOR_LOG` diagnostics.
+    packets: Option<rtrb::Producer<Packet>>,
+    counters: Arc<Counters>,
+}
+
+impl Intake {
+    fn new(
+        sample_rate: u32,
+        producer: rtrb::Producer<f32>,
+        packets: Option<rtrb::Producer<Packet>>,
+        counters: Arc<Counters>,
+    ) -> Self {
+        Self {
+            clock: GapClock::new(sample_rate),
+            counted: 0,
+            producer,
+            packets,
+            counters,
+        }
+    }
+
+    /// A packet stamped `t` s after the first, `mono` its samples.
+    fn packet(&mut self, t: f64, mono: impl ExactSizeIterator<Item = f32>) {
+        let (gap, fill) = self.clock.packet(t, self.counted);
+        if fill > 0 {
+            // Lost by the driver: "no audio" in the ring (a full ring loses the marks, as it
+            // loses samples), counted and missing.
+            for _ in 0..fill {
+                let _ = self.producer.push(NO_AUDIO);
+            }
+            self.counters.dropped.fetch_add(fill, Ordering::Release);
+            self.counters.captured.fetch_add(fill, Ordering::Release);
+            self.counted += fill;
+        }
+        if let Some(tx) = &mut self.packets {
+            // A full queue loses the record, never the audio.
+            let _ = tx.push(Packet {
+                t,
+                counted: self.counted,
+                gap,
+                fill,
+            });
+        }
+        let n = mono.len() as u64;
+        let mut lost = 0u64;
+        for x in mono {
+            lost += u64::from(self.producer.push(x).is_err());
+        }
+        // ponytail: a dropped push also desyncs sample_index from `captured`
+        // (frames after it map earlier); only if analysis stalls > RING_SECONDS.
+        // Drops are counted so the session can treat them as missing audio.
+        if lost > 0 {
+            self.counters.dropped.fetch_add(lost, Ordering::Release);
+        }
+        self.counters.captured.fetch_add(n, Ordering::Release);
+        self.counted += n;
+    }
+}
+
+/// The capture path without a device (T-022-31, for tests of the whole chain): each packet is
+/// (capture timestamp in s since the first packet, its mono samples), through the same gap
+/// fill, ring and analysis as [`Capture::start`]. Returns the frames and, after each packet,
+/// (`captured_samples`, `dropped_samples`).
+pub fn analyze_packets<'a>(
+    packets: impl IntoIterator<Item = (f64, &'a [f32])>,
+    sample_rate: u32,
+    cfg: &CaptureConfig,
+) -> (Vec<AnalysisFrame>, Vec<(u64, u64)>) {
+    let counters = Arc::new(Counters::default());
+    let (producer, mut consumer) = rtrb::RingBuffer::new(sample_rate as usize * RING_SECONDS);
+    let mut intake = Intake::new(sample_rate, producer, None, counters.clone());
+    let mut frames = Vec::new();
+    let mut process = analysis(sample_rate, *cfg, |f| frames.push(f));
+    let (mut consumed, mut counts) = (0u64, Vec::new());
+    for (t, block) in packets {
+        intake.packet(t, block.iter().copied());
+        drain(&mut consumer, &mut consumed, &mut process);
+        counts.push((
+            counters.captured.load(Ordering::Acquire),
+            counters.dropped.load(Ordering::Acquire),
+        ));
+    }
+    drop(process);
+    (frames, counts)
 }
 
 #[cfg(test)]
@@ -628,6 +709,74 @@ mod tests {
                 && s.contains("gaps > 1 ms: 3"),
             "{s}"
         );
+    }
+
+    /// Rising 3 octaves (110 → 880 Hz) every 1.5 s: 2400 cents/s, so 10 ms early or late on
+    /// the timeline reads 24 cents off.
+    fn chirp(i: usize) -> (f64, f32) {
+        let t = (i as f64 / 48_000.0) % 1.5;
+        let hz = 110.0 * 2f64.powf(2.0 * t);
+        let phase = 110.0 * (2f64.powf(2.0 * t) - 1.0) / (2.0 * std::f64::consts::LN_2);
+        let cycles =
+            (i as f64 / 48_000.0 / 1.5).floor() * 110.0 * 63.0 / (2.0 * std::f64::consts::LN_2);
+        (
+            hz,
+            (0.3 * (std::f64::consts::TAU * (phase + cycles)).sin()) as f32,
+        )
+    }
+
+    #[test]
+    fn packets_without_loss_analyse_like_the_buffer() {
+        let x: Vec<f32> = (0..96_000).map(|i| chirp(i).1).collect();
+        let cfg = CaptureConfig::default();
+        let packets = x.chunks(480).enumerate().map(|(k, b)| (k as f64 * 0.01, b));
+        let (frames, counts) = analyze_packets(packets, 48_000, &cfg);
+        assert_eq!(frames, crate::analyze_buffer(&x, 48_000, &cfg));
+        assert_eq!(counts.last(), Some(&(96_000, 0)));
+    }
+
+    #[test]
+    fn lost_packets_keep_frames_on_real_time() {
+        // 6 s of 10 ms packets, every 20th lost by the driver (5%).
+        let n = 6 * 48_000;
+        let x: Vec<(f64, f32)> = (0..n).map(chirp).collect();
+        let mono: Vec<f32> = x.iter().map(|s| s.1).collect();
+        let cfg = CaptureConfig::default();
+        let half = crate::window_len(48_000) / 2;
+        // Median signed error (cents) of the frames against the chirp at their own time; YIN
+        // reads a fast chirp with a steady bias, so it is compared with the run without loss.
+        let bias = |frames: &[AnalysisFrame]| {
+            let mut e: Vec<f64> = frames
+                .iter()
+                .filter_map(|f| {
+                    let truth = x[f.sample_index as usize + half].0;
+                    f.f0_hz.map(|hz| 1200.0 * (f64::from(hz) / truth).log2())
+                })
+                .filter(|e| e.abs() < 600.0) // not the reset of the chirp
+                .collect();
+            e.sort_by(f64::total_cmp);
+            (e[e.len() / 2], e.len())
+        };
+        let all = mono
+            .chunks(480)
+            .enumerate()
+            .map(|(k, b)| (k as f64 * 0.01, b));
+        let (clean, _) = analyze_packets(all, 48_000, &cfg);
+        let lossy = mono
+            .chunks(480)
+            .enumerate()
+            .filter(|(k, _)| k % 20 != 10)
+            .map(|(k, b)| (k as f64 * 0.01, b));
+        let (frames, counts) = analyze_packets(lossy, 48_000, &cfg);
+        let ((want, _), (got, voiced)) = (bias(&clean), bias(&frames));
+        assert!(voiced > 400, "{voiced} frames with pitch");
+        assert!(
+            (got - want).abs() < 2.0,
+            "frames off real time: {got:+.1} c vs {want:+.1} c without loss"
+        );
+        let (captured, dropped) = *counts.last().unwrap();
+        assert_eq!(captured, n as u64, "the count follows real time");
+        assert_eq!(dropped, 30 * 480, "the 30 lost packets are missing audio");
     }
 
     /// The default microphone for 5 s, gap logging on (as with `MON_ANCHOR_LOG`).

@@ -12,7 +12,7 @@ mod latency;
 mod yin;
 
 pub use calibration::{CalibrationIssue, NoiseCalibration, calibrate_noise, check_voice};
-pub use capture::{Capture, InputDevice, list_input_devices};
+pub use capture::{Capture, InputDevice, analyze_packets, list_input_devices};
 pub use gate::{GATE_HOLD_MS, NoiseGate};
 pub use latency::{LatencyResult, detect_onsets, latency_from};
 
