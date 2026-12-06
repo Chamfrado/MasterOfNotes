@@ -4,7 +4,7 @@ import { appError, settings, songs } from "./fixtures";
 import { ipcCalls, mockTauri, setReply, type MockSpec } from "./tauri-mock";
 
 async function openLibrary(page: Page, spec: MockSpec) {
-  const tracker = await mockTauri(page, { get_settings: { ok: settings("C:/Karaoke") }, ...spec });
+  const tracker = await mockTauri(page, { get_settings: { ok: settings("C:/Karaoke") }, tv_window_open: { ok: false }, ...spec });
   await page.goto("/");
   await page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: "Biblioteca" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Biblioteca" })).toBeVisible();

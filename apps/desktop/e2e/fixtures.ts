@@ -68,6 +68,7 @@ const leaderboard: LeaderboardRow[] = [
 /** Every command the existing screens call, answered with plausible data. */
 export const fullSpec = (extra: MockSpec = {}): MockSpec => ({
   get_settings: { ok: settings("C:/Karaoke") },
+  tv_window_open: { ok: false }, // SPEC-021: no TV window
   update_settings: { ok: settings("C:/Karaoke") },
   list_songs: { ok: songs },
   update_song: { ok: songs[0] },
