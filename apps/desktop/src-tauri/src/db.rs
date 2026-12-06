@@ -23,7 +23,18 @@ pub fn open(path: &Path) -> AppResult<Connection> {
 
 fn open_with(path: &Path, migrations: &[&str]) -> AppResult<Connection> {
     let mut conn = Connection::open(path).map_err(|e| open_failed(path, e))?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(|e| open_failed(path, e))?;
+    // A file that is not a database or was cut midway fails here, before anything is written.
+    // ponytail: a full quick_check per start; fine for this app's few MB, `quick_check(N)`
+    // limits or a periodic check if the database ever grows large.
+    let check: String = conn
+        .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
+        .map_err(|e| open_failed(path, e))?;
+    if check != "ok" {
+        log::error!("database {} failed quick_check: {check}", path.display());
+        return Err(damaged(path));
+    }
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     // Table rebuilds (SQLite's ALTER procedure) need FKs off; the pragma is a no-op inside a
     // transaction, so it is set around the migrations and each one runs foreign_key_check.
@@ -55,12 +66,7 @@ fn migrate(conn: &mut Connection, path: &Path, migrations: &[&str]) -> AppResult
     if current > 0 {
         // Existing data: back it up before touching the schema (Law 14).
         // VACUUM INTO copies a consistent snapshot, including pages still in the WAL.
-        let backup = path.with_file_name(format!(
-            "{}.bak-v{current}",
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("masterofnotes.db")
-        ));
+        let backup = backup_path(path, current);
         if backup.exists() {
             std::fs::remove_file(&backup)?; // stale backup of the same version
         }
@@ -70,7 +76,8 @@ fn migrate(conn: &mut Connection, path: &Path, migrations: &[&str]) -> AppResult
     for (i, sql) in migrations.iter().enumerate().skip(current) {
         let version = i + 1;
         let tx = conn.transaction()?;
-        tx.execute_batch(sql)?;
+        tx.execute_batch(sql)
+            .map_err(|e| migration_failed(path, current, version, e))?;
         // Any dangling reference → the transaction rolls back on drop, data untouched.
         let violations: i64 =
             tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
@@ -91,8 +98,71 @@ fn migrate(conn: &mut Connection, path: &Path, migrations: &[&str]) -> AppResult
     Ok(())
 }
 
+fn backup_path(path: &Path, version: usize) -> std::path::PathBuf {
+    path.with_file_name(format!(
+        "{}.bak-v{version}",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("masterofnotes.db")
+    ))
+}
+
+/// The newest `<db>.bak-vN` next to the database, if any.
+fn latest_backup(path: &Path) -> Option<std::path::PathBuf> {
+    (1..=MIGRATIONS.len())
+        .rev()
+        .map(|v| backup_path(path, v))
+        .find(|b| b.is_file())
+}
+
+fn damaged(path: &Path) -> AppError {
+    let mut message = format!(
+        "O arquivo de dados do app está danificado: {}. Nada foi apagado.",
+        path.display()
+    );
+    if let Some(b) = latest_backup(path) {
+        message += &format!(
+            " Para recuperar, feche o app, mova o arquivo danificado para outra pasta e renomeie a cópia {} para {}. A cópia é de antes da última atualização do app.",
+            b.display(),
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("masterofnotes.db")
+        );
+    }
+    message += " Para começar do zero, feche o app e mova esse arquivo para outra pasta.";
+    AppError::new("db_corrupt", message)
+}
+
+/// A migration statement failed: its transaction rolled back, earlier versions stay.
+fn migration_failed(path: &Path, from: usize, version: usize, e: rusqlite::Error) -> AppError {
+    if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
+        return e.into();
+    }
+    log::error!("migration to v{version} failed: {e}");
+    let copy = if from > 0 {
+        format!(
+            " Uma cópia dos dados de antes da atualização está em {}.",
+            backup_path(path, from).display()
+        )
+    } else {
+        String::new()
+    };
+    AppError::new(
+        "db_migration_failed",
+        format!(
+            "A atualização dos dados do app (versão {version}) falhou e foi desfeita.{copy} Volte para a versão anterior do app e veja Solução de problemas no guia."
+        ),
+    )
+}
+
 fn open_failed(path: &Path, e: rusqlite::Error) -> AppError {
     log::error!("cannot open database {}: {e}", path.display());
+    if matches!(
+        e.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+    ) {
+        return damaged(path);
+    }
     AppError::new(
         "db_open_failed",
         format!(
@@ -573,6 +643,77 @@ mod tests {
         let conn = Connection::open(&path).unwrap();
         assert_eq!(version(&conn), 1, "not migrated");
         assert_eq!(dump(&conn), before, "rolled back");
+    }
+
+    /// A database with a few hundred rows (several pages), closed.
+    fn filled(path: &Path) {
+        let conn = open(path).unwrap();
+        for i in 0..300 {
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+                (format!("k{i}"), format!("\"{}\"", "v".repeat(200))),
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn a_damaged_file_is_explained_and_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        // Garbage instead of a database.
+        std::fs::write(&path, vec![0x5a; 8192]).unwrap();
+        let err = open(&path).unwrap_err();
+        assert_eq!(err.code, "db_corrupt", "{err}");
+        assert!(err.message.contains("danificado") && err.message.contains("começar do zero"));
+        assert_eq!(std::fs::read(&path).unwrap(), vec![0x5a; 8192], "untouched");
+
+        // Truncated (a copy cut midway), with a backup of an older version next to it.
+        std::fs::remove_file(&path).unwrap();
+        filled(&path);
+        std::fs::write(dir.path().join("masterofnotes.db.bak-v4"), b"backup").unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+        let err = open(&path).unwrap_err();
+        assert_eq!(err.code, "db_corrupt", "{err}");
+        assert!(err.message.contains("masterofnotes.db.bak-v4"), "{err}");
+        assert_eq!(std::fs::read(&path).unwrap(), &bytes[..bytes.len() / 2]);
+    }
+
+    #[test]
+    fn an_orphan_wal_does_not_lose_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        filled(&path);
+        // A -wal left by something else (another copy, a crash of another build).
+        std::fs::write(dir.path().join("masterofnotes.db-wal"), vec![0xa5; 40_000]).unwrap();
+        let conn = open(&path).unwrap();
+        let n: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM settings WHERE key LIKE 'k%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(n, 300);
+    }
+
+    #[test]
+    fn a_migration_failing_midway_keeps_the_last_good_version_and_says_where_the_copy_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        v013_database(&path);
+        let bad = [
+            MIGRATIONS[0],
+            MIGRATIONS[1],
+            "ALTER TABLE no_such_table ADD x INT;",
+        ];
+        let err = open_with(&path, &bad).unwrap_err();
+        assert_eq!(err.code, "db_migration_failed", "{err}");
+        assert!(err.message.contains("masterofnotes.db.bak-v1"), "{err}");
+        let conn = Connection::open(&path).unwrap();
+        assert_eq!(version(&conn), 2, "v2 committed, v3 rolled back");
+        assert!(dir.path().join("masterofnotes.db.bak-v1").exists());
     }
 
     #[test]
