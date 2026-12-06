@@ -720,6 +720,8 @@ export interface TvStatus {
   videoVolume: number;
   guideVolume: number;
   outcome?: PerformanceOutcome; // once, when the run is finished
+  /** between: seconds until the next queue item starts by itself (SPEC-021 R7); null/absent = nothing will start. */
+  countdownS?: number | null;
 }
 export const sendTvCommand = (c: TvCommand) => emitTo("tv", "tv://command", c);
 export const onTvCommand = (cb: (c: TvCommand) => void): Promise<UnlistenFn> =>
