@@ -118,6 +118,26 @@ if (check(!!sevenZip, "7-Zip disponível para abrir o instalador")) {
     const size = notices ? statSync(notices).size : 0;
     check(size > 0, "THIRD-PARTY-NOTICES.txt presente e não vazio", notices ? `${size} bytes` : "ausente");
     check(!!find("master-of-notes.exe"), "executável do app no instalador");
+    // T-022-29: only the app, its two resources and NSIS's own plugins (no .pdb, tests,
+    // fixtures, embedded WebView2 installer…). A new bundled file must be added here.
+    const allowed = new Set(["master-of-notes.exe", "onnxruntime.dll", "third-party-notices.txt"]);
+    const unexpected = extracted
+      .map((f) => path.relative(out, f))
+      .filter((rel) => !rel.startsWith("$PLUGINSDIR") && !allowed.has(rel.toLowerCase()));
+    check(unexpected.length === 0, "instalador só com os arquivos esperados", unexpected.join(", ") || "app + 2 recursos + plugins do NSIS");
+    // Key material, not names: a PEM private key block, or a minisign/rsign secret key file as
+    // text or base64 (the Tauri signing key). rustls ships PEM labels ("RSA PRIVATE KEY") as
+    // plain strings, so a bare label is not a leak.
+    const secret = new RegExp(
+      [
+        "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+        "encrypted secret key",
+        "dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWduIGVuY3J5cHRlZCBzZWNyZXQga2V5",
+        "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIGVuY3J5cHRlZCBzZWNyZXQga2V5",
+      ].join("|"),
+    );
+    const leaks = extracted.filter((f) => secret.test(readFileSync(f).toString("latin1")));
+    check(leaks.length === 0, "nenhuma chave privada no instalador", leaks.map((f) => path.relative(out, f)).join(", "));
   } finally {
     rmSync(out, { recursive: true, force: true });
   }

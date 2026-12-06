@@ -19,7 +19,7 @@ use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, LibraryChange, Song, lock};
 use crate::live::{self, LiveState};
-use crate::prepare::{self, JobStage, Prepared};
+use crate::prepare::{self, JobStage, Prepared, mono};
 use crate::tools::{self, Tools, installed};
 use crate::youtube::{self, VideoMeta, YoutubeResult, normalize_url};
 use crate::{lyrics, reference, settings, speech_model};
@@ -767,10 +767,6 @@ fn reference_kept(conn: &Connection, song_id: &str, with_clip: bool) -> AppResul
         (song_id, with_clip),
         |r| r.get(0),
     )?)
-}
-
-fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
-    left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
 }
 
 /// Final status + message of a job.

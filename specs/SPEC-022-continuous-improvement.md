@@ -236,3 +236,14 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Correção recusada:** a regra de meio período corrige o sintético, mas sobe 37 quadros de oitava nas a cappellas reais e aumenta os outliers (a1 de 143 para 154). As faixas de CMND dos dois casos se sobrepõem.
   - **Por que não custa pontos:** a pontuação dobra a oitava. Detector inalterado, golden igual, `ALGORITHM_VERSION` 6.
   - **Banco:** passou a ter 3 cenários novos com SNR 20 dB (ar-condicionado, fonte, e sala pequena + notebook + ventilador).
+- 2026-12-06, Agente 1: T-022-29 em `review` (`agent-1/improve-installer`). Também: o `jobs.rs` usa o `prepare::mono` do Agente 2.
+  - **Instalador NSIS da v0.4.0 publicada, aberto com o 7-Zip (sem executar):** o `master-of-notes.exe` (ícones, versão e manifest nos recursos; só o nome `master_of_notes.pdb`, sem caminho), o `onnxruntime.dll`, o `THIRD-PARTY-NOTICES.txt` e os plugins do próprio NSIS.
+    - O `NSISdl` é o que baixa o bootstrapper do WebView2; o padrão `downloadBootstrapper` não embute nada.
+    - Licença: o app é proprietário e não tem `licenseFile`, então o instalador não mostra página de licença; os avisos de terceiros vão no `THIRD-PARTY-NOTICES.txt`.
+    - Nenhum `.pdb`, teste, fixture, arquivo da scratchpad ou chave.
+    - O `dist` embutido tem só as três entradas (main, mobile, tv), fontes e chunks, com 799 KB, e nenhum código de teste ou mock.
+    - Nada a cortar na config do bundle.
+  - **Guarda no `verify-release.mjs`:**
+    - lista do que o instalador pode conter (app + 2 recursos + `$PLUGINSDIR`); arquivo novo no bundle precisa entrar nela;
+    - busca de chave privada (bloco PEM, chave secreta minisign/rsign em texto ou base64). Os rótulos PEM soltos do rustls não contam.
+  - **Testes:** v0.4.0 dá 21/21 ✅. Um instalador falso com `.pdb` e uma fixture PEM falha nos dois itens.
