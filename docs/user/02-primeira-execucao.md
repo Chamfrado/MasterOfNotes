@@ -50,8 +50,6 @@ Os atalhos **Escolher música** e **Configurar microfone**, no alto da tela, lev
 > 2. preparar a referência de uma música (o jeito mais simples é **Gerar automaticamente**);
 > 3. no Microfone, calibrar e fazer o teste de vazamento.
 
-Depois desses dois passos, falta uma coisa para a pontuação valer: a [referência melódica](05-referencia-melodica.md) de cada música.
-
 ---
 
 [← Instalação](01-instalacao.md) · [Índice](README.md) · [Próximo: Biblioteca →](03-biblioteca.md)

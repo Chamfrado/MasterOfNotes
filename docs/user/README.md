@@ -1,6 +1,6 @@
 # Guia do usuário — Master Of Notes
 
-O Master Of Notes é um karaokê para Windows que dá nota à sua voz comparando o que você canta com a melodia da música, nota por nota. Funciona sem internet e sem conta. Você usa os seus próprios vídeos de karaokê e, se quiser, pode baixar músicas do YouTube (por sua conta e responsabilidade) montar uma fila de karaokê em que os convidados pedem músicas pelo celular e ligar a pontuação pela letra, que confere também se você cantou as palavras certas.
+O Master Of Notes é um karaokê para Windows que dá nota à sua voz, comparando nota por nota o que você canta com a melodia da música. Você usa os seus vídeos de karaokê ou músicas do YouTube, canta sozinho ou na festa (com fila pelo celular, duelo e placar), na tela do notebook ou da TV. Não tem conta nem nuvem: funciona offline, e a internet só é usada quando você pede.
 
 > **Sobre as imagens deste guia:** todas as músicas, artistas e cantores que aparecem são **exemplos inventados**. As notas e pontuações nas imagens são **ilustrativas**: foram montadas para mostrar a tela, não vêm de alguém cantando.
 
@@ -11,9 +11,19 @@ Se é a primeira vez, siga nesta ordem:
 1. [Instalar o app](01-instalacao.md)
 2. [Abrir pela primeira vez](02-primeira-execucao.md)
 3. [Montar a biblioteca de músicas](03-biblioteca.md)
-4. [Configurar o microfone](04-microfone.md)
-5. [Importar a referência melódica](05-referencia-melodica.md)
+4. [Dar a uma música a referência melódica](05-referencia-melodica.md): gerar a partir do vídeo, importar um arquivo (MIDI ou UltraStar) ou gravar cantando, e depois validar o alinhamento
+5. [Preparar o microfone](04-microfone.md): calibrar e fazer o teste de vazamento
 6. [Cantar](06-cantar.md)
+
+Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada e o teste de vazamento, a apresentação vale como [treino](06-cantar.md#valendo-ranking-ou-treino), fora do ranking.
+
+## O que o app não faz
+
+- Não pede conta nem cadastro, e não manda nada para a nuvem: tudo fica no seu computador ([Privacidade](12-privacidade.md)).
+- Não precisa de internet para cantar e pontuar.
+- Não grava a sua voz.
+- Não vem com músicas, vídeos, letras nem referências.
+- Não roda no macOS, no Linux nem no celular (o celular só pede músicas na [fila](16-fila-e-celular.md)).
 
 ## Sumário
 
