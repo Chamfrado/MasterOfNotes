@@ -3,7 +3,7 @@
 // T-012-04 (SPEC-012): or generate it from the video's own voice (third-party model), and auto-align the offset.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { MicMeter } from "../components/game";
+import { MicMeter, formatMB } from "../components/game";
 import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, Slider, errorMessage, useToast } from "../components/ui";
 import {
   abortPerformance,
@@ -14,6 +14,7 @@ import {
   getReference,
   getSettings,
   importReference,
+  listKnownSeparationModels,
   listMidiTracks,
   listSongs,
   setReferenceOffset,
@@ -118,11 +119,8 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
     toast(message, "success");
   };
 
-  const generate = () => {
-    if (hasModel) return setPanel("generate");
-    toast("Instale um modelo de separação de voz para gerar a referência automaticamente.");
-    navigate({ name: "settings", section: "autoReference" });
-  };
+  // UX-06: without the model, the panel explains it in place (with "Instalar o modelo") instead of leaving the screen.
+  const generate = () => setPanel("generate");
 
   /** R5: propose an offset; the preview uses it unsaved, the user applies or discards. */
   const autoAlign = async (r: MelodyReference) => {
@@ -198,18 +196,23 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
           <h1 className="font-display text-5xl font-bold">{song.title}</h1>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button onClick={() => navigate({ name: "player", songId: song.id })} disabled={capturing}>
-            Cantar
-          </Button>
-          <Button onClick={() => setPanel("sing")} disabled={busy || capturing}>
-            {ref?.source === "manual" ? "Gravar de novo" : "Gravar cantando"}
-          </Button>
-          <Button onClick={generate} disabled={busy || capturing}>
-            Gerar automaticamente
-          </Button>
-          <Button variant={ref ? "secondary" : "primary"} onClick={pickFile} disabled={busy || capturing}>
-            {ref ? "Importar outra" : "Importar referência"}
-          </Button>
+          {/* UX-04: with no reference yet, the choices live in the card below (first in the Tab order). */}
+          {ref && (
+            <>
+              <Button onClick={() => navigate({ name: "player", songId: song.id })} disabled={capturing}>
+                Cantar
+              </Button>
+              <Button onClick={() => setPanel("sing")} disabled={busy || capturing}>
+                {ref.source === "manual" ? "Gravar de novo" : "Gravar cantando"}
+              </Button>
+              <Button onClick={generate} disabled={busy || capturing}>
+                Gerar automaticamente
+              </Button>
+              <Button variant="secondary" onClick={pickFile} disabled={busy || capturing}>
+                Importar outra
+              </Button>
+            </>
+          )}
         </div>
       </header>
 
@@ -236,6 +239,14 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
           onCancel={() => setPanel(null)}
           onDone={(r) => done(r, "Notas gravadas. Confira o alinhamento e valide.")}
         />
+      ) : panel === "generate" && !hasModel ? (
+        <Card className="flex max-w-2xl flex-col gap-4">
+          <h2 className="font-display text-2xl font-semibold">Gerar automaticamente</h2>
+          <NeedModel />
+          <Button variant="ghost" className="self-start" onClick={() => setPanel(null)}>
+            Cancelar
+          </Button>
+        </Card>
       ) : panel === "generate" ? (
         <AutoGenerate
           song={song}
@@ -249,13 +260,40 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
           }}
         />
       ) : !ref ? (
-        <Card className="flex max-w-2xl flex-col gap-3">
+        <Card className="flex max-w-2xl flex-col gap-5">
           <h2 className="font-display text-2xl font-semibold">Sem referência</h2>
-          <p className="text-muted">
-            Sem a linha melódica não há pontuação competitiva. Importe um arquivo MIDI (escolha a trilha da voz), um JSON
-            no formato mon-melody v1 ou um UltraStar (.txt), grave cantando a melodia junto com o vídeo ou gere automaticamente a partir da voz do
-            vídeo.
-          </p>
+          <p className="text-muted">A referência é a melodia que a sua voz segue para ganhar nota. Escolha um jeito de prepará-la:</p>
+          {/* UX-04: the way that works for everyone first; files are the rare case. */}
+          <ul className="flex flex-col gap-4">
+            <li className="flex flex-col items-start gap-2 rounded-md bg-surface-2 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {hasModel && (
+                  <Button variant="primary" onClick={generate} disabled={busy}>
+                    Gerar automaticamente
+                  </Button>
+                )}
+                {!hasModel && <h3 className="font-semibold">Gerar automaticamente</h3>}
+                <Badge tone="accent">Recomendado</Badge>
+              </div>
+              <p className="text-sm text-muted">O app ouve a voz do vídeo e escreve as notas. Leva alguns minutos.</p>
+              {!hasModel && <NeedModel />}
+            </li>
+            <li className="flex flex-col items-start gap-2 rounded-md bg-surface-2 px-4 py-3">
+              <Button onClick={() => setPanel("sing")} disabled={busy}>
+                Gravar cantando
+              </Button>
+              <p className="text-sm text-muted">Você canta a melodia uma vez, junto com o vídeo.</p>
+            </li>
+            <li className="flex flex-col items-start gap-2 rounded-md bg-surface-2 px-4 py-3">
+              <Button onClick={pickFile} disabled={busy}>
+                Importar arquivo
+              </Button>
+              <p className="text-sm text-muted">Se você já tem a melodia: MIDI (trilha da voz), UltraStar (.txt) ou JSON.</p>
+            </li>
+          </ul>
+          <Button variant="ghost" className="self-start" onClick={() => navigate({ name: "player", songId: song.id })}>
+            Cantar sem nota (treino)
+          </Button>
         </Card>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
@@ -409,6 +447,21 @@ const stageText: Record<(typeof STAGES)[number], string> = {
 };
 
 /** SPEC-012 R2-R4: decode the video's audio, then the Rust job (progress per stage, cancel). Leaving the screen cancels. */
+/** UX-06: what "Gerar automaticamente" needs, said where the user is, with the way to install it. */
+function NeedModel() {
+  const { navigate } = useNav();
+  const [known] = useAsync(listKnownSeparationModels, []);
+  const size = known.status === "ready" && known.data[0] ? `${formatMB(known.data[0].sizeBytes)}, ` : "";
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p>Para gerar, o app precisa de um modelo de separação de voz ({size}uma vez só).</p>
+      <Button variant="primary" onClick={() => navigate({ name: "settings", section: "autoReference" })}>
+        Instalar o modelo
+      </Button>
+    </div>
+  );
+}
+
 function AutoGenerate({
   song,
   replacing,

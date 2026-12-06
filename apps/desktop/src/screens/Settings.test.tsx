@@ -9,6 +9,7 @@ import { Settings } from "./Settings";
 import { Updates } from "./Updates";
 
 vi.mock("../lib/ipc", () => ({
+  listSongs: vi.fn(() => Promise.resolve([])), // Home's Preparação (UX-01)
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   listKnownSeparationModels: vi.fn(),

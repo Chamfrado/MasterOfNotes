@@ -178,7 +178,7 @@ describe("SongDetails", () => {
     renderDetails();
     expect(await screen.findByText(/H\.264 e áudio AAC/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cantar" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Importar referência" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Preparar referência" })).toBeInTheDocument();
   });
 
   it("edits title and artist", async () => {

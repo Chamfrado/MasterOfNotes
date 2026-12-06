@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "../lib/ipc";
+import { NavContext } from "../nav";
 import { LEAK_TEST_S, LeakTest, pickLeakSong } from "./LeakTest";
 
 vi.mock("../lib/ipc", () => ({
@@ -16,6 +17,10 @@ vi.mock("../lib/ipc", () => ({
 
 const song = (over: Partial<ipc.Song>) =>
   ({ id: "x", title: "x", available: true, playable: "yes", referenceStatus: "none", ...over }) as ipc.Song;
+const navigate = vi.fn();
+/** The screens offer the way out (UX-01): they navigate. */
+const renderNav = (ui: React.ReactElement) =>
+  render(<NavContext.Provider value={{ route: { name: "mic" }, navigate, replace: vi.fn(), back: vi.fn() }}>{ui}</NavContext.Provider>);
 const settings = { inputDeviceId: null, videoVolume: 0.7, leakCheck: null } as ipc.AppSettings;
 
 beforeEach(() => {
@@ -41,11 +46,19 @@ describe("pickLeakSong", () => {
 });
 
 describe("LeakTest", () => {
-  it("explains how to enable the test when no song has a reference", async () => {
+  it("UX-01: no song with a reference → says so and offers 'Preparar referência'; an empty library → 'Abrir biblioteca'", async () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([song({})]);
-    render(<LeakTest settings={settings} onFinished={vi.fn()} />);
-    expect(await screen.findByText(/Importe uma referência/)).toBeInTheDocument();
+    const { unmount } = renderNav(<LeakTest settings={settings} onFinished={vi.fn()} />);
+    expect(await screen.findByText("O teste toca uma música com referência melódica: prepare a referência de uma música primeiro.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fazer teste" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Preparar referência" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "library" });
+    unmount();
+
+    vi.mocked(ipc.listSongs).mockResolvedValue([]);
+    renderNav(<LeakTest settings={settings} onFinished={vi.fn()} />);
+    expect(await screen.findByText("O teste toca uma música da biblioteca: adicione músicas primeiro.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir biblioteca" })).toBeInTheDocument();
   });
 
   it("plays from the first note silently, then reports a pass", async () => {
@@ -70,7 +83,7 @@ describe("LeakTest", () => {
       songRecord: null,
     });
     const onFinished = vi.fn();
-    const { container } = render(<LeakTest settings={settings} onFinished={onFinished} />);
+    const { container } = renderNav(<LeakTest settings={settings} onFinished={onFinished} />);
     expect(await screen.findByText("Música do teste: Aquarela")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Fazer teste" }));
     expect(await screen.findByText(`Silêncio… ${LEAK_TEST_S} s`)).toBeInTheDocument();
@@ -105,7 +118,7 @@ describe("LeakTest", () => {
     vi.mocked(ipc.startPerformance).mockResolvedValue({ competitive: false, reason: null });
     vi.mocked(ipc.finishPerformance).mockRejectedValue({ code: "audio_device", message: "Microfone desconectado." });
     const onFinished = vi.fn();
-    render(<LeakTest settings={{ ...settings, leakCheck: { deviceId: null, videoVolume: 0.7, passed: false, atMs: 1 } }} onFinished={onFinished} />);
+    renderNav(<LeakTest settings={{ ...settings, leakCheck: { deviceId: null, videoVolume: 0.7, passed: false, atMs: 1 } }} onFinished={onFinished} />);
     expect(await screen.findByText("Reprovado")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Testar de novo" }));
     for (let i = 0; i < LEAK_TEST_S + 1; i++) await act(() => vi.advanceTimersByTimeAsync(1000));

@@ -29,11 +29,11 @@ const playableText: Record<Song["playable"], string> = {
   no: CODEC_HINT,
 };
 const referenceHelp: Record<Song["referenceStatus"], string> = {
-  none: "Sem a linha melódica não há pontuação. Importe um MIDI ou JSON.",
+  none: "Sem a linha melódica não há pontuação. O app pode gerá-la a partir da voz do vídeo.",
   processing: "A referência está sendo processada.",
   experimental: "Confira o alinhamento sobre o vídeo e valide para liberar o ranking.",
   validated: "Pontuação competitiva liberada.",
-  invalid: "A referência foi marcada como inválida. Importe outra.",
+  invalid: "A referência foi marcada como inválida: prepare outra.",
 };
 
 export function SongDetails({ songId }: { songId: string }) {
@@ -122,7 +122,7 @@ function Details({ initial, settings }: { initial: Song; settings: AppSettings }
             </div>
             <p className="text-muted">{referenceHelp[song.referenceStatus]}</p>
             <Button onClick={() => navigate({ name: "reference", songId: song.id })}>
-              {song.referenceStatus === "none" ? "Importar referência" : "Abrir referência"}
+              {song.referenceStatus === "none" || song.referenceStatus === "invalid" ? "Preparar referência" : "Abrir referência"}
             </Button>
           </Card>
           <GuideVocalCard song={song} onSong={setSong} />

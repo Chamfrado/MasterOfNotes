@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
 import * as ipc from "../lib/ipc";
+import { NavContext } from "../nav";
 import { Mic } from "./Mic";
 
 vi.mock("../lib/ipc", () => ({
@@ -25,9 +26,11 @@ vi.mock("../lib/ipc", () => ({
 const settings = { inputDeviceId: null, noiseFloorDbfs: null, latencyOffsetMs: 0 } as ipc.AppSettings;
 const renderMic = () =>
   render(
-    <ToastProvider>
-      <Mic />
-    </ToastProvider>,
+    <NavContext.Provider value={{ route: { name: "mic" }, navigate: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
+      <ToastProvider>
+        <Mic />
+      </ToastProvider>
+    </NavContext.Provider>,
   );
 
 beforeEach(() => {

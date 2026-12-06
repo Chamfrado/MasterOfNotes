@@ -116,6 +116,8 @@ export function RemoteBar() {
   const status = useTvStatus();
   const [songs, setSongs] = useState<Song[]>([]);
   const [pendingGuide, setPendingGuide] = useState<number | null>(null);
+  // UX-03: "Pular"/"Sair" mid-song discard the run: ask first, with the song paused meanwhile.
+  const [discard, setDiscard] = useState<{ cmd: "skip" | "exit"; resume: boolean } | null>(null);
   const songId = status?.songId ?? null;
   useEffect(() => {
     if (songId && !songs.some((s) => s.id === songId)) listSongs().then(setSongs, warn("list_songs"));
@@ -145,6 +147,16 @@ export function RemoteBar() {
     else send({ type: "volume", guide: value });
   };
   const title = song?.title ?? "Música";
+  const askDiscard = (cmd: "skip" | "exit") => {
+    if (!live) return send({ type: cmd });
+    const resume = status.phase === "playing";
+    if (resume) send({ type: "pause" });
+    setDiscard({ cmd, resume });
+  };
+  const keepSinging = () => {
+    if (discard?.resume) send({ type: "resume" });
+    setDiscard(null);
+  };
   return (
     <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
@@ -170,17 +182,38 @@ export function RemoteBar() {
             <RemoteSlider label="Volume" value={status.videoVolume} onChange={(v) => send({ type: "volume", video: v })} />
             {song?.guideOffsetMs != null && <RemoteSlider label="Voz guia" value={status.guideVolume} onChange={changeGuide} />}
             <Button onClick={() => send({ type: "overlay" })}>Painel</Button>
-            <Button onClick={() => send({ type: "end" })}>Encerrar</Button>
-            <Button onClick={() => send({ type: "skip" })}>Pular</Button>
+            <Button onClick={() => send({ type: "end" })}>Terminar e ver a nota</Button>
+            <Button onClick={() => askDiscard("skip")}>Pular (sem nota)</Button>
           </>
         )}
         {status.phase === "analyzing" && <Button onClick={() => send({ type: "skipLyricsAnalysis" })}>Pular análise da letra</Button>}
         {status.phase !== "analyzing" && (
-          <Button variant="ghost" onClick={() => send({ type: "exit" })}>
-            Sair
+          <Button variant="ghost" onClick={() => askDiscard("exit")}>
+            {live ? "Sair (sem nota)" : "Sair"}
           </Button>
         )}
       </div>
+      <Dialog open={discard != null} onClose={keepSinging} title={discard?.cmd === "skip" ? "Pular sem salvar?" : "Sair sem salvar?"}>
+        <p className="mb-6 text-muted">
+          {discard?.cmd === "skip"
+            ? "Esta apresentação é descartada (não fica nota nem histórico) e a fila passa para a próxima música."
+            : "Esta apresentação é descartada: não fica nota nem histórico."}
+        </p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={keepSinging}>
+            Continuar cantando
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (discard) send({ type: discard.cmd });
+              setDiscard(null);
+            }}
+          >
+            {discard?.cmd === "skip" ? "Pular sem salvar" : "Sair sem salvar"}
+          </Button>
+        </div>
+      </Dialog>
       <Dialog open={pendingGuide != null} onClose={() => setPendingGuide(null)} title="Ligar a voz guia?">
         <p className="mb-6 text-muted">Com a voz guia, esta vez vira treino e não entra no ranking.</p>
         <div className="flex justify-end gap-3">

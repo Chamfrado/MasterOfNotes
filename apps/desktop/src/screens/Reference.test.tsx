@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
@@ -26,6 +26,7 @@ vi.mock("../lib/ipc", () => ({
   autoAlignReference: vi.fn(),
   getGuideVocal: vi.fn(() => Promise.resolve(new ArrayBuffer(8))),
   prepareGuideVocal: vi.fn(),
+  listKnownSeparationModels: vi.fn(() => Promise.resolve([{ id: "ab12", name: "Separador Exemplo", sizeBytes: 52_428_800 }])),
   videoSrc: () => "asset://v.mp4",
   // TvProvider (SPEC-021): the TV's status stops the voice jobs (QA Q10)
   tvWindowOpen: vi.fn(() => Promise.resolve(true)),
@@ -85,7 +86,7 @@ describe("Reference", () => {
     vi.mocked(ipc.importReference).mockResolvedValue(ref({ source: "json" }));
     renderRef();
     expect(await screen.findByText("Sem referência")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Importar referência" }));
+    await userEvent.click(screen.getByRole("button", { name: "Importar arquivo" }));
     expect(ipc.importReference).toHaveBeenCalledWith("s1", "C:/r/aquarela.json", null);
     expect(await screen.findByText("Referência experimental")).toBeInTheDocument();
   });
@@ -98,7 +99,7 @@ describe("Reference", () => {
     );
     vi.mocked(ipc.autoAlignReference).mockResolvedValue({ offsetMs: 0, confidence: 0.9 });
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(open).toHaveBeenCalledWith(
       expect.objectContaining({ filters: [{ name: "MIDI, JSON ou UltraStar (.txt)", extensions: ["mid", "midi", "json", "txt"] }] }),
     );
@@ -122,7 +123,7 @@ describe("Reference", () => {
     ]);
     vi.mocked(ipc.importReference).mockResolvedValue(ref());
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(screen.getByRole("dialog", { name: "Qual trilha é a voz?" })).toBeInTheDocument();
     expect(screen.queryByText("Tempo")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Vocal/ }));
@@ -135,7 +136,7 @@ describe("Reference", () => {
     vi.mocked(ipc.listMidiTracks).mockResolvedValue([{ index: 3, name: null, noteCount: 40 }]);
     vi.mocked(ipc.importReference).mockResolvedValue(ref());
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(ipc.importReference).toHaveBeenCalledWith("s1", "C:/r/solo.mid", 3);
   });
 
@@ -144,7 +145,7 @@ describe("Reference", () => {
     vi.mocked(open).mockResolvedValue("C:/r/bad.json");
     vi.mocked(ipc.importReference).mockRejectedValue({ code: "invalid_reference", message: "A referência não tem notas." });
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(await screen.findByText("A referência não tem notas.")).toBeInTheDocument();
     expect(screen.getByText("Sem referência")).toBeInTheDocument();
   });
@@ -278,12 +279,39 @@ describe("Gerar automaticamente (SPEC-012 R2-R4)", () => {
   const withModel = () =>
     vi.mocked(ipc.getSettings).mockResolvedValue({ separationModel: { id: "m", name: "X", acceptedMs: 0 } } as ipc.AppSettings);
 
-  it("without a model, sends the user to Ajustes -> Referencia automatica", async () => {
+  it("UX-06: without a model, says what is missing in place (size, once) and 'Instalar o modelo' opens Ajustes there", async () => {
     vi.mocked(ipc.getReference).mockResolvedValue(null);
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Gerar automaticamente" }));
+    expect(await screen.findByText("Para gerar, o app precisa de um modelo de separação de voz (50 MB, uma vez só).")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled(); // nothing jumps to another screen
+    await userEvent.click(screen.getByRole("button", { name: "Instalar o modelo" }));
     expect(navigate).toHaveBeenCalledWith({ name: "settings", section: "autoReference" });
     expect(ipc.generateReference).not.toHaveBeenCalled();
+  });
+
+  it("UX-06: with a reference and no model, 'Gerar automaticamente' opens the same card instead of leaving", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ status: "validated" }));
+    renderRef();
+    await userEvent.click(await screen.findByRole("button", { name: "Gerar automaticamente" }));
+    expect(await screen.findByRole("button", { name: "Instalar o modelo" })).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("button", { name: "Instalar o modelo" })).toBeNull();
+  });
+
+  it("UX-04: no reference → three choices, the automatic one first and recommended; no file format jargon", async () => {
+    withModel();
+    vi.mocked(ipc.getReference).mockResolvedValue(null);
+    renderRef();
+    await screen.findByText("Sem referência");
+    const choices = screen.getAllByRole("listitem");
+    expect(choices.map((c) => within(c).getAllByRole("button")[0].textContent)).toEqual(["Gerar automaticamente", "Gravar cantando", "Importar arquivo"]);
+    expect(within(choices[0]).getByText("Recomendado")).toBeInTheDocument();
+    expect(screen.queryByText(/mon-melody/)).toBeNull();
+    // The choices come first in the Tab order: no header "Cantar" before them.
+    expect(screen.queryByRole("button", { name: "Cantar" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cantar sem nota (treino)" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "player", songId: "s1" });
   });
 
   it("warns about the current reference, shows progress per stage, then the extracted notes as experimental", async () => {
