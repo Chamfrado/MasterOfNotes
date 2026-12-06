@@ -197,3 +197,7 @@ Vale para a UI, as mensagens do Rust e o guia:
     - a Festa soma as duas versões e o placar da noite mistura as duas, como diz o CHANGELOG.
   - **Testes novos:** `duel_across_algorithm_versions_is_incompatible` e `training_runs_and_games_across_the_update`.
 - 2026-12-06 — Agente 0: integrados o watcher que se rearma e o audit do src-tauri (A1, 60042e1), o script de conferência do release (A1, T-022-23, 19/19 na v0.4.0), a Festa com soma exata e média exibida (A4, T-022-22; SPEC-008 atualizada) e a passada de leitura do guia (A5). Gate anterior (fc0c960): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped.
+- 2026-12-06 — T-022-05, lotes 2 e 3 em review (Agente 3, `agent-3/improve-ux`).
+  - Lote 2: UX-07 a 10 e 12 a 21, A11Y-404/405/406, MSG-40 a 51 com o vocabulário decidido ("apresentação", "medidas do treino", "atraso das notas"), e o `song_file_missing` no erro do vídeo (T-022-14).
+  - Lote 3: celular, MOB-01 a 13 (`docs/testing/mobile-review-v0.4.md`). As respostas viram toast; "sua vez" com a posição; texto honesto sem conexão e tempo-limite de 10 s; foco no passo do karaokê; AAA no celular; o diálogo ganha "Fechar" no topo.
+  - Sem mudança de Rust nem de contrato. Fica de fora o UX-11 (backlog).

@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueItem } from "../lib/ipc";
-import { OFF_MESSAGE, TOKEN_MESSAGE, type PhoneState } from "./api";
+import { NO_ANSWER, SCAN_HINT, TOKEN_MESSAGE, type PhoneState } from "./api";
 import { MobileApp } from "./MobileApp";
 
 const item = (over: Partial<QueueItem>): QueueItem => ({
@@ -56,7 +56,8 @@ describe("MobileApp", () => {
   it("without a token asks to scan the QR and calls nothing", () => {
     history.replaceState(null, "", "/");
     render(<MobileApp />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Escaneie o QR code da Fila no computador, ou da TV, para entrar."); // UX-21
+    expect(screen.getByText(SCAN_HINT)).toBeInTheDocument(); // UX-21 / MOB-06: the Fila or the TV, and why it asks again
+    expect(SCAN_HINT).toContain("Se você fechou esta página, é só escanear de novo.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -67,18 +68,25 @@ describe("MobileApp", () => {
     unmount();
     routes["GET /api/state"] = () => Promise.reject(new TypeError("Failed to fetch"));
     render(<MobileApp />);
-    expect(await screen.findByText(OFF_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByText(NO_ANSWER)).toBeInTheDocument();
   });
 
   it("adds a library song with the remembered name", async () => {
     localStorage.setItem("mon-singer", "Bia");
     routes["GET /api/library"] = () => json([{ id: "s2", title: "Estrela Cadente", artist: "Banda Aurora", referenceStatus: "validated" }]);
-    routes["POST /api/queue"] = () => json(phoneState({ items: [item({ id: 3, singerName: "Bia", title: "Estrela Cadente" })] }), 201);
+    routes["POST /api/queue"] = () =>
+      json(phoneState({ items: [item({ id: 2, position: 1, singerName: "Caio" }), item({ id: 3, position: 2, singerName: "Bia", title: "Estrela Cadente" })] }), 201);
     render(<MobileApp />);
     expect(await screen.findByLabelText("Quem vai cantar")).toHaveValue("Bia");
     await userEvent.type(screen.getByLabelText("Buscar na biblioteca"), "estrela{Enter}");
     await userEvent.click(await screen.findByRole("button", { name: "Adicionar Estrela Cadente" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Pronto! Bia entrou na fila.");
+    // MOB-01/02: a toast (fixed on screen) with the position.
+    expect(await screen.findByText("Pronto! Bia entrou na fila, na 2ª posição.")).toBeInTheDocument();
+    // MOB-02: this phone's singer is marked and told how far away the turn is.
+    expect(within(screen.getByRole("list", { name: /Na fila/ })).getByText("(você)")).toBeInTheDocument();
+    expect(screen.getByText("Bia: a sua próxima música é a 2ª da fila; faltam 1 música antes.")).toBeInTheDocument();
+    // MOB-12: the search field let go of the focus (the phone keyboard closes so the results show).
+    expect(screen.getByLabelText("Buscar na biblioteca")).not.toHaveFocus();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ singer: "Bia", songId: "s2" });
     expect(fetchMock.mock.calls.some(([u]) => String(u) === "/api/library?q=estrela")).toBe(true);
@@ -118,11 +126,48 @@ describe("MobileApp", () => {
       json([{ videoId: "clipclipcli", url: "https://www.youtube.com/watch?v=clipclipcli", title: "Rua da Chuva (Clipe)", channel: null, durationS: null, looksKaraoke: false }]);
     routes["POST /api/jobs/9/original"] = () => json({ ...job, status: "waiting", originalUrl: "https://www.youtube.com/watch?v=clipclipcli" });
     render(<MobileApp />);
-    await userEvent.click(await screen.findByRole("button", { name: "Escolher clipe oficial" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Escolher clipe oficial: Rua da Chuva Karaokê" })); // MOB-07
     await userEvent.click(await screen.findByRole("button", { name: "Usar este clipe: Rua da Chuva (Clipe)" }));
     await vi.waitFor(() => {
       const post = fetchMock.mock.calls.find(([u, init]) => init?.method === "POST" && String(u) === "/api/jobs/9/original");
       expect(JSON.parse(String(post?.[1]?.body))).toEqual({ url: "https://www.youtube.com/watch?v=clipclipcli" });
     });
+  });
+
+  it("MOB-03: no answer says how to check, the old queue says how old it is, and adding is off until it comes back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }); // before the 2 s polling starts
+    render(<MobileApp />);
+    expect(await screen.findByText("Canção da Manhã")).toBeInTheDocument();
+    routes["GET /api/state"] = () => Promise.reject(new TypeError("Failed to fetch"));
+    await act(() => vi.advanceTimersByTimeAsync(4_100));
+    expect(screen.getByText(NO_ANSWER)).toBeInTheDocument();
+    expect(screen.getByText(/A fila abaixo é de \d+ segundos atrás\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Buscar" })).toBeDisabled();
+    routes["GET /api/state"] = () => json(phoneState({ items: [item({ id: 2 })] }));
+    await act(() => vi.advanceTimersByTimeAsync(2_100));
+    expect(screen.queryByText(NO_ANSWER)).toBeNull();
+    expect(screen.queryByText(/A fila abaixo é de/)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("MOB-04: a request the PC never answers gives up after 10 s instead of freezing the page", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    routes["GET /api/state"] = (_u, init) => {
+      signals.push(init.signal);
+      return json(phoneState());
+    };
+    render(<MobileApp />);
+    await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
+    expect(signals[0]).toBeInstanceOf(AbortSignal); // AbortSignal.timeout(10 s) on every call
+  });
+
+  it("MOB-02: on this phone's turn it says so; a failed item says who can fix it (MOB-08)", async () => {
+    localStorage.setItem("mon-singer", "lia");
+    const failed = { id: 7, sourceUrl: "https://www.youtube.com/watch?v=xxxxxxxxxxx", originalUrl: null, title: "Sumida", status: "failed", stage: null, fraction: 0, songId: null, message: "O vídeo não está mais disponível no YouTube." };
+    routes["GET /api/state"] = () =>
+      json(phoneState({ items: [item({ id: 1, status: "playing", singerName: "Lia" }), item({ id: 5, position: 2, title: "Sumida", job: failed as QueueItem["job"] })] }));
+    render(<MobileApp />);
+    expect(await screen.findByText("É a sua vez, lia!")).toBeInTheDocument();
+    expect(screen.getByText("Peça a quem está no computador.")).toBeInTheDocument();
   });
 });

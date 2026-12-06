@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { JobStatus, NightScore, QueueItem, SongJob, YoutubeResult } from "../lib/ipc";
 import { formatScore } from "./game";
-import { Badge, Button, Input, Progress, errorMessage, type Tone } from "./ui";
+import { Badge, Button, Input, Progress, errorMessage, focusLost, type Tone } from "./ui";
 
 /** A pasted YouTube link (the backend validates and normalizes it, SPEC-015 R4); anything else is a search. */
 export const isYoutubeLink = (s: string) => /^(https?:\/\/)?([a-z]+\.)?(youtube\.com|youtu\.be)\//i.test(s.trim());
@@ -15,7 +15,7 @@ export const clipQuery = (title: string) =>
 export const formatSeconds = (s: number | null) => (s == null ? null : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
 
 export const jobLabel: Record<JobStatus, { text: string; tone: Tone }> = {
-  waiting: { text: "Na fila de preparo", tone: "neutral" },
+  waiting: { text: "Esperando o preparo", tone: "neutral" }, // MOB-08: not "a queue" inside the queue
   downloading: { text: "Baixando", tone: "info" },
   preparing: { text: "Preparando", tone: "info" },
   needsOriginal: { text: "Precisa do clipe oficial", tone: "warning" },
@@ -110,6 +110,7 @@ export function YoutubeFinder({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!q || tooLong) return;
+    (document.activeElement as HTMLElement | null)?.blur(); // MOB-12: close the phone keyboard so the results show
     if (isYoutubeLink(q)) void onPick({ url: q });
     else void run(() => search(q));
   };
@@ -181,9 +182,14 @@ export function ClipChooser({
   onSkip?: () => void;
   skipLabel?: string;
 }) {
+  // MOB-05: this step replaces the list that was just tapped: bring the keyboard and screen readers to its explanation.
+  const intro = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focusLost()) intro.current?.focus();
+  }, []);
   return (
     <div className="flex flex-col gap-4">
-      <p>
+      <p ref={intro} tabIndex={-1} className="outline-none">
         <strong>{karaokeTitle}</strong> parece ser um karaokê (sem voz). Para ter nota, escolha o <strong>videoclipe oficial</strong> da
         mesma música: o app ouve a voz dele e escreve a referência. Só o áudio do clipe é baixado, e ele é apagado depois.
       </p>

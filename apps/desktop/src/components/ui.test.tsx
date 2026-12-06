@@ -112,6 +112,20 @@ describe("Dialog", () => {
     );
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("MOB-11: a close button (last in the order, so it never takes the first focus) and Esc closes even from a filled search", async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Escolha o videoclipe oficial">
+        <button>Agora não</button>
+        <input type="search" aria-label="Buscar" defaultValue="clipe" />
+      </Dialog>,
+    );
+    const buttons = screen.getAllByRole("button");
+    expect(buttons[buttons.length - 1]).toHaveAccessibleName("Fechar");
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Buscar" }), { key: "Escape" });
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe("Toast", () => {
