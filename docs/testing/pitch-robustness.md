@@ -90,6 +90,19 @@ O teste `bank_meets_the_targets` cobra estas metas em todos os cenários: oitava
 
 **Efeito na pontuação:** no golden do `scoring-engine`, só muda a sonda anti-trapaça `e1_trill_100` (trinado quadrado de ±1 semitom a 6 Hz): 26,5 → 27,1, com 2 → 4 notas de 10. O teste que garante a nota baixa do trinado segue passando. Atualizar o golden e o `ALGORITHM_VERSION` é decisão do coordenador.
 
+## Vozes reais (local, sem gabarito)
+Quatro acapellas CC (a1–a4, 44,1 kHz), mantidas só em `C:/tmp` e nunca commitadas (Lei 19), entram no teste `real_voices_octave_outliers` (ignorado; precisa de `MON_ACAPELLA_DIR`).
+- **Sem gabarito:** como não há altura verdadeira, o teste conta os "saltos de oitava": quadros com voz a mais de 900 cents da mediana dos quadros com voz a ±100 ms.
+- **Ressalva:** um salto de oitava cantado de verdade também conta, então o número é um teto.
+
+| Acapella | Quadros com voz (antes → depois) | Saltos de oitava, antes | Saltos de oitava, depois |
+|---|---|---|---|
+| a1 | 11 168 → 11 120 | 172 (1,54%) | 143 (1,29%) |
+| a2 | 11 743 → 11 713 | 161 (1,37%) | 156 (1,33%) |
+| a3 | 10 910 → 10 879 | 14 (0,13%) | 4 (0,04%) |
+| a4 | 14 519 → 14 454 | 232 (1,60%) | 189 (1,31%) |
+| **Total** | 48 340 → 48 166 (−0,4%) | **579** | **492 (−15%)** |
+
 ## Limites (o que não é o detector)
 - **SNR de 10 dB:** a detecção fica em 66–90%, com confiança mediana de 0,88–0,91. Quem corta é o gate da SPEC-004 R4 (piso + 10 dB): a voz fica rente a ele. Mudar a margem é decisão de spec.
 - **Grave soprosa em microfone de notebook:** a fundamental foi cortada e os harmônicos ficaram sob o ruído de aspiração. A confiança fica abaixo de 0,6, então a resposta é "sem altura confiável", sem erro de oitava.

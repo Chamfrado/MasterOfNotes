@@ -564,3 +564,52 @@ fn bank_meets_the_targets() {
     }
     assert!(failed.is_empty(), "below target: {failed:?}");
 }
+
+/// Real voices, local only (Law 19: CC a cappellas never committed). MON_ACAPELLA_DIR holds
+/// aN.f32 (mono f32 LE, 44.1 kHz). No ground truth: counts voiced frames more than 900 cents
+/// from the median of their ±100 ms voiced neighbourhood (octave outliers).
+#[test]
+#[ignore = "needs local CC a cappellas in MON_ACAPELLA_DIR"]
+fn real_voices_octave_outliers() {
+    let dir =
+        std::path::PathBuf::from(std::env::var("MON_ACAPELLA_DIR").expect("MON_ACAPELLA_DIR"));
+    for n in 1..=4 {
+        let Ok(bytes) = std::fs::read(dir.join(format!("a{n}.f32"))) else {
+            continue;
+        };
+        let x: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
+        let frames = analyze_buffer(&x, 44_100, &CaptureConfig::default());
+        let pitch: Vec<Option<f64>> = frames
+            .iter()
+            .map(|f| {
+                f.voiced
+                    .then_some(f.f0_hz)
+                    .flatten()
+                    .map(|h| 1200.0 * (h as f64 / 440.0).log2())
+            })
+            .collect();
+        let (mut voiced, mut outliers) = (0, 0);
+        for i in 0..pitch.len() {
+            let Some(c) = pitch[i] else { continue };
+            voiced += 1;
+            let mut near: Vec<f64> = pitch[i.saturating_sub(10)..(i + 11).min(pitch.len())]
+                .iter()
+                .flatten()
+                .copied()
+                .collect();
+            near.sort_by(f64::total_cmp);
+            if (c - near[near.len() / 2]).abs() > 900.0 {
+                outliers += 1;
+            }
+        }
+        println!(
+            "a{n}: {voiced} voiced frames, {outliers} octave outliers ({:.2}%)",
+            outliers as f64 * 100.0 / voiced.max(1) as f64
+        );
+    }
+}
