@@ -198,8 +198,20 @@ pub fn load(conn: &Connection) -> AppResult<AppSettings> {
     for row in rows {
         let (key, value) = row?;
         // Keys from a newer/older build that this struct doesn't know are ignored.
-        if map.contains_key(&key) {
-            map.insert(key, serde_json::from_str(&value)?);
+        if !map.contains_key(&key) {
+            continue;
+        }
+        // A value this build can't read (not JSON, or another type written by a newer
+        // version) keeps the default; the row stays as is for the build that wrote it.
+        let mut candidate = map.clone();
+        let readable = serde_json::from_str::<Value>(&value).ok().is_some_and(|v| {
+            candidate.insert(key.clone(), v);
+            serde_json::from_value::<AppSettings>(Value::Object(candidate.clone())).is_ok()
+        });
+        if readable {
+            map = candidate;
+        } else {
+            log::warn!("setting {key} unreadable, using the default: {value}");
         }
     }
     Ok(serde_json::from_value(Value::Object(map))?)
@@ -287,6 +299,38 @@ mod tests {
 
     fn patch(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn a_bad_stored_value_falls_back_to_the_default_and_stays_stored() {
+        let (_d, conn) = db();
+        let raw = |k: &str, v: &str| {
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                (k, v),
+            )
+            .unwrap();
+        };
+        raw("lyricsOnline", "true"); // good
+        raw("videoVolume", "\"alto\""); // wrong type (e.g. a future version)
+        raw("feedbackOverlay", "{not json"); // not JSON at all
+        let s = load(&conn).unwrap();
+        let d = AppSettings::default();
+        assert!(s.lyrics_online, "good values kept");
+        assert_eq!(s.video_volume, d.video_volume);
+        assert_eq!(
+            serde_json::to_value(s.feedback_overlay).unwrap(),
+            serde_json::to_value(d.feedback_overlay).unwrap()
+        );
+        // Nothing deleted: a newer version that wrote it still finds it.
+        let kept: String = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'videoVolume'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, "\"alto\"");
     }
 
     #[test]

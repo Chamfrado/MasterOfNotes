@@ -69,7 +69,12 @@ pub fn ref_err(e: RefError) -> AppError {
         RefError::TrackRequired => "midi_track_required",
         _ => "invalid_reference",
     };
-    AppError::new(code, format!("Referência inválida: {e}."))
+    AppError::new(
+        code,
+        format!(
+            "Este arquivo não pôde ser usado como referência ({e}). Tente outro arquivo ou use Gerar automaticamente."
+        ),
+    )
 }
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<(Reference, String)> {

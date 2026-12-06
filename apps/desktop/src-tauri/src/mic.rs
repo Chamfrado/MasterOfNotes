@@ -38,14 +38,17 @@ impl MicMonitor {
 /// OR-ed over the skipped frames so short clips are not hidden.
 const METER_EVERY: u32 = 3;
 
+/// MSG-02/30: the device text (cpal, in English) goes to the log; the user gets what to do.
 pub fn audio_err(e: audio_engine::AudioError) -> AppError {
     log::error!("audio: {e}");
-    AppError::new(
-        "audio_device",
-        format!(
-            "Problema com o microfone: {e}. Verifique se ele está conectado e liberado nas configurações de privacidade do Windows."
-        ),
-    )
+    let audio_engine::AudioError::Device(detail) = &e;
+    // ponytail: matches the text of audio-engine's capture.rs; a variant there if it grows.
+    let message = if detail == "microfone não encontrado" {
+        "O microfone escolhido não foi encontrado. Conecte-o ou escolha outro na tela Microfone."
+    } else {
+        "O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone)."
+    };
+    AppError::new("audio_device", message)
 }
 
 fn capture_config(app: &AppHandle) -> AppResult<CaptureConfig> {
@@ -157,4 +160,19 @@ pub async fn calibrate_noise(
         Ok(result)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn microphone_errors_say_what_to_do() {
+        let err = |d: &str| audio_err(audio_engine::AudioError::Device(d.into())).message;
+        assert!(
+            err("microfone não encontrado").starts_with("O microfone escolhido não foi encontrado")
+        );
+        let other = err("The requested device is no longer available");
+        assert!(other.starts_with("O microfone parou de responder") && !other.contains("device"));
+    }
 }

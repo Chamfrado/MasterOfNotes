@@ -1170,19 +1170,24 @@ async fn get_json<T: serde::de::DeserializeOwned>(
     while let Some(chunk) = resp.chunk().await.map_err(net)? {
         body.extend_from_slice(&chunk);
         if body.len() > LRCLIB_MAX_BYTES {
-            return Err(lrclib_failed("A resposta do LRCLIB é grande demais."));
+            return Err(lrclib_failed(
+                "A resposta do LRCLIB é grande demais. Tente de novo mais tarde.",
+            ));
         }
     }
     serde_json::from_slice(&body).map(Some).map_err(|e| {
         log::warn!("unexpected LRCLIB answer: {e}");
-        lrclib_failed("Resposta inesperada do LRCLIB.")
+        lrclib_failed("Resposta inesperada do LRCLIB. Tente de novo mais tarde.")
     })
 }
 
 fn lrclib_url(base: &str, path: &str, params: &[(&str, String)]) -> AppResult<url::Url> {
     url::Url::parse_with_params(&format!("{base}{path}"), params).map_err(|e| {
         log::error!("LRCLIB url: {e}");
-        AppError::new("internal", "Endereço do LRCLIB inválido.")
+        AppError::new(
+            "internal",
+            "Endereço do LRCLIB inválido. Tente de novo mais tarde.",
+        )
     })
 }
 
@@ -1470,7 +1475,7 @@ pub mod cmd {
         let dir = app
             .path()
             .app_data_dir()
-            .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))?
+            .map_err(crate::error::data_dir_err)?
             .join("downloads")
             .join(format!("captions-{}", now_ms()));
         let app2 = app.clone();
