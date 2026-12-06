@@ -10,7 +10,7 @@ Decisão: [ADR-0008](../docs/adr/ADR-0008-guide-vocal-tv-screen.md). Contrato: [
   - `close_tv_window()`; `tv_window_open()` → bool.
 - **R2. Ciclo de vida:**
   - fechar a janela principal fecha a TV;
-  - a TV fechada por qualquer motivo: aborta a execução em andamento (nada gravado) e emite `tv://closed`;
+  - a TV fechada por qualquer motivo: aborta a execução em andamento (nada gravado; se já estava na análise da letra, grava só a afinação, regra do `abort_performance`) e emite `tv://closed`;
   - o notebook volta ao normal e avisa "A tela da TV foi fechada; a música foi interrompida.".
 - **R3. Capability `tv`:** só `core:event:default` e `core:window:allow-set-fullscreen` (Lei 09). Os comandos do app são globais (o Tauri só restringe por janela os comandos de plugin).
 - **R4. A janela da TV é dona da execução:**
