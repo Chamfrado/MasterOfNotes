@@ -375,7 +375,7 @@ O app abre o jogo na tela que **não** é a principal. Em *Configurações do Wi
 
 ### A nota parece atrasada desde que o som passou a sair pela TV
 
-As TVs costumam atrasar o som mais que as caixas do notebook. Refaça a [medição de latência](04-microfone.md#medir-automaticamente-recomendado) com o som saindo pela TV, e também o teste de vazamento. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-o-teste-de-latência).
+As TVs costumam atrasar o som mais que as caixas do notebook. Refaça a [medição da latência](04-microfone.md#medir-automaticamente-recomendado) com o som saindo pela TV, e também o teste de vazamento. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-a-medição-da-latência).
 
 ### O teste de vazamento (ou outro botão) está desativado
 

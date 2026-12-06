@@ -160,4 +160,4 @@ Afinação, apresentação, atraso das notas, cents, clipe oficial, cobertura, f
 - Abrir em **Ajustes → Tela da TV**; o que a TV mostra ao cantar, no resultado e entre músicas
 - A barra de controle no notebook: **Pausar**, **Encerrar**, **Pular**, **Sair**, volumes
 - O que fica bloqueado enquanto a TV canta
-- Som pela TV (HDMI): refaça o teste de latência
+- Som pela TV (HDMI): refaça a medição da latência
