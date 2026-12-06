@@ -94,7 +94,9 @@ Todo o app funciona sem mouse. Isso inclui controles remotos e teclados sem fio 
 
 O elemento em foco ganha um contorno bem visível.
 
-![Animação: na Biblioteca, o foco passa de cartão em cartão com as setas e Enter abre a música.](media/navegacao-setas.gif)
+![Animação: navegar com as setas.](media/navegacao-setas.gif)
+
+*Na animação: na Biblioteca, o foco passa de cartão em cartão com as setas e Enter abre a música.*
 
 ---
 

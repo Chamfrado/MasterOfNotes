@@ -24,11 +24,11 @@ Se aparecer *"Nenhum microfone encontrado. Conecte um e volte a esta tela."*, co
 
 Cante uma nota. A barra deve subir, o selo **Voz detectada** deve acender e a nota que você cantou aparece ao lado (por exemplo, *Nota Dó4 · 262 Hz*). O número depois do nome é a oitava: Dó4 é o Dó do meio do piano. Veja o [glossário](14-glossario.md#nome-das-notas).
 
-![Animação: o medidor de nível sobe e desce enquanto alguém canta; o selo Voz detectada acende e mostra a nota Dó4.](media/microfone-voz-detectada.gif)
+![Animação: medidor Nível ao vivo.](media/microfone-voz-detectada.gif)
 
-*Animação com níveis ilustrativos.*
+*Na animação: o medidor de nível sobe e desce enquanto alguém canta; o selo Voz detectada acende e mostra a nota Dó4. Níveis ilustrativos.*
 
-- A barra fica **verde** quando há voz, **vermelha** quando o sinal satura (aparece o aviso **Saturando — afaste o microfone**).
+- A barra fica **verde** quando há voz (e o selo **Voz detectada** acende), **vermelha** quando o sinal satura (aparece o aviso **Saturando — afaste o microfone**).
 - Depois de calibrar, uma linha fina na barra marca o nível do ruído do ambiente. Sua voz precisa passar dessa linha para ser ouvida.
 
 <a id="3-calibração-de-ruído"></a>
@@ -41,7 +41,9 @@ Mede o barulho do ambiente para separar a sua voz do fundo.
 2. Clique em **Calibrar** (ou **Calibrar de novo**).
 3. Espere 3 segundos sem falar. O botão mostra *"Medindo… silêncio, por favor"*.
 
-![Animação: clique em Calibrar, o botão mostra "Medindo… silêncio, por favor" e depois aparece "Ambiente bom para cantar."](media/microfone-calibrar.gif)
+![Animação: calibração de ruído.](media/microfone-calibrar.gif)
+
+*Na animação: clique em Calibrar, o botão mostra "Medindo… silêncio, por favor" e depois aparece "Ambiente bom para cantar."*
 
 Resultados possíveis:
 
