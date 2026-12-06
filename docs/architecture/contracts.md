@@ -421,6 +421,11 @@ Regras:
   - `settings://changed` (payload `AppSettings`) depois de `update_settings` e de toda gravação interna de ajustes;
   - `tv://closed` (sem payload): a janela `tv` fechou, e a execução em andamento foi abortada.
 - **Entre janelas (UI ↔ UI, `emitTo`, sem Rust):** `tv://command` (main → tv, `TvCommand`) e `tv://status` (tv → main, `TvStatus`, ~4 Hz; em `between`, `countdownS` ≠ null = a TV vai começar o próximo da fila sozinha, e o notebook trata como ocupado). Os ticks ao vivo continuam por `Channel`, só na janela que chamou `start_performance` (a TV, quando aberta).
+- **Dono da execução (QA v0.4.0 Q1/Q2):** a execução ao vivo pertence à WebView que chamou `start_performance` (o label vem do `Webview` que o Tauri injeta; o IPC não muda para o JS).
+  - `start_performance` de outra janela, com a vaga ocupada → `busy` ("A outra tela está usando o microfone."). A execução existente não é tocada.
+  - `sync_performance`, `finish_performance` e `abort_performance` de outra janela → `no_performance`, e nada muda.
+  - A mesma janela continua substituindo a própria execução esquecida.
+  - A TV destruída aborta só a execução (e a análise da letra) da TV: `live::abort_owned_by(app, "tv")`.
 - Janela `tv` (`tv.html`): capability `capabilities/tv.json` só com `core:event:default` + `core:window:allow-set-fullscreen`. Os comandos do app são globais.
 
 ## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
