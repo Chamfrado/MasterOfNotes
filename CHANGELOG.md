@@ -22,9 +22,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 
 ### Melhorado
 - **Telas mais claras para quem começa:**
-  - a referência melódica vazia oferece **Gerar automaticamente** (recomendado), **Gravar cantando** e **Importar arquivo**, e a referência gerada aparece como **Referência a conferir**;
+  - a referência melódica vazia oferece **Gerar automaticamente** (recomendado), **Gravar cantando** e **Importar arquivo**, e toda referência nova aparece como **Referência a conferir**;
   - o ajuste passa a se chamar **atraso das notas**, e validar a referência é um clique só;
-  - antes de cantar, a tela diz quando a apresentação não vai valer nota; **Esc** no meio da música pergunta antes de sair sem salvar;
+  - a tela inicial mostra a preparação em três passos (biblioteca, uma música com referência, microfone), e os testes do microfone dizem o que falta quando ainda não há música ou referência;
+  - antes de cantar, a tela diz quando a apresentação não vai valer nota; **Sair** (ou Esc) no meio da música pergunta antes de descartar a apresentação;
+  - apagar a voz guia pede confirmação;
   - a instalação do modelo de separação ficou em passos, com os detalhes técnicos recolhidos;
   - os botões da barra da Tela da TV dizem o que acontece com a nota ("Terminar e ver a nota", "Pular (sem nota)", "Sair (sem nota)").
 - **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas.
