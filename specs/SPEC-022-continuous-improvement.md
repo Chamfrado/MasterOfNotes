@@ -181,3 +181,9 @@ Vale para a UI, as mensagens do Rust e o guia:
     - unir `SeparationModel` e `InstalledSpeechModel`: o `id` tem sentidos diferentes;
     - a checagem prévia de tamanho no `reference::read_file`: muda um caso de borda.
   - **Achados nos arquivos de outros donos** (relatados ao coordenador): Agente 4 com `Session::new` → `Default`, `queue::wake_jobs` = `jobs::wake` e `running()`; Agente 2 com `model_not_installed` 3×, `remove_file` 2×, `generate_lyrics` copiando `prepare::separate` e `mono` 2×.
+- 2026-12-06, Agente 1: T-022-23 em `review` (`agent-1/release-verify`). `apps/desktop/src-tauri/scripts/verify-release.mjs` confere a pasta de um release baixado (`gh release download`) contra o repositório num ref (padrão HEAD) e imprime ✅/❌ por item, com saída ≠ 0 se algo falhar. Usa só Node e o 7-Zip.
+  - **O que confere:** os arquivos; o latest.json (versão, URL, assinatura = `.sig`); a assinatura minisign de verdade (keyid da chave do `tauri.conf.json`, Ed25519 sobre o instalador, comentário confiável); o conteúdo do instalador aberto com o 7-Zip (`onnxruntime.dll` com o SHA-256 de `fetch-onnxruntime.mjs`, `THIRD-PARTY-NOTICES.txt` não vazio, o exe do app); e a versão em package.json, tauri.conf.json, Cargo.toml, Cargo.lock e no título do CHANGELOG.
+  - **Teste contra a v0.4.0 publicada** (`--ref v0.4.0`): 19/19 ✅, keyid 09C130B69909F3B7.
+    - Instalador com um byte trocado → ❌ assinatura (saída 1).
+    - latest.json com outra versão → 7 ❌ (saída 1).
+    - Os downloads e as extrações temporárias foram apagados; nada foi publicado nem executado.
