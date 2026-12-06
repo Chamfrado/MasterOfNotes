@@ -58,6 +58,7 @@ export function Queue({ next }: { next?: boolean }) {
   const { navigate, replace } = useNav();
   const toast = useToast();
   const tv = useTv();
+  const [openingTv, setOpeningTv] = useState(false);
   const [load, reload] = useAsync(getQueue, []);
   useQueueChanged(reload);
   const [count, setCount] = useState<number | null>(null);
@@ -139,7 +140,19 @@ export function Queue({ next }: { next?: boolean }) {
         </div>
         <div className="flex flex-wrap gap-3">
           {/* SPEC-021 R1: the TV shortcut, next to the night it shows. */}
-          {!tv.open && <Button onClick={() => tv.openTv().catch((e: unknown) => toast(errorMessage(e), "error"))}>Abrir na TV</Button>}
+          {!tv.open && (
+            <Button
+              disabled={openingTv} // Q13: a second call while the first runs fails in Rust
+              onClick={() => {
+                setOpeningTv(true);
+                tv.openTv()
+                  .catch((e: unknown) => toast(errorMessage(e), "error"))
+                  .finally(() => setOpeningTv(false));
+              }}
+            >
+              Abrir na TV
+            </Button>
+          )}
           {q && (
             <Button variant="danger" onClick={() => setConfirmEnd(true)}>
               Encerrar a noite

@@ -34,7 +34,7 @@ import { useAsync } from "../useAsync";
 import { ROLL_AFTER_MS, ROLL_BEFORE_MS, rollLayout } from "../player/roll";
 import { startVideoSync, warn } from "../player/sync";
 import { GuideVocalControl } from "../components/guide";
-import { useTv } from "../tv/remote";
+import { TV_STOPPED_JOB, useTv } from "../tv/remote";
 import { withSongAudio } from "../songAudio";
 import { formatDuration, referenceLabel } from "./Library";
 
@@ -425,6 +425,7 @@ function AutoGenerate({
   const [waiting, setWaiting] = useState(stopping != null);
   const job = useRef<{ abort: AbortController; generating: boolean; done: Promise<unknown> } | null>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const tvBusy = useTv().busy; // SPEC-021 R8: separation competes with the TV's run for the CPU
 
   // A cancelled job may still be winding down in Rust: starting now would get `busy`.
   useEffect(() => {
@@ -453,6 +454,9 @@ function AutoGenerate({
     return true;
   };
   useEffect(() => () => void stop(), []);
+  useEffect(() => {
+    if (tvBusy && stop()) setState({ step: "failed", reason: TV_STOPPED_JOB }); // Q10
+  }, [tvBusy]);
 
   const begin = async () => {
     const j: { abort: AbortController; generating: boolean; done: Promise<unknown> } = {
@@ -511,6 +515,7 @@ function AutoGenerate({
           </>
         )}
         {waiting && !working && <p className="text-muted">Encerrando a geração anterior…</p>}
+        {tvBusy && !working && <p className="text-sm text-warning">{tvBusy}</p>}
         {state.step === "failed" && <p className="text-danger">{state.reason}</p>}
         {state.step === "failed" && state.needsModel && (
           <Button className="self-start" onClick={() => navigate({ name: "settings", section: "autoReference" })}>
@@ -520,7 +525,7 @@ function AutoGenerate({
       </div>
       <div className="flex flex-wrap gap-3">
         {!working && (
-          <Button variant="primary" autoFocus disabled={waiting} onClick={begin}>
+          <Button variant="primary" autoFocus disabled={waiting || !!tvBusy} onClick={begin}>
             {state.step === "failed" ? "Tentar de novo" : "Começar"}
           </Button>
         )}

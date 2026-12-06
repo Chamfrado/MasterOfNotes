@@ -842,7 +842,25 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       get_guide_vocal: ({ songId }) => {
         const x = songs().find((y) => y.id === songId);
         if (!x || guideOf(x) == null) fail("Esta música não tem voz guia.", "not_found");
-        return new ArrayBuffer(64); // not decodable: the <audio> only logs (the fake checks the wiring, not the sound)
+        // 30 s of silence as a WAV (8 kHz, 8-bit mono): decodable, so the <audio> plays (QA Q11 hides a guide that can't).
+        const n = 8000 * 30;
+        const wav = new ArrayBuffer(44 + n);
+        const v = new DataView(wav);
+        const ascii = (at: number, text: string) => [...text].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+        ascii(0, "RIFF");
+        v.setUint32(4, 36 + n, true);
+        ascii(8, "WAVEfmt ");
+        v.setUint32(16, 16, true); // fmt chunk size
+        v.setUint16(20, 1, true); // PCM
+        v.setUint16(22, 1, true); // mono
+        v.setUint32(24, 8000, true); // sample rate
+        v.setUint32(28, 8000, true); // byte rate
+        v.setUint16(32, 1, true); // block align
+        v.setUint16(34, 8, true); // bits per sample
+        ascii(36, "data");
+        v.setUint32(40, n, true);
+        new Uint8Array(wav, 44).fill(128); // 8-bit PCM silence
+        return wav;
       },
       prepare_guide_vocal: async ({ songId, audioToken, onProgress }) => {
         const x = songs().find((y) => y.id === songId) ?? fail("Música não encontrada.", "not_found");

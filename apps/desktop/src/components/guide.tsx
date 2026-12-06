@@ -9,8 +9,8 @@ import {
   type Song,
 } from "../lib/ipc";
 import { useNav } from "../nav";
-import { useTv } from "../tv/remote";
-import { useGuideVocal } from "../player/guide";
+import { TV_STOPPED_JOB, useTv } from "../tv/remote";
+import { GUIDE_FAILED, useGuideVocal } from "../player/guide";
 import { warn } from "../player/sync";
 import { withSongAudio } from "../songAudio";
 import { Badge, Button, Card, Progress, errorMessage, useToast } from "./ui";
@@ -30,7 +30,7 @@ type PrepareState = { step: "idle" } | { step: "working"; stage: Stage; fraction
 /**
  * R3: "Preparar voz guia". Library songs upload the video's audio (as "Gerar automaticamente"); YouTube songs pass no
  * token (Rust downloads the source again). Progress per stage; "Cancelar" and leaving the screen cancel.
- * Off while the TV is singing (SPEC-021 R8: it would compete for the CPU).
+ * Off while the TV is singing (SPEC-021 R8: it would compete for the CPU); one already running is cancelled (Q10).
  */
 export function PrepareGuideVocal({ song, onPrepared }: { song: Song; onPrepared: (s: Song) => void }) {
   const { navigate } = useNav();
@@ -46,6 +46,11 @@ export function PrepareGuideVocal({ song, onPrepared }: { song: Song; onPrepared
     if (j.started) cancelGenerateReference().catch(warn("cancel_generate_reference")); // one cancel flag for every AnalysisState job
   };
   useEffect(() => () => stop(), []);
+  useEffect(() => {
+    if (!blocked || !job.current) return;
+    stop();
+    setState({ step: "failed", reason: TV_STOPPED_JOB, toolsMissing: false });
+  }, [blocked]);
 
   const begin = async () => {
     const j = { abort: new AbortController(), started: false };
@@ -125,6 +130,7 @@ export function GuideVocalControl({ video, song }: { video: RefObject<HTMLVideoE
         <PrepareGuideVocal song={current} onPrepared={setCurrent} />
       </div>
     );
+  if (guide.failed) return <p className="text-sm text-warning">{GUIDE_FAILED}</p>;
   return (
     <label className="flex items-center gap-3">
       <span className="text-sm text-muted">Voz guia</span>

@@ -2,21 +2,21 @@
 // T-021-04). Invented titles (Law 19).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
-import { installFakeBackend } from "./fake-backend";
-import { competitiveSettings, fullSpec, nav } from "./fixtures";
+import { installFakeBackend, installedTools, type FakeOptions } from "./fake-backend";
+import { competitiveSettings, fullSpec, nav, song, songs } from "./fixtures";
 import { ipcCalls, mockTauri, useSyntheticVideo, withIpc, type MockSpec } from "./tauri-mock";
 
 const tvSpec = (extra: MockSpec = {}) =>
   fullSpec({ get_settings: { ok: competitiveSettings }, open_tv_window: { ok: null }, close_tv_window: { ok: null }, tv_window_open: { ok: false }, ...extra });
 
 /** Notebook + TV with the fake on both (one localStorage db); the TV page is tv.html. */
-async function twoWindows(context: BrowserContext, scores: number[], videoMs: number, extra: MockSpec = {}) {
+async function twoWindows(context: BrowserContext, scores: number[], videoMs: number, extra: MockSpec = {}, fake: FakeOptions = {}) {
   const main = await context.newPage();
   const tv = await context.newPage();
   // c3's melody, so the TV draws the note lane (R9).
   const references = [{ id: 7, songId: "c3", source: "midi" as const, status: "validated" as const, revision: 1, offsetMs: 0, notes: [{ startMs: 500, durMs: 400, midi: 60, lyric: null }] }];
-  await installFakeBackend(main, scores, { references });
-  await installFakeBackend(tv, scores, { references });
+  await installFakeBackend(main, scores, { references, ...fake });
+  await installFakeBackend(tv, scores, { references, ...fake });
   const errors = [await mockTauri(main, tvSpec(extra)), await mockTauri(tv, tvSpec(extra), { label: "tv" })];
   await main.goto("/");
   await nav(main, "Ajustes");
@@ -45,6 +45,9 @@ test("fluxo completo: Cantar no notebook toca na TV; pausar, continuar, encerrar
   const bar = main.getByRole("region", { name: "Controle da TV" });
   await expect(bar.getByText(/Na TV: Pôr do Sol em Óculos/)).toBeVisible({ timeout: 15_000 });
   await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
+  // QA Q4 (Law 16): the live region says song and phase; the running clock is beside it, not inside.
+  await expect(bar.getByRole("status")).toHaveText("Na TV: Pôr do Sol em Óculos — Tocando");
+  await expect(bar.getByText(/^\d+:\d\d de \d+:\d\d$/)).toBeVisible();
   await expect(tv.getByRole("button")).toHaveCount(0); // no controls on the TV
   // R9: the note lane spans the screen (a canvas with only left/right set shrank to height × 2).
   const lane = await tv.locator("canvas").first().boundingBox();
@@ -110,10 +113,74 @@ test("fila: quando o 1º termina, a TV mostra o resultado e o placar, depois o p
   await nav(main, "Fila");
   await main.getByRole("button", { name: /Cantar Pôr do Sol em Óculos, Ana/ }).click();
   await expect(tv.getByRole("region", { name: "Placar da noite" })).toBeVisible({ timeout: 20_000 }); // the video ends: result + night
+  // QA Q1: the result already locks the notebook (the TV is about to start the next one by itself)…
+  await expect(main.getByRole("button", { name: /Cantar Pôr do Sol em Óculos, Bia/ })).toBeDisabled();
   await expect(tv.getByText("Próximo: Bia — Pôr do Sol em Óculos")).toBeVisible({ timeout: 15_000 });
   await expect(tv.getByText(/Começa em \d+ s/)).toBeVisible();
+  // …and so does the countdown, with the bar saying so.
+  const bar = main.getByRole("region", { name: "Controle da TV" });
+  await expect(bar.getByRole("status")).toHaveText("Na TV: a próxima música da fila vai começar sozinha");
+  await expect(bar.getByText(/^Em \d+ s$/)).toBeVisible();
+  await expect(main.getByRole("button", { name: /Cantar Pôr do Sol em Óculos, Bia/ })).toBeDisabled();
   await expect.poll(async () => (await ipcCalls(tv, "start_queue_item")).length, { timeout: 15_000 }).toBe(1); // started by the TV
   await expect(tv.getByText("Carregando vídeo…").or(tv.locator("video"))).toBeAttached();
+  expect(pageErrors()).toEqual([]);
+});
+
+/** live.rs (QA Q1): a run belongs to the window that started it; the other window's start gets this `busy`. */
+const OTHER_SCREEN = "A outra tela está usando o microfone.";
+const holdRun = (page: Page) =>
+  withIpc(page, (ipc) => ipc.startPerformance({ songId: "c3", roundId: null, participantId: null }, () => {}).then(() => null), null);
+
+test("corrida: o notebook tem a execução e o start da TV perde; o notebook mostra o busy do Rust (QA Q1/Q9)", async ({ context }) => {
+  test.setTimeout(60_000);
+  const { main, tv, pageErrors } = await twoWindows(context, [70], 20_000);
+  await holdRun(main); // e.g. a leak test that started a moment before
+  await singOnTv(main, "Pôr do Sol em Óculos");
+  await expect(main.getByText(OTHER_SCREEN)).toBeVisible({ timeout: 15_000 });
+  await expect(tv.getByText(OTHER_SCREEN)).toBeVisible();
+  await expect(main.getByRole("region", { name: "Controle da TV" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Cantar", exact: true })).toBeEnabled(); // free again
+  expect(pageErrors()).toEqual([]);
+});
+
+test("corrida: a TV tem a execução antes do status chegar; vazamento, latência e captura cantada mostram o busy (QA Q1)", async ({ context }) => {
+  test.setTimeout(60_000);
+  const { main, tv, pageErrors } = await twoWindows(context, [70], 20_000);
+  await holdRun(tv); // the TV started; its status has not reached the notebook yet
+  await useSyntheticVideo(main, 3_000); // the leak test and the capture play the song's video
+  await nav(main, "Microfone");
+  await main.getByRole("button", { name: /Fazer teste|Testar de novo/ }).click();
+  await expect(main.getByText(OTHER_SCREEN)).toHaveCount(1);
+  await main.getByRole("button", { name: "Medir latência" }).click();
+  await expect(main.getByText(OTHER_SCREEN)).toHaveCount(2);
+
+  await nav(main, "Biblioteca");
+  await main.getByRole("button", { name: "Referência de Canção da Manhã" }).click();
+  await main.getByRole("button", { name: "Gravar cantando" }).click();
+  await main.getByRole("region", { name: "Gravar cantando" }).getByRole("button", { name: "Começar" }).click();
+  await expect(main.getByText(OTHER_SCREEN)).toBeVisible();
+  await expect(main.getByRole("region", { name: "Gravar cantando" }).getByText("Gravando notas")).toHaveCount(0);
+  expect((await ipcCalls(tv, "abort_performance")).length).toBe(0); // the TV's run was never touched
+  expect(pageErrors()).toEqual([]);
+});
+
+test("Preparar voz guia em andamento para quando a TV começa a cantar (QA Q10)", async ({ context }) => {
+  test.setTimeout(60_000);
+  const youtube = song("y1", "Ponte de Vidro", null, { referenceStatus: "validated", sourceUrl: "https://www.youtube.com/watch?v=pontedevidro1" });
+  const { main, tv, pageErrors } = await twoWindows(context, [70], 20_000, { list_songs: { ok: [...songs, youtube] } }, { tools: installedTools, generateStepMs: 2_000 });
+  await nav(main, "Biblioteca");
+  await main.getByRole("button", { name: "Detalhes de Ponte de Vidro" }).click();
+  const card = main.getByRole("region", { name: "Voz guia" });
+  await card.getByRole("button", { name: "Preparar voz guia" }).click();
+  await expect(card.getByRole("progressbar", { name: "Preparo da voz guia" })).toBeVisible();
+  await main.getByRole("button", { name: "Cantar", exact: true }).click(); // plays on the TV; the song page stays
+  await expect(card.getByText("A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas.")).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByRole("progressbar", { name: "Preparo da voz guia" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
+  await expect(card.getByText("A TV está cantando agora: espere a música acabar ou encerre pela barra da TV.")).toBeVisible();
+  expect((await ipcCalls(main, "cancel_generate_reference")).length).toBe(1);
+  expect((await ipcCalls(tv, "start_performance")).length).toBe(1);
   expect(pageErrors()).toEqual([]);
 });
 

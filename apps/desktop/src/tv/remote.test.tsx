@@ -72,7 +72,10 @@ describe("TV remote (SPEC-021 R8)", () => {
     act(() => status(playing));
     const bar = await screen.findByRole("region", { name: "Controle da TV" });
     expect(await within(bar).findByText("Na TV: Aquarela")).toBeInTheDocument();
-    expect(within(bar).getByRole("status")).toHaveTextContent("Tocando 1:05 de 3:05");
+    // Q4 (Law 16): the live region has the song and phase; the clock sits outside it.
+    expect(within(bar).getByRole("status")).toHaveTextContent("Na TV: Aquarela — Tocando");
+    expect(within(bar).getByRole("status")).not.toHaveTextContent("1:05");
+    expect(within(bar).getByText("1:05 de 3:05")).toBeInTheDocument();
     expect(within(bar).getByLabelText("72 pontos")).toBeInTheDocument();
     expect(screen.getByTestId("busy")).toHaveTextContent(TV_BUSY); // mic-heavy actions are off meanwhile
     expect(screen.getByRole("button", { name: "Fechar a tela da TV" })).toBeInTheDocument(); // a status = the TV is open
@@ -140,5 +143,50 @@ describe("TV remote (SPEC-021 R8)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Fechar a tela da TV" }));
     expect(ipc.closeTvWindow).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("button", { name: "Abrir na TV" })).toBeInTheDocument();
+  });
+
+  it("Q1: busy during the result and the countdown to the next queue item (Sair cancels it); free only between songs with nothing to start", async () => {
+    renderRemote();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    act(() => status({ ...playing, phase: "result", score: 81 }));
+    expect(screen.getByTestId("busy")).toHaveTextContent(TV_BUSY);
+
+    act(() => status({ ...playing, phase: "between", songId: null, countdownS: 7 }));
+    expect(screen.getByTestId("busy")).toHaveTextContent(TV_BUSY);
+    const bar = screen.getByRole("region", { name: "Controle da TV" });
+    expect(within(bar).getByRole("status")).toHaveTextContent("Na TV: a próxima música da fila vai começar sozinha");
+    expect(within(bar).getByText("Em 7 s")).toBeInTheDocument(); // outside the live region (Q4)
+    await userEvent.click(within(bar).getByRole("button", { name: "Sair" }));
+    expect(sent()).toEqual([{ type: "exit" }]);
+
+    act(() => status({ ...playing, phase: "between", songId: null, countdownS: null }));
+    expect(screen.getByTestId("busy")).toHaveTextContent("livre");
+    expect(screen.queryByRole("region", { name: "Controle da TV" })).toBeNull();
+  });
+
+  it("Q9 (Law 13): the TV failed to start and went back between songs: the notebook shows why, once", async () => {
+    renderRemote();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    act(() => status({ ...playing, phase: "countdown", timeMs: 0 }));
+    const reason = "O microfone não está disponível.";
+    act(() => status({ ...playing, phase: "between", songId: null, reason }));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    act(() => status({ ...playing, phase: "between", songId: null, reason })); // the same status again: no second toast
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+  });
+
+  it("Q5: a dragged slider keeps its value until the (late) status catches up", async () => {
+    renderRemote();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    act(() => status(playing));
+    const volume = await screen.findByRole("slider", { name: "Volume" });
+    fireEvent.change(volume, { target: { value: "0.5" } });
+    act(() => status(playing)); // a status from before the command: still 0.8
+    expect(volume).toHaveValue("0.5");
+    act(() => status({ ...playing, videoVolume: 0.5 }));
+    fireEvent.change(volume, { target: { value: "0.45" } });
+    fireEvent.change(volume, { target: { value: "0.4" } }); // faster than the status: steps from the dragged value
+    expect(sent().slice(-2)).toEqual([{ type: "volume", video: 0.45 }, { type: "volume", video: 0.4 }]);
+    expect(volume).toHaveValue("0.4");
   });
 });

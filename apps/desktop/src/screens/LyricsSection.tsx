@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { lyricTime, lyricsSourceText } from "../components/lyrics";
 import { Badge, Button, Card, Dialog, ErrorState, Input, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
 import {
+  cancelGenerateReference,
   fetchCaptions,
   findLyrics,
   generateLyrics,
@@ -18,6 +19,7 @@ import {
   type SongLyrics,
 } from "../lib/ipc";
 import { useNav } from "../nav";
+import { TV_STOPPED_JOB, useTv } from "../tv/remote";
 import { warn } from "../player/sync";
 import { withSongAudio } from "../songAudio";
 import { useAsync } from "../useAsync";
@@ -50,6 +52,18 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
   const [shiftMs, setShiftMs] = useState(String(SHIFT_DEFAULT_MS));
   const abort = useRef<AbortController | null>(null);
   const titleId = useId();
+  const tvBusy = useTv().busy; // SPEC-021 R8: separation + recognition compete with the TV's run for the CPU
+  const job = useRef<{ started: boolean; stopped: boolean } | null>(null);
+
+  // Q10: the TV started singing during "Gerar da voz": cancel it (the Rust job only once it started).
+  useEffect(() => {
+    const j = job.current;
+    if (!tvBusy || !j) return;
+    j.stopped = true;
+    abort.current?.abort();
+    if (j.started) cancelGenerateReference().catch(warn("cancel_generate_reference")); // same job slot as the reference
+    toast(TV_STOPPED_JOB, "error");
+  }, [tvBusy]);
 
   useEffect(() => {
     const off = onLyricsChanged((id) => id === song.id && reload()); // e.g. the queue job found lyrics
@@ -70,7 +84,7 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
       setDialog(null);
       reload();
     } catch (e) {
-      toast(errorMessage(e), "error");
+      if (!job.current?.stopped) toast(errorMessage(e), "error"); // stopped for the TV: already said
     } finally {
       setBusy(null);
     }
@@ -91,16 +105,24 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
       return navigate({ name: "settings", section: "autoReference" });
     }
     abort.current = new AbortController();
+    const j = { started: false, stopped: false };
+    job.current = j;
     setGen({ stage: "extracting" });
     void run(
       "generate",
       () =>
-        withSongAudio(song, (token) => generateLyrics(song.id, token, (p) => setGen(p)), {
-          signal: abort.current?.signal,
-          onExtract: () => setGen({ stage: "extracting" }),
-        }).finally(() => setGen(null)),
+        withSongAudio(
+          song,
+          (token) => {
+            j.started = true;
+            return generateLyrics(song.id, token, (p) => setGen(p));
+          },
+          { signal: abort.current?.signal, onExtract: () => setGen({ stage: "extracting" }) },
+        ).finally(() => setGen(null)),
       (l) => (l ? "Letra gerada da voz da música. Confira o texto e o tempo." : "Não deu para reconhecer a letra na voz desta música."),
-    );
+    ).finally(() => {
+      if (job.current === j) job.current = null;
+    });
   };
 
   return (
@@ -203,7 +225,7 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
         {/* YouTube files keep only the instrumental after preparation: their lyrics from the voice come from the queue job.
             ponytail: hidden until v0.4.0 stores the guide vocal. */}
         {!song.sourceUrl && (
-          <Button disabled={busy != null} onClick={generate}>
+          <Button disabled={busy != null || !!tvBusy} onClick={generate}>
             Gerar da voz
           </Button>
         )}
@@ -211,6 +233,7 @@ export function LyricsSection({ song, settings }: { song: Song; settings: Pick<A
           {active ? "Editar" : "Colar letra"}
         </Button>
       </div>
+      {tvBusy && !song.sourceUrl && <p className="text-sm text-warning">{tvBusy}</p>}
       {gen && (
         <div role="status" className="flex flex-col gap-2">
           <p>{stageText[gen.stage]}</p>
