@@ -147,12 +147,31 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
   const validate = (r: MelodyReference) =>
     run(
       async () => {
-        if (edited) await setReferenceNotes(r.id, edited); // T-022-30: the deleted stretches go first
-        if (dirty) {
-          await setReferenceOffset(r.id, offset);
-          void reloadSong();
+        let saved = false;
+        try {
+          if (edited) {
+            await setReferenceNotes(r.id, edited); // T-022-30: the deleted stretches go first
+            saved = true;
+          }
+          if (dirty) {
+            await setReferenceOffset(r.id, offset);
+            saved = true;
+            void reloadSong();
+          }
+          return await setReferenceStatus(r.id, "validated");
+        } catch (e) {
+          // Failed midway (T-022-32 review): what was saved is in the database; show that, not the state before.
+          if (saved) {
+            const fresh = await getReference(r.songId).catch(() => null);
+            if (fresh) {
+              setRef(fresh);
+              setOffset(fresh.offsetMs);
+              setEdited(null);
+              setUndo([]);
+            }
+          }
+          throw e;
         }
-        return setReferenceStatus(r.id, "validated");
       },
       `${dirty && edited ? "Atraso e notas salvos" : dirty ? "Atraso salvo" : edited ? "Notas salvas" : "Referência validada"}${dirty || edited ? " e referência validada" : ""}: as apresentações valem ranking.`,
     );

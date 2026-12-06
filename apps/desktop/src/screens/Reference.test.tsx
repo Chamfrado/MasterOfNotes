@@ -635,5 +635,22 @@ describe("Apagar notas de um trecho (T-022-30)", () => {
     expect(vi.mocked(ipc.setReferenceNotes).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(ipc.setReferenceStatus).mock.invocationCallOrder[0]);
     expect(await screen.findByText("Notas salvas e referência validada: as apresentações valem ranking.")).toBeInTheDocument();
   });
+
+  it("validation failing after the notes were saved shows what is in the database (no stale badge, nothing pending)", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValueOnce(ref({ notes: four, status: "validated" }));
+    vi.mocked(ipc.setReferenceNotes).mockImplementation((_id, notes) => Promise.resolve(ref({ notes, revision: 2, status: "experimental" })));
+    vi.mocked(ipc.setReferenceStatus).mockRejectedValue({ code: "io", message: "Não foi possível gravar agora." });
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ notes: four.slice(1), revision: 2, status: "experimental" })); // what Rust kept
+    renderRef();
+    await screen.findByRole("heading", { name: "Apagar notas de um trecho" });
+    expect(screen.getByText("Referência validada")).toBeInTheDocument();
+    await markStretch(1.0, 1.5);
+    await userEvent.click(screen.getByRole("button", { name: "Apagar notas deste trecho" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: /^Apagar 1 nota/ })).getByRole("button", { name: "Apagar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Validar alinhamento" }));
+    expect(await screen.findByText("Não foi possível gravar agora.")).toBeInTheDocument();
+    expect(await screen.findByText("Referência a conferir")).toBeInTheDocument(); // the database's state, not the old badge
+    expect(screen.queryByText(/nota apagada/)).toBeNull(); // the notes are saved: nothing pending
+  });
 });
 
