@@ -140,7 +140,11 @@ const screens: ScreenDef[] = [
       await p.getByRole("button", { name: "Pausar" }).click({ timeout: 10_000 });
       await expect(p.getByRole("button", { name: "Continuar" })).toBeVisible();
     },
-    backTo: libraryVisible,
+    // UX-03 (T-022-05): mid-song, Esc asks before discarding the run.
+    backTo: async (p) => {
+      await p.getByRole("dialog", { name: "Sair sem salvar?" }).getByRole("button", { name: "Sair sem salvar" }).click();
+      await libraryVisible(p);
+    },
   },
   {
     name: "Resultado",
@@ -340,7 +344,7 @@ const countTabbable = (page: Page) =>
   page.evaluate(
     () =>
       // A modal dialog makes the rest of the page inert without marking it, so count only inside it.
-      [...(document.querySelector("dialog:modal") ?? document).querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, video[controls], audio[controls], [tabindex]")].filter(
+      [...(document.querySelector("dialog:modal") ?? document).querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, video[controls], audio[controls], [tabindex]")].filter(
         (el) =>
           el.tabIndex >= 0 &&
           !(el as HTMLButtonElement).disabled &&

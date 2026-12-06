@@ -154,8 +154,10 @@ test("Ajustes: aceite obrigatório, arquivo desconhecido recusado, instala, sobr
   const section = page.locator("div").filter({ has: page.getByRole("heading", { level: 2, name: "Referência automática" }) }).last();
   await expect(section.getByText(knownModel.name)).toBeVisible();
   await expect(section.getByText(`Licença: ${knownModel.license}`)).toBeVisible();
+  // UX-06 (T-022-05): numbered steps; the file name and hash behind "Detalhes técnicos".
+  await expect(section.getByText("1. Leia a página do projeto (créditos e termos).")).toBeVisible();
+  await section.getByText("Detalhes técnicos").click();
   await expect(section.getByText(`Arquivo ${knownModel.fileName} · SHA-256 ${knownModel.id}`)).toBeVisible();
-  await expect(section.getByText("Leia a página do projeto antes de baixar.")).toBeVisible();
   // Project page first (terms, credits), then the file itself: two distinct links.
   await section.getByRole("button", { name: "Abrir página do projeto" }).click();
   await section.getByRole("button", { name: "Baixar o arquivo do modelo" }).click();
@@ -186,11 +188,12 @@ test("Ajustes: aceite obrigatório, arquivo desconhecido recusado, instala, sobr
   expect(pageErrors).toEqual([]);
 });
 
-test("Gerar sem modelo leva a Ajustes, com o foco no título da seção", async ({ page }) => {
+test("Gerar sem modelo: o cartão explica no lugar; 'Instalar o modelo' leva a Ajustes, com o foco no título da seção", async ({ page }) => {
   const { pageErrors } = await openApp(page);
   await openReference(page, "Canção da Manhã");
-  await page.getByRole("button", { name: "Gerar automaticamente" }).click();
-  await expect(page.getByText("Instale um modelo de separação de voz para gerar a referência automaticamente.")).toBeVisible();
+  // UX-06 (T-022-05): said where the user is, instead of a toast and a jump to Ajustes.
+  await expect(page.getByText(/^Para gerar, o app precisa de um modelo de separação de voz/)).toBeVisible();
+  await page.getByRole("button", { name: "Instalar o modelo" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Referência automática" })).toBeFocused();
   expect(await ipcCalls(page, "generate_reference")).toEqual([]);
   expect(pageErrors).toEqual([]);
