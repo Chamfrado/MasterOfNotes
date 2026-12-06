@@ -399,6 +399,7 @@ export const generateReference = (songId: string, audioToken: string, onProgress
   ch.onmessage = onProgress;
   return invoke<AutoReferenceOutcome>("generate_reference", { songId, audioToken, onProgress: ch });
 };
+/** Cancels the running analysis job: generateReference, generateLyrics or prepareGuideVocal (one shared slot). */
 export const cancelGenerateReference = () => invoke<void>("cancel_generate_reference");
 
 export interface AlignProposal {
@@ -665,7 +666,8 @@ export interface GuideVocalProgress {
 }
 /** AAC (.m4a) bytes, to play from a Blob URL in a hidden <audio> synced to the video. */
 export const getGuideVocal = (songId: string) => invoke<ArrayBuffer>("get_guide_vocal", { songId });
-/** Library songs: `audioToken` from uploadSongAudio. YouTube songs: null (the app downloads the source again). Returns the updated song. */
+/** Library songs: `audioToken` from uploadSongAudio. YouTube songs: null (the app downloads the source again). Returns the updated song.
+ * Same job slot as generateReference/generateLyrics: cancel with cancelGenerateReference (rejects with `cancelled`). */
 export const prepareGuideVocal = (songId: string, audioToken: string | null, onProgress: (p: GuideVocalProgress) => void) => {
   const ch = new Channel<GuideVocalProgress>();
   ch.onmessage = onProgress;
