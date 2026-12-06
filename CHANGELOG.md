@@ -41,6 +41,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - **Acessibilidade:** correções de foco, rótulos e ordem de navegação pelo teclado nas telas novas. Com a Tela da TV aberta, um atalho no começo de cada tela leva direto ao controle da TV, e a contagem para a próxima música é anunciada uma vez só, sem repetir cada segundo.
 - **Voz guia de clipe:** nas músicas do YouTube de karaokê preparadas com o clipe oficial, ajustar à mão o **atraso das notas** agora leva a voz guia junto. Antes, ela ficava fora do tempo das notas.
 
+### Celular (pedidos pela fila)
+- O celular mostra no alto onde a pessoa está na fila ("É a sua vez", "a sua música é a próxima", "faltam N músicas antes"), e os pedidos dela vêm marcados com (você).
+- A resposta a um pedido aparece num aviso com a posição na fila ("Pronto! <nome> entrou na fila, na 4ª posição.").
+- Sem conexão com o computador, a página diz o que conferir (mesmo Wi-Fi, app aberto), mostra de quanto tempo atrás é a fila na tela e desativa o formulário até voltar.
+- Os pedidos não ficam mais travados quando o computador dorme ou some da rede: desistem em 10 segundos.
+- A página explica onde achar o QR code (tela Fila do computador ou a TV, entre as músicas) e que basta escanear de novo se foi fechada ou se o código mudou.
+- As janelas da página têm um botão ✕ "Fechar". Esc num campo de busca preenchido também fecha a janela, e o teclado do celular fecha depois de uma busca.
+- O selo "Na fila de preparo" passou a se chamar "Esperando o preparo".
+- Um pedido que falhou avisa que só se resolve no computador ("Peça a quem está no computador.").
+
 ### Segurança
 - **A janela da TV ficou com menos poderes:**
   - ela só alcança os comandos de que precisa para tocar, mostrar e salvar a apresentação;

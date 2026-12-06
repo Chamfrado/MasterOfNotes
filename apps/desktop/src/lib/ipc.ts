@@ -169,6 +169,12 @@ export const importReference = (songId: string, filePath: string, midiTrack: num
   invoke<MelodyReference>("import_reference", { songId, filePath, midiTrack });
 export const setReferenceOffset = (referenceId: number, offsetMs: number) =>
   invoke<MelodyReference>("set_reference_offset", { referenceId, offsetMs });
+/** SPEC-022 T-022-30: replaces the notes after a manual edit (e.g. a deleted stretch). Same rules as setReferenceOffset:
+ * revision + 1, status back to "experimental"; offsetMs/source/voiceLevelDb unchanged; never touches lyrics or the guide vocal.
+ * Notes in reference time (before offsetMs), sorted by startMs; validated like the JSON import, at least 3 notes.
+ * Errors: not_found, invalid_reference. Not available to the TV window. */
+export const setReferenceNotes = (referenceId: number, notes: RefNote[]) =>
+  invoke<MelodyReference>("set_reference_notes", { referenceId, notes });
 /** User confirmed alignment by ear/eye. Only validated references allow competitive scores. */
 export const setReferenceStatus = (referenceId: number, status: "experimental" | "validated" | "invalid") =>
   invoke<MelodyReference>("set_reference_status", { referenceId, status });

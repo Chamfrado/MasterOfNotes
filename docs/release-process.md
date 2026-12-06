@@ -31,7 +31,7 @@ Dono: coordenador (Agente 0). Vale para toda versão publicada.
    - mesma versão no `latest.json`, em `apps/desktop/package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, no título do CHANGELOG e no nome do instalador;
    - URL e assinatura do `latest.json` batendo com os arquivos;
    - assinatura minisign válida da chave do app (`09C130B69909F3B7`, lida do `pubkey` do `tauri.conf.json`);
-   - dentro do instalador (aberto com o 7-Zip, sem executar), o `onnxruntime.dll` com o SHA-256 fixado em `fetch-onnxruntime.mjs` e o `THIRD-PARTY-NOTICES.txt` não vazio.
+   - dentro do instalador (aberto com o 7-Zip, sem executar), o `onnxruntime.dll` com o SHA-256 fixado em `fetch-onnxruntime.mjs` e o `THIRD-PARTY-NOTICES.txt` não vazio; e o instalador contém só o app, os 2 recursos e os plugins do NSIS, sem nenhuma chave privada.
 
    Apague a pasta temporária no fim. Requisitos: Node ≥ 22 e 7-Zip (no PATH, em `SEVEN_ZIP` ou na pasta padrão). Passos só do release (`.github/workflows/release.yml` + `.github/tauri-release.conf.json`): `apps/desktop/src-tauri/scripts/fetch-onnxruntime.mjs` baixa a DLL do ONNX Runtime com SHA-256 fixado e `gen-notices.mjs` (mesma pasta) gera o `THIRD-PARTY-NOTICES.txt` completo; os dois vão para dentro do instalador.
 10. **Publicação como release normal** (`--latest`), com notas = CHANGELOG + "como instalar/atualizar"; depois, endpoint `releases/latest/download/latest.json` = 200 com a versão nova.
