@@ -920,6 +920,33 @@ mod tests {
     }
 
     #[test]
+    fn octave_flips_between_unvoiced_frames_cost_nothing() {
+        // T-022-34: a detector flipping octave frame to frame with unvoiced frames between
+        // (breathy voice in a small room, pitch-robustness.md T-022-28) leaves median windows
+        // with an even number of values an octave apart; unfolded, their middle is a tritone off.
+        let r = reference(&[(500, 1000, 60.0), (2000, 1000, 64.0)]);
+        let sing = |flip: f64| {
+            move |t: f64| {
+                let m = if within(t, 500.0, 1500.0) {
+                    60.0
+                } else if within(t, 2000.0, 3000.0) {
+                    64.0
+                } else {
+                    return None;
+                };
+                match (t / 10.0) as u32 % 3 {
+                    0 => Some(m),
+                    1 => Some(m - flip),
+                    _ => None,
+                }
+            }
+        };
+        let same = run(&r, Difficulty::Normal, 3500, sing(0.0));
+        let flipping = run(&r, Difficulty::Normal, 3500, sing(12.0));
+        assert_eq!(same.score, flipping.score, "{same:?} vs {flipping:?}");
+    }
+
+    #[test]
     fn cents_fold_octaves_into_half_open_range() {
         assert!((cents(69.0, 69.0)).abs() < 1e-9);
         assert!((cents(57.0, 69.0)).abs() < 1e-9); // octave below

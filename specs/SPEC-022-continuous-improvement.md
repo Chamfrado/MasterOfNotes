@@ -255,4 +255,10 @@ Vale para a UI, as mensagens do Rust e o guia:
     - `lib.rs`: `no_frame_spans_a_gap_and_numbering_continues_after_it`;
     - 6 mutações, todas pegas.
   - **Microfone real** (`#[ignore]`): sob carga, preencheu 5,2 / 1,7 / 10,4 ms, e a lacuna voltou a ~0 depois. Sem carga, 4 rodadas sem preenchimento. Marcas no anel = amostras preenchidas = `dropped`.
+- 2026-12-06, Agente 2: T-022-34 em `review` (`agent-2/improve-range`, sobre `agent-2/improve-noalloc`). Extremos de tessitura de ponta a ponta (análise → Scorer Normal), detalhes em `docs/testing/scoring-accuracy.md`.
+  - **Canto perfeito em qualquer oitava:** ≥ 98 em todos os casos. Baixo E2–A2 contra música 2 e 3 oitavas acima: 99,8. Soprano C5–C6 contra música 2 e 3 oitavas abaixo: 100. Troca de registro na frase ou no meio da nota, e falsete: 99,3–100.
+  - **Alternar de oitava a cada 150 ms:** 96,7–99,1, meta ≥ 95 (é gesto, não canto numa oitava).
+  - **Trapaça:** a sirene de 3 oitavas tira ≤ 2,1, e a nota fixa pulando oitavas fica ≤ 22, o mesmo teto da nota fixa do A5.
+  - **Sem correção:** nada errou, `ALGORITHM_VERSION` 6.
+  - **Teste de unidade novo:** prende a dobra de oitava da mediana, que o teste de ponta a ponta não pegava (mutação).
 
