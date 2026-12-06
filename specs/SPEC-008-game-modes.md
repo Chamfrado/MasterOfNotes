@@ -4,7 +4,7 @@ Contrato: [contracts.md §2.3](../docs/architecture/contracts.md#23-game-agente-
 
 ## SPEC
 - **Solo**: 1 música, nome opcional; sessão `solo` com 1 rodada; resultado com métricas e comparação com recordes; "Repetir".
-- **Festa**: nome; ≥ 2 participantes; ≥ 1 música; ordem manual ou sorteada (seed salva → reproduzível); rodadas (participante, música); ranking parcial após cada rodada com **total e média**; classificação por **média** entre elegíveis (`rounds ≥ minRounds`; padrão = menor nº de rodadas atribuídas a um participante); desempate por total e depois ordem de cadastro; vencedor ao final; festa `active` pode ser retomada após fechar o app.
+- **Festa**: nome; ≥ 2 participantes; ≥ 1 música; ordem manual ou sorteada (seed salva → reproduzível); rodadas (participante, música); ranking parcial após cada rodada com **total e média**; classificação por **média exibida** (arredondada a 0,1, meio para cima) entre elegíveis (`rounds ≥ minRounds`; padrão = menor nº de rodadas atribuídas a um participante); médias iguais na tela empatam e o desempate vai para o total e depois para a ordem de cadastro, igual ao Duelo e ao placar da noite. Somas exatas em décimos: a ordem das rodadas não altera a classificação. `Standing.average` traz a média já arredondada (T-022-22); vencedor ao final; festa `active` pode ser retomada após fechar o app.
 - **Duelo**: 2 participantes, mesma música, apresentações separadas, tela de confronto; comparação só com a mesma `CompatKey`, senão erro explícito.
 - **Desafio**: fila de músicas, nº de rodadas, meta de pontuação média; progresso, sucesso/falha.
 - Rodada só fica `completed` com performance competitiva. Festa/Duelo/Desafio só aceitam músicas com referência `validated` (UI explica por quê).

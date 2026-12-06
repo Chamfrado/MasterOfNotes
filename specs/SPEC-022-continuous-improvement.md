@@ -41,7 +41,8 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | done |
 | T-022-20 | **Voz guia e separação com voz real:** acapellas CC + mistura sintética (acompanhamento gerado em código). Medir notas falsas do vazamento de instrumento no "Gerar da voz"/`transcribe` e a deriva do guia AAC em 4 min contra o vídeo (meta ≤ 30 ms). Corrigir pela causa só se errar, sem regressão no banco de robustez. | Agente 2 | todo |
 | T-022-21 | **Guia × mensagens de erro novas:** para `disk_full`, `db_corrupt` (cópia `bak-vN`), `song_file_missing` e as variantes do `analysis_failed`, o cap. 13 explica o que fazer com o texto exato do Rust; depois, revisar o cap. 13 pela ótica de quem busca o texto da mensagem. | Agente 5 | done |
-| T-022-22 | **Duelo, Festa e placar da noite com o v6:** desempates, médias e placar justos e determinísticos (empate exato, treino misturado na rodada, partida que atravessa a atualização com notas v5 + v6). Testar o que faltar; corrigir só se errar. | Agente 4 | review |
+| T-022-22 | **Duelo, Festa e placar da noite com o v6:** desempates, médias e placar justos e determinísticos (empate exato, treino misturado na rodada, partida que atravessa a atualização com notas v5 + v6). Testar o que faltar; corrigir só se errar. | Agente 4 | done |
+| T-022-23 | **Conferência do release por script** (`apps/desktop/src-tauri/scripts/verify-release.mjs`): arquivos, versões, `latest.json`, assinatura minisign real e conteúdo do instalador (7-Zip, sem executar); portão 9 do `release-process.md`. | Agente 1 | done |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -195,3 +196,4 @@ Vale para a UI, as mensagens do Rust e o guia:
     - o Duelo com v5 de um lado e v6 do outro fica sem vencedor (incompatível);
     - a Festa soma as duas versões e o placar da noite mistura as duas, como diz o CHANGELOG.
   - **Testes novos:** `duel_across_algorithm_versions_is_incompatible` e `training_runs_and_games_across_the_update`.
+- 2026-12-06 — Agente 0: integrados o watcher que se rearma e o audit do src-tauri (A1, 60042e1), o script de conferência do release (A1, T-022-23, 19/19 na v0.4.0), a Festa com soma exata e média exibida (A4, T-022-22; SPEC-008 atualizada) e a passada de leitura do guia (A5). Gate anterior (fc0c960): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped.
