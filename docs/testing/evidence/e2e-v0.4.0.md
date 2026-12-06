@@ -71,7 +71,7 @@
 | ID | Severidade | Achado | Estado |
 |---|---|---|---|
 | E1 | MÉDIO | **A faixa das notas ficava estreita** (292×238 na TV de 1920×1080): o `<canvas>` com só `left/right` não estica. Achado pelo Agente 5 nas capturas e confirmado aqui. | ✅ Corrigido em af8fb0e (largura explícita), com teste no `tv.e2e` (largura > 80% da tela). |
-| E2 | BAIXO | No painel completo, o nome grande da nota (`PitchIndicator`, ex. "Sol4") fica por cima da faixa das notas, agora que ela ocupa a largura toda (captura `tv-cantando`). | ⏳ Para o QA da v0.4.0. |
+| E2 | BAIXO | Na captura `tv-cantando`, um "Sol4" grande aparece por cima da faixa das notas. O QA mostrou que ele vem do vídeo sintético de teste, visto através do fundo translúcido da faixa, e não do `PitchIndicator`. Há um risco menor e real: a faixa em `top-[22%]` pode encostar na faixa de cima em telas largas ou com Texto grande. | ⏳ QA v0.4.0 Q8. |
 | E3 | INFO | A latência absoluta do build debug (p95 ~103 ms) passa da meta, mas o release fica bem abaixo. A meta vale para o release, como na medição da v0.1. | — |
 
 ## Não exercitado
