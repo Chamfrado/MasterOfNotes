@@ -1,6 +1,6 @@
 // SPEC-021 R8: the main window as the TV's remote control: TV state for every screen (useTv), the fixed remote bar,
 // and Ajustes → "Tela da TV".
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScoreBadge } from "../components/game";
 import { Button, Card, Dialog, errorMessage, useToast } from "../components/ui";
 import {
@@ -21,21 +21,30 @@ import { warn } from "../player/sync";
 
 export const TV_BUSY = "A TV está cantando agora: espere a música acabar ou encerre pela barra da TV.";
 export const TV_CLOSED = "A tela da TV foi fechada; a música foi interrompida.";
+/** Q10: a voice job (separation/ffmpeg/recognition) running when the TV starts singing is cancelled (SPEC-021 R8). */
+export const TV_STOPPED_JOB = "A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas.";
 
 export interface Tv {
   open: boolean;
-  status: TvStatus | null;
-  /** Why mic- or CPU-heavy actions are off right now (the TV is singing), else null. */
+  /** Why mic- or CPU-heavy actions are off right now (the TV is singing, showing a result or about to start), else null. */
   busy: string | null;
+  /** The remote bar is up (the TV is not between songs). */
+  bar: boolean;
   openTv: () => Promise<void>;
   closeTv: () => Promise<void>;
   send: (c: TvCommand) => void;
 }
-const closedTv: Tv = { open: false, status: null, busy: null, openTv: async () => {}, closeTv: async () => {}, send: () => {} };
+const closedTv: Tv = { open: false, busy: null, bar: false, openTv: async () => {}, closeTv: async () => {}, send: () => {} };
 const TvContext = createContext<Tv>(closedTv);
+/** Changes only on open/close and phase changes: screens read this one. */
 export const useTv = () => useContext(TvContext);
+const TvStatusContext = createContext<TvStatus | null>(null);
+/** The TV's ~4 Hz status (Q17a: only the remote bar re-renders with it, not the whole screen). */
+export const useTvStatus = () => useContext(TvStatusContext);
 
 const SINGING: TvStatus["phase"][] = ["countdown", "playing", "paused", "analyzing"];
+/** Q1: busy unless the TV is between songs with nothing about to start (a result can lead to the next queue item). */
+const occupied = (s: TvStatus) => s.phase !== "between" || s.countdownS != null;
 
 export function TvProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
@@ -44,16 +53,22 @@ export function TvProvider({ children }: { children: ReactNode }) {
   const singing = open && status != null && SINGING.includes(status.phase);
   const singingRef = useRef(singing);
   singingRef.current = singing;
+  const last = useRef<TvStatus | null>(null);
 
   useEffect(() => {
     tvWindowOpen().then(setOpen, warn("tv_window_open"));
     const offs = [
       onTvStatus((s) => {
+        // Q9 (Law 13): the TV failed to start (codec, mic, busy run…) and went back between songs: say it here too.
+        const prev = last.current;
+        if (s.phase === "between" && s.reason && (prev?.phase !== "between" || prev.reason !== s.reason)) toast(s.reason, "error");
+        last.current = s;
         setOpen(true);
         setStatus(s);
       }),
       onTvClosed(() => {
         if (singingRef.current) toast(TV_CLOSED, "error");
+        last.current = null;
         setOpen(false);
         setStatus(null);
       }),
@@ -76,7 +91,14 @@ export function TvProvider({ children }: { children: ReactNode }) {
   }, []);
   const send = useCallback((c: TvCommand) => void sendTvCommand(c).catch(warn("tv://command")), []);
 
-  return <TvContext.Provider value={{ open, status, busy: singing ? TV_BUSY : null, openTv, closeTv, send }}>{children}</TvContext.Provider>;
+  const busy = open && status != null && occupied(status) ? TV_BUSY : null;
+  const bar = busy != null; // also during the countdown to the next queue item ("Sair" cancels it)
+  const tv = useMemo<Tv>(() => ({ open, busy, bar, openTv, closeTv, send }), [open, busy, bar, openTv, closeTv, send]);
+  return (
+    <TvContext.Provider value={tv}>
+      <TvStatusContext.Provider value={open ? status : null}>{children}</TvStatusContext.Provider>
+    </TvContext.Provider>
+  );
 }
 
 const phaseText: Record<TvStatus["phase"], string> = {
@@ -90,14 +112,31 @@ const phaseText: Record<TvStatus["phase"], string> = {
 
 /** R8: fixed at the bottom while the TV is not between songs; the notebook keeps navigating freely. */
 export function RemoteBar() {
-  const { open, status, send } = useTv();
+  const { open, send } = useTv();
+  const status = useTvStatus();
   const [songs, setSongs] = useState<Song[]>([]);
   const [pendingGuide, setPendingGuide] = useState<number | null>(null);
   const songId = status?.songId ?? null;
   useEffect(() => {
     if (songId && !songs.some((s) => s.id === songId)) listSongs().then(setSongs, warn("list_songs"));
   }, [songId]);
-  if (!open || !status || status.phase === "between") return null;
+  if (!open || !status || (status.phase === "between" && status.countdownS == null)) return null;
+  if (status.phase === "between")
+    return (
+      <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
+          <div className="min-w-48 flex-1">
+            <p role="status" className="font-semibold">
+              Na TV: a próxima música da fila vai começar sozinha
+            </p>
+            <p className="text-sm text-muted tabular-nums">Em {status.countdownS} s</p>
+          </div>
+          <Button variant="ghost" onClick={() => send({ type: "exit" })}>
+            Sair
+          </Button>
+        </div>
+      </section>
+    );
   const song = songs.find((s) => s.id === songId);
   const live = status.phase === "playing" || status.phase === "paused";
   const changeGuide = (value: number) => {
@@ -109,48 +148,27 @@ export function RemoteBar() {
   return (
     <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
-        <p role="status" className="min-w-48 flex-1">
-          <span className="font-semibold">Na TV: {title}</span>{" "}
-          <span className="text-muted">
-            — {phaseText[status.phase]}
-            {live && ` ${clock(status.timeMs / 1000)}${status.durationMs ? ` de ${clock(status.durationMs / 1000)}` : ""}`}
-          </span>
-          {!status.competitive && status.reason && <span className="block text-sm text-warning">{status.reason}</span>}
-        </p>
+        <div className="min-w-48 flex-1">
+          {/* Q4 (Law 16): the live region announces song, phase and training reason only, never the clock. */}
+          <p role="status">
+            <span className="font-semibold">Na TV: {title}</span> <span className="text-muted">— {phaseText[status.phase]}</span>
+            {!status.competitive && status.reason && <span className="block text-sm text-warning">{status.reason}</span>}
+          </p>
+          {live && (
+            <p className="text-sm text-muted tabular-nums">
+              {clock(status.timeMs / 1000)}
+              {status.durationMs ? ` de ${clock(status.durationMs / 1000)}` : ""}
+            </p>
+          )}
+        </div>
         {status.score != null && <ScoreBadge score={status.score} competitive={status.competitive} />}
         {live && (
           <>
             <Button variant="primary" onClick={() => send({ type: status.phase === "playing" ? "pause" : "resume" })}>
               {status.phase === "playing" ? "Pausar" : "Continuar"}
             </Button>
-            <label className="flex items-center gap-2">
-              <span className="text-sm text-muted">Volume</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={status.videoVolume}
-                aria-valuetext={`${Math.round(status.videoVolume * 100)}%`}
-                onChange={(e) => send({ type: "volume", video: Number(e.currentTarget.value) })}
-                className="h-12 w-28 cursor-pointer"
-              />
-            </label>
-            {song?.guideOffsetMs != null && (
-              <label className="flex items-center gap-2">
-                <span className="text-sm text-muted">Voz guia</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={status.guideVolume}
-                  aria-valuetext={`${Math.round(status.guideVolume * 100)}%`}
-                  onChange={(e) => changeGuide(Number(e.currentTarget.value))}
-                  className="h-12 w-28 cursor-pointer"
-                />
-              </label>
-            )}
+            <RemoteSlider label="Volume" value={status.videoVolume} onChange={(v) => send({ type: "volume", video: v })} />
+            {song?.guideOffsetMs != null && <RemoteSlider label="Voz guia" value={status.guideVolume} onChange={changeGuide} />}
             <Button onClick={() => send({ type: "overlay" })}>Painel</Button>
             <Button onClick={() => send({ type: "end" })}>Encerrar</Button>
             <Button onClick={() => send({ type: "skip" })}>Pular</Button>
@@ -181,6 +199,38 @@ export function RemoteBar() {
         </div>
       </Dialog>
     </section>
+  );
+}
+
+/**
+ * Q5: a slider over the TV's (≤ 250 ms late) status keeps the dragged value locally until the status catches up
+ * (or focus leaves, e.g. the guide confirmation dialog), so it neither flickers nor steps from a stale value.
+ */
+function RemoteSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  useEffect(() => {
+    if (drag != null && Math.abs(drag - value) < 1e-6) setDrag(null);
+  }, [value]);
+  const shown = drag ?? value;
+  return (
+    <label className="flex items-center gap-2">
+      <span className="text-sm text-muted">{label}</span>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        value={shown}
+        aria-valuetext={`${Math.round(shown * 100)}%`}
+        onChange={(e) => {
+          const v = Number(e.currentTarget.value);
+          setDrag(v);
+          onChange(v);
+        }}
+        onBlur={() => setDrag(null)}
+        className="h-12 w-28 cursor-pointer"
+      />
+    </label>
   );
 }
 

@@ -122,8 +122,8 @@ function Tv({ settings, songs, onSongs }: { settings: AppSettings; songs: Song[]
       case "play":
         if (v.kind !== "singing") void play(c.songId, c.round); // the notebook blocks "Cantar" while the TV sings
         return;
-      case "exit": // discard (Stage unmount aborts) and stay between songs
-        if (v.kind !== "between") setView({ kind: "between", countdown: false });
+      case "exit": // discard (Stage unmount aborts) and stay between songs; between songs it cancels the countdown
+        if (v.kind !== "between" || v.countdown) setView({ kind: "between", countdown: false });
         return;
       case "skip": {
         // Discard, mark the queue item skipped, and count down to the next one.
@@ -168,9 +168,15 @@ function Tv({ settings, songs, onSongs }: { settings: AppSettings; songs: Song[]
     [view],
   );
 
-  // Phase changes outside the Stage: between songs and the result (once, with the outcome).
+  // Between songs, Between reports (with the countdown, every second); the result once, with the outcome.
+  const onBetween = useCallback(
+    (countdownS: number | null) => {
+      const v = viewRef.current;
+      status({ phase: "between", reason: v.kind === "between" ? (v.notice ?? null) : null, countdownS });
+    },
+    [status],
+  );
   useEffect(() => {
-    if (view.kind === "between") status({ phase: "between", reason: view.notice ?? null });
     if (view.kind === "result")
       status({ phase: "result", outcome: view.outcome, score: view.outcome.result?.score ?? null, competitive: view.outcome.competitive, reason: view.outcome.reason ?? null });
   }, [view, status]);
@@ -192,7 +198,7 @@ function Tv({ settings, songs, onSongs }: { settings: AppSettings; songs: Song[]
     );
   }
   if (view.kind === "result") return <TvResult outcome={view.outcome} song={songs.find((s) => s.id === view.songId)} queue={!!view.round?.queue} />;
-  return <Between countdown={view.countdown} notice={view.notice ?? null} onPlay={play} />;
+  return <Between countdown={view.countdown} notice={view.notice ?? null} onPlay={play} onStatus={onBetween} />;
 }
 
 /** R7 result: the score, display only (no buttons), plus the night scoreboard in queue mode. */
@@ -219,29 +225,50 @@ function TvResult({ outcome, song, queue }: { outcome: PerformanceOutcome; song?
 }
 
 /** R7 between songs: who's next, the 10 s countdown and auto start (after a queue song), the night, the phone QR. */
-function Between({ countdown, notice, onPlay }: { countdown: boolean; notice: string | null; onPlay: (songId: string, round: RoundContext) => void }) {
+function Between({
+  countdown,
+  notice,
+  onPlay,
+  onStatus,
+}: {
+  countdown: boolean;
+  notice: string | null;
+  onPlay: (songId: string, round: RoundContext) => void;
+  /** Seconds until the next item starts by itself, or null (nothing will start): the notebook is busy meanwhile (Q1). */
+  onStatus: (countdownS: number | null) => void;
+}) {
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [lan, setLan] = useState<LanInfo | null>(null);
   const [count, setCount] = useState<number | null>(countdown ? NEXT_S : null);
+  const started = useRef(false);
   const refresh = useCallback(() => void getQueue().then(setQueue, warn("get_queue")), []);
   useEffect(refresh, [refresh]);
   useQueueChanged(refresh);
   useEffect(() => void getLanStatus().then(setLan, warn("get_lan_status")), []);
   useEvent(onLanChanged, setLan);
 
+  useEffect(() => setCount(countdown ? NEXT_S : null), [countdown]); // "Sair" on the notebook cancels it
+
   const next = queue?.items.filter((i) => i.status === "queued" && i.playable).sort((a, b) => a.position - b.position)[0] ?? null;
   const counting = count != null && count > 0 && next != null;
+  // Pending while the queue loads too, and at 0 until the Stage takes over: no free gap for the notebook in between.
+  const pending = count != null && (queue == null || next != null) ? count : null;
+  useEffect(() => onStatus(pending), [pending, notice, onStatus]);
   useEffect(() => {
     if (!counting) return;
     const t = setInterval(() => setCount((c) => (c == null ? c : Math.max(0, c - 1))), 1000);
     return () => clearInterval(t);
   }, [counting]);
   useEffect(() => {
-    if (count !== 0 || !next) return;
-    setCount(null);
+    if (count !== 0 || !next || started.current) return;
+    started.current = true;
     startQueueItem(next.id).then(
       (s) => onPlay(s.songId, { sessionId: s.sessionId, roundId: s.roundId, participantId: s.participantId, queue: true }),
-      warn("start_queue_item"),
+      (e: unknown) => {
+        warn("start_queue_item")(e);
+        started.current = false;
+        setCount(null);
+      },
     );
   }, [count, next?.id]);
 

@@ -96,6 +96,7 @@ afterEach(() => vi.useRealTimers());
 
 /** play → the Stage loads and starts by itself (no "Começar"), then the 3-2-1 countdown. */
 async function playOnTv(round?: ipc.TvRound) {
+  await vi.waitFor(() => expect(ipc.onTvCommand).toHaveBeenCalled()); // this render's listener, not the last test's
   act(() => command({ type: "play", songId: "s1", round }));
   const video = (await screen.findByText("Carregando vídeo…")) && document.querySelector("video")!;
   Object.defineProperty(video, "duration", { value: 120, configurable: true });
@@ -161,9 +162,43 @@ describe("TvApp (SPEC-021)", () => {
     expect(await screen.findByRole("region", { name: "Placar da noite" })).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(await screen.findByText("Começa em 10 s")).toBeInTheDocument();
+    expect(lastStatus()).toMatchObject({ phase: "between", countdownS: 10 }); // Q1: the notebook stays busy meanwhile
     for (let i = 0; i < 10; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(ipc.startQueueItem).toHaveBeenCalledWith(2);
     expect(await screen.findByText("Carregando vídeo…")).toBeInTheDocument();
+    expect(statuses().some((s) => s.phase === "between" && s.countdownS == null && statuses().indexOf(s) > statuses().findIndex((x) => x.countdownS === 10))).toBe(false); // no free gap before the Stage
+  });
+
+  it("Q1: 'Sair' on the notebook during the countdown cancels it (nothing starts, the notebook is free)", async () => {
+    vi.mocked(ipc.finishPerformance).mockResolvedValue(outcome);
+    const next: ipc.QueueItem = { id: 2, position: 2, singerName: "Bia", participantId: 5, songId: "s1", title: "Aquarela", status: "queued", job: null, playable: true, referenceStatus: "validated", roundId: null, score: null };
+    vi.mocked(ipc.getQueue).mockResolvedValue({ ...emptyQueue, items: [next] });
+    render(<TvApp />);
+    await screen.findByText("Próximo: Bia — Aquarela");
+    await playOnTv({ sessionId: 1, roundId: 11, participantId: 4, queue: true });
+    await act(async () => command({ type: "end" }));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(await screen.findByText("Começa em 10 s")).toBeInTheDocument();
+    act(() => command({ type: "exit" }));
+    expect(await screen.findByText("Aguardando o notebook para começar.")).toBeInTheDocument();
+    expect(lastStatus()).toMatchObject({ phase: "between", countdownS: null });
+    await act(() => vi.advanceTimersByTimeAsync(12_000));
+    expect(ipc.startQueueItem).not.toHaveBeenCalled();
+  });
+
+  it("Q9: start_performance fails (e.g. Rust's busy): back between songs with the reason, sent to the notebook", async () => {
+    const reason = "Outra janela está usando o microfone agora.";
+    vi.mocked(ipc.startPerformance).mockRejectedValue({ code: "busy", message: reason });
+    render(<TvApp />);
+    await screen.findByText("Adicione músicas pelo notebook ou pelo celular.");
+    await vi.waitFor(() => expect(ipc.onTvCommand).toHaveBeenCalled());
+    act(() => command({ type: "play", songId: "s1" }));
+    const video = (await screen.findByText("Carregando vídeo…")) && document.querySelector("video")!;
+    Object.defineProperty(video, "duration", { value: 120, configurable: true });
+    fireEvent.loadedMetadata(video);
+    expect(await screen.findByRole("heading", { name: "Entre músicas" })).toBeInTheDocument();
+    expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(lastStatus()).toMatchObject({ phase: "between", reason }));
   });
 
   it("exit discards the run (abort) and goes back between songs; skip also skips the queue item", async () => {
