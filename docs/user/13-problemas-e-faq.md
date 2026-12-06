@@ -137,7 +137,11 @@ A referência foi gerada, mas pode ter ficado incompleta. Revise as notas sobre 
 
 ### A referência gerada tem notas onde ninguém canta
 
-Provavelmente é um solo de instrumento com vibrato parecido com o da voz (sax, violino, gaita, teclado), que a separação confundiu com o cantor. O app não edita notas uma a uma: use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo (MIDI ou UltraStar). Veja [Quando funciona](05-referencia-melodica.md#quando-funciona).
+Provavelmente é um solo de instrumento com vibrato parecido com o da voz (sax, violino, gaita, teclado), que a separação confundiu com o cantor; também pode ser uma fala, um efeito ou um eco. Na tela da referência, marque o trecho no vídeo e [apague as notas dele](05-referencia-melodica.md#apagar-notas-de-um-trecho), depois valide. Se os erros estão no próprio canto, use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo (MIDI ou UltraStar). Veja [Quando funciona](05-referencia-melodica.md#quando-funciona).
+
+### Apaguei notas de um trecho e elas voltaram
+
+As notas apagadas só ficam guardadas depois de **Salvar notas** ou **Validar alinhamento**. Antes disso, elas voltam se você sair da tela, clicar em **Salvar atraso** ou aplicar um atraso proposto. Apague de novo e salve. Ao validar, a mensagem diz o que foi salvo (*"Notas salvas e referência validada…"*). Veja [Apagar notas de um trecho](05-referencia-melodica.md#apagar-notas-de-um-trecho).
 
 ### O app recusou o arquivo do modelo
 

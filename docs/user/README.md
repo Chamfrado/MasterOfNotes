@@ -64,6 +64,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - Arquivos **UltraStar** (`.txt`): o que são, dueto e por que alinhar depois
 - **Gravar cantando**: criar a referência cantando a melodia, quando não há arquivo
 - **Gerar automaticamente** a partir do vídeo (com o modelo de separação que você baixa) e **Alinhar automaticamente**
+- **Apagar notas de um trecho**: tirar notas falsas (solo, fala, efeito) marcando o trecho no vídeo, com **Desfazer** e **Salvar notas**
 - Alinhar com o vídeo: **Atraso das notas**, botões de ajuste fino, **Salvar atraso**, **Desfazer**
 - **Validar alinhamento** (libera o ranking) e **Marcar inválida**
 - A conferir x validada: o que muda
