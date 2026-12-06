@@ -366,3 +366,9 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Correção:** uma sincronia fora do `RESYNC_MS` fica de lado até a seguinte confirmar o salto. Revisa o T-022-11: um salto real é seguido 250 ms depois.
   - **Diagnóstico:** `set_aside` no `MON_ANCHOR_LOG` (linha por sincronia e total no resumo).
   - **Teste:** `bursts_of_lost_packets_keep_the_anchor` (falha sem a correção). Evidência em `docs/testing/evidence/sync-anchor.md` §7.
+- 2026-12-06, Agente 4: T-022-43 em `review` (`agent-4/mic-drivers`, sobre `agent-4/burst-anchor`).
+  - **O que mudou:** o harness do T-022-24 ganhou um `MicRig` (pacotes de 441, 512, 1024 e 480/512; 44,1, 48 e 96 kHz; chegada em grupos de 2–4; cristal ±0,1% em 4 min; atraso das sincronias).
+  - **Resultado:** em todos os casos a rodada é competitiva, com restarts = 2 (início + retomada), `set_aside` = 0 e Δ ≤ 0,1 para os cantores dentro da tolerância.
+  - **T-022-39 (40 × 20):** fica 40. Com sincronias até 45 ms atrasadas (p95−p5 ≈ 40 ms, como o lote pesado do A1), 40 dá 2 restarts e 0 postas de lado; 20 dá 8 e 18. Dados do A1 e harness no `sync-anchor.md` §8.
+  - **Log:** o `MON_ANCHOR_LOG` do `capture.rs` só grava os saltos acima de 1 ms e o resumo.
+  - **Achado, não corrigido:** um cristal lento faz o `GapClock` preencher ~1 ms por segundo, descartando ~4% dos quadros a −0,1% (§9).
