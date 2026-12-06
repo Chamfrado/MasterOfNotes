@@ -452,7 +452,8 @@ pub fn wake(app: &AppHandle) {
 
 // ---------- worker (one job at a time, background thread) ----------
 
-const MSG_NO_MODEL: &str = "Instale o modelo de separação em Ajustes para preparar a referência.";
+const MSG_NO_MODEL: &str =
+    "Instale o modelo de separação em Ajustes → Referência automática para preparar a referência.";
 const MSG_NEEDS_ORIGINAL: &str =
     "Este vídeo é de karaokê (sem voz). Escolha o videoclipe oficial para gerar a referência.";
 const MSG_ONLY_INSTRUMENTAL: &str = "A voz deste vídeo não rendeu uma referência, e a biblioteca guarda só o instrumental. Escolha o videoclipe oficial para gerar a referência, ou use Gravar cantando.";

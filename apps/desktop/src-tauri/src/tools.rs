@@ -168,7 +168,7 @@ fn download_failed() -> AppError {
 fn checksum_mismatch() -> AppError {
     AppError::new(
         "tool_checksum_mismatch",
-        "O download veio corrompido (a verificação SHA-256 falhou). Nada foi instalado. Tente de novo.",
+        "O download veio com defeito e foi descartado. Nada foi instalado. Tente de novo.",
     )
 }
 
@@ -1079,7 +1079,7 @@ mod tests {
             std::fs::write(staging.join(pins[1].file_name), ff).unwrap();
             let err = finish_install(&mut conn, &pins, &staging, &dir).unwrap_err();
             assert_eq!(err.code, "tool_checksum_mismatch");
-            assert!(err.message.contains("corrompido"));
+            assert!(err.message.contains("com defeito"));
             assert!(!dir.exists(), "nothing installed");
             assert_eq!(settings::load(&conn).unwrap().youtube_tools, None);
             std::fs::remove_dir_all(&staging).unwrap();

@@ -150,7 +150,7 @@ pub async fn blocking<T: Send + 'static>(
 ) -> AppResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| {
         log::error!("background task failed: {e}");
-        AppError::new("internal", "Falha interna ao processar a biblioteca.")
+        AppError::new("internal", "Falha interna ao processar a biblioteca. Feche e abra o app de novo. Se continuar, veja Solução de problemas no guia.")
     })?
 }
 

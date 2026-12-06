@@ -80,7 +80,7 @@ fn migrate(conn: &mut Connection, path: &Path, migrations: &[&str]) -> AppResult
             return Err(AppError::new(
                 "db_migration_failed",
                 format!(
-                    "A atualização do banco para a versão {version} encontrou {violations} referência(s) inconsistente(s) e foi desfeita. Nenhum dado foi alterado."
+                    "A atualização dos dados do app (versão {version}) encontrou {violations} registro(s) inconsistente(s) e foi desfeita. Nada foi alterado. Volte para a versão anterior do app."
                 ),
             ));
         }

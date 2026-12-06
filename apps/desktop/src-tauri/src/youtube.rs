@@ -438,7 +438,7 @@ fn fetch(
         }
         _ => Err(download_failed(
             fetched.pre.as_ref().and_then(PreJson::refusal).unwrap_or(
-                "Este vídeo não pôde ser baixado (o YouTube não entregou o arquivo completo).",
+                "Este vídeo não pôde ser baixado (o YouTube não entregou o arquivo completo). Tente de novo.",
             ),
         )),
     }
@@ -453,7 +453,10 @@ pub fn download_video(
     cancel: &AtomicBool,
 ) -> AppResult<(PathBuf, VideoMeta)> {
     let ffmpeg = tools.ffmpeg.as_os_str().to_str().ok_or_else(|| {
-        AppError::new("io", "O caminho das ferramentas tem caracteres inválidos.")
+        AppError::new(
+            "io",
+            "Não foi possível usar as ferramentas do YouTube. Remova e instale de novo em Ajustes → YouTube.",
+        )
     })?;
     let format = [
         "-f",
