@@ -130,6 +130,20 @@ fn yt_error(what: &str, e: ProcError) -> AppError {
             _ => download_failed("Não foi possível falar com o YouTube. Tente de novo."),
         };
     };
+    // The last ERROR line decides (a WARNING above it, e.g. "nsig extraction failed", must not
+    // turn a dropped connection into "update yt-dlp"); the whole tail is the fallback.
+    let error_line = tail.lines().rev().find(|l| l.starts_with("ERROR:"));
+    error_line
+        .and_then(classify_yt_failure)
+        .or_else(|| classify_yt_failure(tail))
+        .unwrap_or_else(|| {
+            download_failed(
+                "O YouTube recusou o pedido. Tente de novo; se continuar, use \"Atualizar yt-dlp\" em Ajustes → YouTube.",
+            )
+        })
+}
+
+fn classify_yt_failure(text: &str) -> Option<AppError> {
     const UNAVAILABLE: &[&str] = &[
         "Video unavailable",
         "Private video",
@@ -155,28 +169,27 @@ fn yt_error(what: &str, e: ProcError) -> AppError {
         "Connection reset",
         "IncompleteRead",
     ];
-    if crate::tools::out_of_space(tail) {
+    let any = |list: &[&str]| list.iter().any(|p| text.contains(p));
+    Some(if crate::tools::out_of_space(text) {
         AppError::new("disk_full", crate::error::DISK_FULL)
-    } else if UNAVAILABLE.iter().any(|p| tail.contains(p)) {
+    } else if any(UNAVAILABLE) {
         AppError::new(
             "video_unavailable",
             "Este vídeo não está disponível (privado, removido ou com restrição de idade ou região).",
         )
-    } else if OUTDATED.iter().any(|p| tail.contains(p)) {
+    } else if any(OUTDATED) {
         download_failed(
             "O YouTube mudou e o yt-dlp precisa ser atualizado. Use \"Atualizar yt-dlp\" em Ajustes → YouTube e tente de novo.",
         )
-    } else if tail.contains("Unable to download") || tail.contains("getaddrinfo") {
+    } else if text.contains("Unable to download") || text.contains("getaddrinfo") {
         download_failed("Sem conexão com o YouTube. Verifique a internet e tente de novo.")
-    } else if DROPPED.iter().any(|p| tail.contains(p)) {
+    } else if any(DROPPED) {
         download_failed(
             "A conexão com o YouTube caiu ou ficou lenta demais durante o download. Verifique a internet e tente de novo.",
         )
     } else {
-        download_failed(
-            "O YouTube recusou o pedido. Tente de novo; se continuar, use \"Atualizar yt-dlp\" em Ajustes → YouTube.",
-        )
-    }
+        return None;
+    })
 }
 
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(20);
@@ -983,6 +996,23 @@ mod tests {
                 "ERROR: [download] Got error: HTTP Error 403: Forbidden. Giving up after 10 retries"
             )
             .contains("Atualizar yt-dlp")
+        );
+        // T-022-33 (3): the last ERROR line decides; a WARNING above it does not.
+        let warned = concat!(
+            "WARNING: [youtube] abcdefghijk: nsig extraction failed: some formats may be missing\n",
+            "ERROR: [download] Got error: HTTPConnectionPool(host='rr1.example', port=443): Read timed out.. Giving up after 10 retries",
+        );
+        assert!(
+            msg(warned).starts_with("A conexão com o YouTube caiu"),
+            "{}",
+            msg(warned)
+        );
+        // ...but a generic ERROR still falls back to what the warnings say.
+        let generic = "WARNING: [youtube] abcdefghijk: nsig extraction failed\nERROR: [youtube] abcdefghijk: something odd";
+        assert!(
+            msg(generic).contains("Atualizar yt-dlp"),
+            "{}",
+            msg(generic)
         );
         assert_eq!(yt_error("t", ProcError::Cancelled).code, "cancelled");
         assert_eq!(yt_error("t", ProcError::TimedOut).code, "download_failed");

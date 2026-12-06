@@ -167,12 +167,12 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 
 ### Música sem referência
 
-Sem referência não há nota. O cartão de treino aparece com o botão **Preparar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
+Sem referência não há nota, e a apresentação não fica no histórico. O cartão de treino aparece com o botão **Preparar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
 
 - **Tempo cantando**: em quanto da música o app ouviu voz;
 - **Estabilidade da afinação**: o quanto sua voz ficou firme, sem oscilar, em cada nota que você sustentou.
 
-![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
+![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as medidas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
 
 *Valores ilustrativos.*
 
