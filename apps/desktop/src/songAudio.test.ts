@@ -74,7 +74,7 @@ describe("decodeMono44k", () => {
 
   it("reports an unreadable video", async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 403 });
-    await expect(decodeMono44k("asset://a.mp4")).rejects.toThrow("Não foi possível ler o vídeo (HTTP 403).");
+    await expect(decodeMono44k("asset://a.mp4")).rejects.toThrow("Não foi possível ler o vídeo desta música. Confira se o arquivo ainda está na pasta e tente de novo.");
   });
 });
 

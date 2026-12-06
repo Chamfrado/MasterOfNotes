@@ -37,6 +37,8 @@ const COUNTDOWN_S = 3;
 const SEEK_STEP_S = 5;
 const VOLUME_STEP = 0.05;
 const GUIDE_ON = 0.5; // G turns the guide vocal on at 50% (SPEC-020 R7)
+const PLAY_FAILED = "O vídeo não começou a tocar. Saia e tente de novo.";
+const RESUME_FAILED = "O vídeo não voltou a tocar. Clique em Continuar para tentar de novo.";
 const CONTROLS_HIDE_MS = 3000;
 export const CODEC_HINT =
   "Este vídeo não pode ser reproduzido (formato ou codec não suportado). Converta para MP4 com vídeo H.264 e áudio AAC.";
@@ -195,7 +197,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
     const off = onAudioError((e) => {
       if (!active.current) return;
       active.current = false;
-      dispatch({ type: "FAIL", message: `A partida foi interrompida. ${errorMessage(e)}` });
+      dispatch({ type: "FAIL", message: `A apresentação foi interrompida. ${errorMessage(e)}` }); // MSG-41: vocabulary
       video.current?.pause();
     });
     off.catch(warn("listen audio://error"));
@@ -210,7 +212,10 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   }, [state]);
   useEffect(() => {
     if (state.status === "playing" && video.current?.paused) {
-      video.current.play().catch((e: unknown) => dispatch({ type: "FAIL", message: errorMessage(e) }));
+      video.current.play().catch((e: unknown) => {
+        console.warn("video play:", e); // MSG-40: the DOMException is English and technical
+        dispatch({ type: "FAIL", message: PLAY_FAILED });
+      });
     }
   }, [state.status]);
 
@@ -282,11 +287,17 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
     return () => window.removeEventListener("keydown", onKey, true);
   }, [analysis == null]);
 
+  /** MSG-40: a resume that fails keeps the run paused (Continuar tries again); an AbortError is a pause() racing it. */
+  const resumeFailed = (e: unknown) => {
+    if ((e as { name?: unknown } | null)?.name === "AbortError") return;
+    console.warn("video play:", e);
+    toast(RESUME_FAILED, "error");
+  };
   const togglePause = () => {
     const v = video.current;
     if (!v) return;
     if (state.status === "playing") v.pause();
-    else if (state.status === "paused") v.play().catch((e: unknown) => dispatch({ type: "FAIL", message: errorMessage(e) }));
+    else if (state.status === "paused") v.play().catch(resumeFailed);
   };
 
   const live = state.status === "playing" || state.status === "paused";
@@ -305,7 +316,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   };
   const keepSinging = () => {
     if (leaving.current) return;
-    if (confirmExit?.resume) video.current?.play().catch((e: unknown) => dispatch({ type: "FAIL", message: errorMessage(e) }));
+    if (confirmExit?.resume) video.current?.play().catch(resumeFailed);
     setConfirmExit(null);
   };
   const requestExitRef = useRef(requestExit);
@@ -435,7 +446,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
         if (state.status === "playing") v?.pause();
         break;
       case "resume":
-        if (state.status === "paused") v?.play().catch((e: unknown) => dispatch({ type: "FAIL", message: errorMessage(e) }));
+        if (state.status === "paused") v?.play().catch(resumeFailed);
         break;
       case "end": // score now (under 50% played = training, Rust's rule)
         if (live) {
@@ -502,8 +513,15 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           updateSong(song.id, { durationMs, playable: "yes" }).catch(warn("update_song"));
         }}
         onError={() => {
-          dispatch({ type: "FAIL", message: CODEC_HINT });
-          updateSong(song.id, { playable: "no" }).catch(warn("update_song"));
+          // T-022-14: a file that is gone (e.g. an external drive) is not "incompatible": Rust refuses to mark it and says why.
+          updateSong(song.id, { playable: "no" }).then(
+            () => dispatch({ type: "FAIL", message: CODEC_HINT }),
+            (e: unknown) => {
+              if ((e as { code?: unknown } | null)?.code === "song_file_missing") return dispatch({ type: "FAIL", message: errorMessage(e) });
+              warn("update_song")(e);
+              dispatch({ type: "FAIL", message: CODEC_HINT });
+            },
+          );
         }}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onPlay={() => {
@@ -596,7 +614,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" onClick={togglePause} autoFocus={state.status === "paused"}>
-              {state.status === "playing" ? "Pausar" : "Continuar"}
+              {state.status === "playing" ? "Pausar (Espaço)" : "Continuar (Espaço)"}
             </Button>
             <label className="flex items-center gap-3 px-2">
               <span className="text-sm text-muted">Volume</span>
@@ -656,6 +674,8 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
                 <Button variant="primary" size="lg" autoFocus onClick={start}>
                   {leakPending || refShortcut ? "Começar como treino" : "Começar"}
                 </Button>
+                {/* UX-15: the keyboard shortcuts, said once before singing. */}
+                <p className="text-sm text-muted">Espaço pausa · ← → pulam 5 s · ↑ ↓ volume · H painel · F tela cheia · Esc sai</p>
               </>
             )}
             {state.status === "error" && (
@@ -714,7 +734,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
 
       <Dialog open={pendingSeek != null} onClose={() => setPendingSeek(null)} title="Pular trecho?">
         <p className="mb-6 text-muted">
-          Avançar ou voltar a música transforma esta partida em <strong className="text-fg">treino</strong>: a nota não entra
+          Avançar ou voltar a música transforma esta apresentação em <strong className="text-fg">treino</strong>: a nota não entra
           no ranking.
         </p>
         <div className="flex justify-end gap-3">

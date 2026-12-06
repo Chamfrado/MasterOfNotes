@@ -39,7 +39,7 @@ test("ajustes: modo, aceite do LRCLIB, privacidade, modelo de fala com progresso
   const { pageErrors } = await mockTauri(page, fullSpec({ "plugin:opener|open_url": { ok: null } }));
   await page.goto("/");
   await nav(page, "Ajustes");
-  const lyrics = card(page, "Pontuação da letra");
+  const lyrics = card(page, "Pontuação pela letra");
   await expect(lyrics.getByRole("radio", { name: /Desligado/ })).toBeChecked();
   await expect(lyrics.getByText("Exige o teste de vazamento aprovado.")).toBeVisible();
   await lyrics.getByRole("radio", { name: /Nota combinada/ }).check();
@@ -96,8 +96,8 @@ test("página da música: buscar (pede o aceite), música errada?, aviso de temp
   await expect(dialog).toContainText('ligue "Buscar letras na internet" em Ajustes');
   await expectAccessible(page, "Buscar letra sem aceite");
   await dialog.getByRole("button", { name: "Abrir Ajustes" }).click();
-  await expect(page.getByRole("heading", { name: "Pontuação da letra" })).toBeFocused();
-  await card(page, "Pontuação da letra").getByRole("switch", { name: /Buscar letras na internet/ }).check();
+  await expect(page.getByRole("heading", { name: "Pontuação pela letra" })).toBeFocused();
+  await card(page, "Pontuação pela letra").getByRole("switch", { name: /Buscar letras na internet/ }).check();
   await page.keyboard.press("Escape"); // back to the song
 
   // A wrong title finds nothing; the corrected one finds the lyrics (timing to check).

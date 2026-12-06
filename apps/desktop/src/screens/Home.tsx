@@ -29,6 +29,9 @@ export function Home() {
         </div>
       </section>
 
+      {/* UX-18: a question of its own, not a setup step. */}
+      {settings.status === "ready" && !settings.data.autoCheckUpdates && !settings.data.updateConsentAsked && <UpdateConsent />}
+
       <section aria-labelledby="setup-title" className="flex flex-col gap-4">
         <h2 id="setup-title" className="font-display text-2xl font-semibold">
           Preparação
@@ -37,7 +40,6 @@ export function Home() {
         {settings.status === "error" && (
           <ErrorState title="Não foi possível ler as configurações" error={settings.error} onRetry={reload} />
         )}
-        {settings.status === "ready" && !settings.data.autoCheckUpdates && !settings.data.updateConsentAsked && <UpdateConsent />}
         {settings.status === "ready" && <Setup settings={settings.data} songs={songs.status === "ready" ? songs.data : null} />}
       </section>
     </div>

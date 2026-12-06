@@ -101,7 +101,7 @@ describe("Player", () => {
     expect(ipc.startPerformance).toHaveBeenCalledWith({ songId: "s1", roundId: null, participantId: null }, expect.any(Function));
     expect(video.paused).toBe(false);
     expect(ipc.syncPerformance).toHaveBeenCalledWith(0, true, false, false);
-    expect(await screen.findByRole("button", { name: "Pausar" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Pausar (Espaço)" })).toBeInTheDocument();
     expect(video.volume).toBe(0.8);
   });
 
@@ -124,7 +124,7 @@ describe("Player", () => {
     await vi.waitFor(() => expect(ipc.onAudioError).toHaveBeenCalled()); // registered by an effect
     const onError = vi.mocked(ipc.onAudioError).mock.calls[0][0];
     act(() => onError({ code: "audio_device", message: "Problema com o microfone: desconectado." }));
-    expect(screen.getByText("A partida foi interrompida. Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");
+    expect(screen.getByText("A apresentação foi interrompida. Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");
     expect(video.paused).toBe(true);
     // Rust already dropped the run: nothing to finish or abort.
     video.unmountPlayer();
@@ -137,9 +137,23 @@ describe("Player", () => {
     fireEvent.keyDown(window, { key: " " });
     expect(video.paused).toBe(true);
     expect(ipc.syncPerformance).toHaveBeenLastCalledWith(0, false, false, false);
-    expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Continuar (Espaço)" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: " " });
     expect(video.paused).toBe(false);
+  });
+
+  it("MSG-40: a resume that fails stays paused with a pt-BR way out (the English DOMException goes to the console)", async () => {
+    const video = await renderToPlaying();
+    fireEvent.keyDown(window, { key: " " });
+    expect(video.paused).toBe(true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    video.play = () => Promise.reject(new DOMException("play() failed because the user didn't interact", "NotAllowedError"));
+    fireEvent.keyDown(window, { key: " " });
+    expect(await screen.findByText("O vídeo não voltou a tocar. Clique em Continuar para tentar de novo.")).toBeInTheDocument();
+    expect(screen.queryByText(/user didn't interact/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Continuar (Espaço)" })).toBeInTheDocument(); // the run is still there
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("asks before a seek turns a competitive run into practice", async () => {
@@ -267,8 +281,24 @@ describe("Player", () => {
     );
     await screen.findByText("Carregando vídeo…");
     fireEvent.error(container.querySelector("video")!);
-    expect(screen.getByText(/H\.264 e áudio AAC/)).toBeInTheDocument();
+    expect(await screen.findByText(/H\.264 e áudio AAC/)).toBeInTheDocument();
     expect(ipc.updateSong).toHaveBeenCalledWith("s1", { playable: "no" });
+  });
+
+  it("a file that is gone (song_file_missing) shows Rust's reason, not the codec hint (T-022-14)", async () => {
+    const message = "O arquivo desta música não foi encontrado. Confira se o disco está conectado.";
+    vi.mocked(ipc.updateSong).mockRejectedValueOnce({ code: "song_file_missing", message });
+    const { container } = render(
+      <NavContext.Provider value={{ route: { name: "player", songId: "s1" }, navigate, replace, back: vi.fn() }}>
+        <ToastProvider>
+          <Player songId="s1" />
+        </ToastProvider>
+      </NavContext.Provider>,
+    );
+    await screen.findByText("Carregando vídeo…");
+    fireEvent.error(container.querySelector("video")!);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/H\.264 e áudio AAC/)).toBeNull();
   });
 
   it("UX-02: a song without a reference says so before starting, offers 'Preparar referência', and starts as training", async () => {
@@ -284,6 +314,7 @@ describe("Player", () => {
     fireEvent.loadedMetadata(container.querySelector("video")!);
     expect(await screen.findByText("Esta música ainda não tem referência: você canta, mas não ganha nota.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Começar como treino" })).toBeInTheDocument();
+    expect(screen.getByText(/Espaço pausa · ← → pulam 5 s/)).toBeInTheDocument(); // UX-15
     fireEvent.click(screen.getByRole("button", { name: "Preparar referência" }));
     expect(navigate).toHaveBeenCalledWith({ name: "reference", songId: "s1" });
     unmount();
@@ -372,7 +403,7 @@ describe("Player", () => {
 
     it("a song without a guide vocal has no slider and loads nothing", async () => {
       await renderToPlaying();
-      await screen.findByRole("button", { name: "Pausar" });
+      await screen.findByRole("button", { name: "Pausar (Espaço)" });
       expect(screen.queryByRole("slider", { name: "Voz guia (G)" })).toBeNull();
       expect(ipc.getGuideVocal).not.toHaveBeenCalled();
     });

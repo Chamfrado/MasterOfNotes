@@ -56,7 +56,7 @@ describe("MobileApp", () => {
   it("without a token asks to scan the QR and calls nothing", () => {
     history.replaceState(null, "", "/");
     render(<MobileApp />);
-    expect(screen.getByRole("alert")).toHaveTextContent("Escaneie o QR code");
+    expect(screen.getByRole("alert")).toHaveTextContent("Escaneie o QR code da Fila no computador, ou da TV, para entrar."); // UX-21
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

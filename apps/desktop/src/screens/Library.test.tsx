@@ -118,6 +118,30 @@ describe("Library", () => {
     expect(await screen.findByText("3 músicas encontradas (3 novas, 0 removidas)")).toBeInTheDocument();
   });
 
+  it("UX-09: 'Adicionar do YouTube' shows without a folder and explains why one is needed, offering 'Escolher pasta'", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([]);
+    vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));
+    vi.mocked(open).mockResolvedValue(null);
+    renderLibrary();
+    await userEvent.click(await screen.findByRole("button", { name: "Adicionar do YouTube" }));
+    const dialog = screen.getByRole("dialog", { name: "Adicionar do YouTube" });
+    expect(within(dialog).getByText("O vídeo do YouTube é salvo na pasta da biblioteca. Escolha a pasta primeiro.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Escolher pasta" }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
+  });
+
+  it("MSG-42: the folder picker failing says so in pt-BR, not the plugin's English text", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([]);
+    vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));
+    vi.mocked(open).mockRejectedValue("dialog plugin: failed to open the file dialog");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    renderLibrary();
+    await userEvent.click((await screen.findAllByRole("button", { name: "Escolher pasta" }))[0]);
+    expect(await screen.findByText("Não foi possível abrir a janela de escolha de arquivo.")).toBeInTheDocument();
+    expect(screen.queryByText(/failed to open/)).toBeNull();
+    warn.mockRestore();
+  });
+
   it("shows the real backend error with retry", async () => {
     vi.mocked(ipc.listSongs).mockRejectedValueOnce({ code: "db", message: "Banco de dados indisponível." });
     vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));
@@ -129,19 +153,13 @@ describe("Library", () => {
     expect(await screen.findByText("Voltou")).toBeInTheDocument();
   });
 
-  it("edits title and artist through updateSong", async () => {
+  it("UX-19: each card has 'Detalhes' (the song page edits title and artist), besides the clickable title", async () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([song({ id: "1", title: "Velho" })]);
     vi.mocked(ipc.getSettings).mockResolvedValue(settings("C:/k"));
-    vi.mocked(ipc.updateSong).mockResolvedValue(song({ id: "1", title: "Novo" }));
     renderLibrary();
-    await userEvent.click(await screen.findByRole("button", { name: "Editar Velho" }));
-    const title = screen.getByRole("textbox", { name: "Título" });
-    await userEvent.clear(title);
-    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
-    await userEvent.type(title, "Novo");
-    await userEvent.type(screen.getByRole("textbox", { name: "Artista" }), "Ana");
-    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
-    expect(ipc.updateSong).toHaveBeenCalledWith("1", { title: "Novo", artist: "Ana" });
+    await userEvent.click(await screen.findByRole("button", { name: "Detalhes: Velho" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "song", songId: "1" });
+    expect(screen.queryByRole("button", { name: /^Editar/ })).toBeNull();
   });
 });
 

@@ -84,4 +84,13 @@ describe("Home → Preparação (UX-01)", () => {
     expect(within(mic).getByText(/Calibre o microfone e faça o teste de vazamento/)).toBeInTheDocument();
     expect(within(mic).getByRole("button", { name: "Calibrar" })).toBeInTheDocument();
   });
+
+  it("UX-18: the update question is a band of its own above the Preparação, not one of its steps", async () => {
+    vi.mocked(ipc.getSettings).mockResolvedValue({ ...base, updateConsentAsked: false });
+    renderHome();
+    const consent = await screen.findByRole("region", { name: "Atualizações automáticas" });
+    const setup = screen.getByRole("region", { name: "Preparação" });
+    expect(setup).not.toContainElement(consent);
+    expect(consent.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

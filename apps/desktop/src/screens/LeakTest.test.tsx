@@ -98,7 +98,7 @@ describe("LeakTest", () => {
     );
 
     for (let i = 0; i < LEAK_TEST_S; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(await screen.findByText(/Aprovado: partidas/)).toBeInTheDocument();
+    expect(await screen.findByText(/Aprovado: as apresentações/)).toBeInTheDocument();
     expect(ipc.syncPerformance).toHaveBeenLastCalledWith(12.5, false, false);
     expect(ipc.abortPerformance).not.toHaveBeenCalled();
     expect(onFinished).toHaveBeenCalled();

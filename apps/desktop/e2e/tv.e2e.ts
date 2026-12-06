@@ -107,6 +107,14 @@ test("A11Y-401: com a barra aberta, nenhum foco do Tab fica escondido atrás del
   const bar = main.getByRole("region", { name: "Controle da TV" });
   await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
   await nav(main, "Biblioteca");
+  // A11Y-404: one Tab from the top of the screen reaches a skip link to the bar.
+  await main.keyboard.press("Tab");
+  const skip = main.getByRole("button", { name: "Ir para o controle da TV" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await main.keyboard.press("Enter");
+  await expect(bar.getByRole("button", { name: "Pausar" })).toBeFocused();
+  await main.locator("main").focus();
   const hidden: string[] = [];
   for (let i = 0; i < 120; i++) {
     await main.keyboard.press("Tab");
@@ -210,7 +218,7 @@ test("Preparar voz guia em andamento para quando a TV começa a cantar (QA Q10)"
   await card.getByRole("button", { name: "Preparar voz guia" }).click();
   await expect(card.getByRole("progressbar", { name: "Preparo da voz guia" })).toBeVisible();
   await main.getByRole("button", { name: "Cantar", exact: true }).click(); // plays on the TV; the song page stays
-  await expect(card.getByText("A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas.")).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText("A TV começou a cantar, então o preparo foi cancelado para a música não travar. Tente de novo entre as músicas.")).toBeVisible({ timeout: 15_000 });
   await expect(card.getByRole("progressbar", { name: "Preparo da voz guia" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
   await expect(card.getByText("A TV está cantando agora: espere a música acabar ou encerre pela barra da TV.")).toBeVisible();

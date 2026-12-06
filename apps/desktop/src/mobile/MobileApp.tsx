@@ -46,7 +46,7 @@ export function MobileApp() {
       </header>
 
       <div role="alert">
-        {!token && <p className="rounded-md border border-danger/50 px-4 py-3">Escaneie o QR code da tela Fila do computador para entrar.</p>}
+        {!token && <p className="rounded-md border border-danger/50 px-4 py-3">Escaneie o QR code da Fila no computador, ou da TV, para entrar.</p>}
         {fatal && <p className="rounded-md border border-danger/50 px-4 py-3">{fatal}</p>}
       </div>
 

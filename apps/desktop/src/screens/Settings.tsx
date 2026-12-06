@@ -1,10 +1,10 @@
 // SPEC-010 T-010-04: settings. Each change is persisted by Rust (update_settings validates ranges/enums).
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { difficultyOptions, formatMB } from "../components/game";
 import { lyricsModeText } from "../components/lyrics";
-import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
+import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, BROWSER_FAILED, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
   deleteAllGuideVocals,
   getGuideVocalUsage,
@@ -37,13 +37,42 @@ type SettingsSection = NonNullable<Extract<Route, { name: "settings" }>["section
 
 export function Settings({ section }: { section?: SettingsSection }) {
   const [load, reload] = useAsync(getSettings, []);
+  const page = useRef<HTMLDivElement>(null);
   return (
     <div className="flex max-w-4xl flex-col gap-8">
       <h1 className="font-display text-5xl font-bold">Ajustes</h1>
       {load.status === "loading" && <LoadingState />}
       {load.status === "error" && <ErrorState title="Não foi possível carregar os ajustes" error={load.error} onRetry={reload} />}
-      {load.status === "ready" && <Form initial={load.data} section={section} />}
+      {load.status === "ready" && (
+        <div ref={page} className="flex flex-col gap-8">
+          <PageIndex root={page} />
+          <Form initial={load.data} section={section} />
+        </div>
+      )}
     </div>
+  );
+}
+
+/** UX-16: ten cards on one page get an index; it is read from the cards' own headings, so it never goes stale. */
+function PageIndex({ root }: { root: RefObject<HTMLElement | null> }) {
+  const [headings, setHeadings] = useState<HTMLElement[]>([]);
+  useEffect(() => setHeadings([...(root.current?.querySelectorAll<HTMLElement>("h2") ?? [])]), []);
+  const go = (h: HTMLElement) => {
+    if (!h.hasAttribute("tabindex")) h.tabIndex = -1; // focusable by script only
+    h.focus();
+  };
+  return (
+    <nav aria-label="Seções dos ajustes">
+      <ul className="flex flex-wrap gap-2">
+        {headings.map((h) => (
+          <li key={h.textContent}>
+            <Button variant="ghost" onClick={() => go(h)}>
+              {h.textContent}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -252,7 +281,7 @@ function AutoReference({
         filters: [{ name: "Modelo ONNX", extensions: ["onnx"] }],
       });
     } catch (e) {
-      toast(errorMessage(e), "error");
+      pluginFailed(PICKER_FAILED, toast)(e);
       return;
     }
     if (!path) return;
@@ -321,7 +350,7 @@ function AutoReference({
                         Arquivo {m.fileName} · SHA-256 {m.id}
                       </p>
                     </details>
-                    <Button className="self-start" onClick={() => openUrl(m.pageUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
+                    <Button className="self-start" onClick={() => openUrl(m.pageUrl).catch(pluginFailed(BROWSER_FAILED, toast))}>
                       Abrir página do projeto
                     </Button>
                   </div>
@@ -331,7 +360,7 @@ function AutoReference({
                 <p className="font-semibold">2. Baixe o arquivo do modelo pelo navegador.</p>
                 {/* Order matters: credits/terms first, then the file (the browser downloads it, never the app). */}
                 {known.data.map((m) => (
-                  <Button key={m.id} onClick={() => openUrl(m.sourceUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
+                  <Button key={m.id} onClick={() => openUrl(m.sourceUrl).catch(pluginFailed(BROWSER_FAILED, toast))}>
                     {known.data.length > 1 ? `Baixar ${m.name}` : "Baixar o arquivo do modelo"}
                   </Button>
                 ))}
@@ -423,7 +452,7 @@ function LyricsScoring({
   return (
     <Card className="flex flex-col gap-5">
       <h2 ref={title} tabIndex={-1} className="font-display text-2xl font-semibold">
-        Pontuação da letra
+        Pontuação pela letra
       </h2>
       <p className="text-muted">
         Opcional: além da afinação, o app confere se você cantou a letra certa. Precisa de uma letra na página da música e do
@@ -492,7 +521,7 @@ function LyricsScoring({
                     href={m.pageUrl}
                     onClick={(e) => {
                       e.preventDefault();
-                      openUrl(m.pageUrl).catch((err: unknown) => toast(errorMessage(err), "error"));
+                      openUrl(m.pageUrl).catch(pluginFailed(BROWSER_FAILED, toast));
                     }}
                     className="self-start text-sm break-all text-info underline"
                   >
@@ -610,7 +639,7 @@ function YoutubeTools({ focus }: { focus: boolean }) {
                 href={t.sourceUrl}
                 onClick={(e) => {
                   e.preventDefault();
-                  openUrl(t.sourceUrl).catch((err: unknown) => toast(errorMessage(err), "error"));
+                  openUrl(t.sourceUrl).catch(pluginFailed(BROWSER_FAILED, toast));
                 }}
                 className="self-start text-sm break-all text-info underline"
               >
