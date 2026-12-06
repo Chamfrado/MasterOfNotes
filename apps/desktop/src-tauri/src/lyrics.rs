@@ -944,7 +944,7 @@ pub fn spread_over_phrases(text: &str, spans: &[(i64, i64)]) -> AppResult<Vec<Ly
     let total: i64 = phrases.iter().map(|(a, b)| b - a).sum();
     if total <= 0 {
         return Err(AppError::invalid_input(
-            "Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou importe uma referência antes.",
+            "Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou prepare a referência antes.",
         ));
     }
     // Position `x` (0..=total ms of singing) → song time.
@@ -1271,7 +1271,7 @@ fn record_lines(
     .map_err(|_| {
         AppError::new(
             "lyrics_not_found",
-            "O LRCLIB só tem a letra sem tempo, e esta música ainda não tem referência para distribuí-la. Gere ou importe a referência e busque de novo.",
+            "O LRCLIB só tem a letra sem tempo, e esta música ainda não tem referência para distribuí-la. Prepare a referência e busque de novo.",
         )
     })?;
     Ok((lines, None))
