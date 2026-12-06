@@ -440,8 +440,8 @@ describe("SongDetails → Voz guia (SPEC-020 R3/R4)", () => {
     expect(within(c).getByRole("button", { name: "Preparar voz guia" })).toBeInTheDocument();
   });
 
-  it("tools_missing offers the YouTube tools install; other errors are shown as they come", async () => {
-    vi.mocked(ipc.prepareGuideVocal).mockRejectedValueOnce({ code: "tools_missing", message: "Instale as ferramentas do YouTube para preparar a voz guia." });
+  it("tools_not_installed offers the YouTube tools install; other errors are shown as they come", async () => {
+    vi.mocked(ipc.prepareGuideVocal).mockRejectedValueOnce({ code: "tools_not_installed", message: "Instale as ferramentas do YouTube para preparar a voz guia." });
     const c = await card();
     await userEvent.click(within(c).getByRole("button", { name: "Preparar voz guia" }));
     expect(await within(c).findByText("Instale as ferramentas do YouTube para preparar a voz guia.")).toBeInTheDocument();

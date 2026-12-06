@@ -74,7 +74,7 @@ Critérios:
   - **Página da música:** cartão "Voz guia" com "Apagar voz guia" ou "Preparar voz guia".
     - Biblioteca: o upload do áudio, como no "Gerar automaticamente". YouTube: token null.
     - Progresso por etapa. "Cancelar" (e sair da tela) chama `cancelGenerateReference`.
-    - `tools_missing` → "Instalar as ferramentas" (Ajustes → YouTube).
+    - `tools_not_installed` → "Instalar as ferramentas" (Ajustes → YouTube).
   - **Ajustes:** cartão "Voz guia" com o total (N músicas, X MB) e "Apagar todas", com confirmação.
   - **Fake:** bloco "SPEC-020 guide vocal (Agente 3)". O `sync_performance(guide)` é do Agente 4.
   - **Testes:** Vitest (guide, Player, Reference, SongDetails, Settings) e `e2e/guide-vocal.e2e.ts` (5 cenários, com axe).

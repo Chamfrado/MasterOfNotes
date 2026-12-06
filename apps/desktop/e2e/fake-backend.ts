@@ -818,7 +818,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       // ---------- SPEC-020 guide vocal (Agente 3) ----------
       // guide.rs stand-in. A song starts with the spec's guideOffsetMs; prepare/delete overrides live under their own key.
       // prepare_guide_vocal: busy like the AnalysisState slot (cancel_generate_reference frees it: the same `job`);
-      // tools_missing without ffmpeg; source_unavailable for a sourceUrl containing "indisponivel"; no_voice when the
+      // tools_not_installed without ffmpeg; video_unavailable for a sourceUrl containing "indisponivel"; no_voice when the
       // next `generated` plan is "noVoice" (as generate_reference).
       list_songs: () => songs().map((x) => ({ ...x, guideOffsetMs: guideOf(x) })),
       get_guide_vocal: ({ songId }) => {
@@ -828,10 +828,10 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       },
       prepare_guide_vocal: async ({ songId, audioToken, onProgress }) => {
         const x = songs().find((y) => y.id === songId) ?? fail("Música não encontrada.", "not_found");
-        if (!load().tools) fail("Instale as ferramentas do YouTube (o ffmpeg grava a voz guia).", "tools_missing");
+        if (!load().tools) fail("Instale as ferramentas do YouTube (o ffmpeg grava a voz guia).", "tools_not_installed");
         if (x.sourceUrl) {
           if (audioToken != null) fail("Músicas do YouTube não usam o áudio da WebView.", "audio_token_invalid");
-          if (/indisponivel/.test(x.sourceUrl)) fail("O vídeo de origem não está mais disponível no YouTube.", "source_unavailable");
+          if (/indisponivel/.test(x.sourceUrl)) fail("O vídeo de origem não está mais disponível no YouTube.", "video_unavailable");
         } else needAudio(audioToken, String(songId));
         if (job) fail("Já existe uma geração em andamento. Aguarde ou cancele.", "busy");
         const me = (job = { cancelled: false });

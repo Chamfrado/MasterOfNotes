@@ -68,7 +68,7 @@ export function PrepareGuideVocal({ song, onPrepared, blocked }: { song: Song; o
     } catch (e) {
       if (job.current !== j) return; // cancelled: already back to idle
       job.current = null;
-      setState({ step: "failed", reason: errorMessage(e), toolsMissing: codeOf(e) === "tools_missing" });
+      setState({ step: "failed", reason: errorMessage(e), toolsMissing: codeOf(e) === "tools_not_installed" });
     }
   };
 
