@@ -50,8 +50,14 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | done |
 | T-022-29 | **Auditoria do instalador sem instalar** (7-Zip): só app + 2 recursos + plugins do NSIS, nenhum `.pdb`, fixture ou chave; dois itens novos no `verify-release.mjs`. | Agente 1 | done |
 | T-022-30 | **Apagar notas de um trecho** na revisão da referência (notas falsas da separação): marcar início/fim, confirmar a contagem, desfazer até salvar; `set_reference_notes` (contracts §4). UI: Agente 3; Rust: Agente 1. | Agentes 1 e 3 | doing |
-| T-022-31 | **Lacuna do driver no `capture.rs`** (diagnóstico): logar, atrás do `MON_ANCHOR_LOG`, a lacuna por pacote a partir do `InputCallbackInfo::timestamp().capture` do cpal; correção só depois do log real. | Agente 2 | todo |
-| T-022-32 | **Revisão independente de correção** dos lotes 2/3 do A3 e do reflow (bugs reais: estado, efeitos, timers, foco, teclado). | Agente 4 | todo |
+| T-022-31 | **Lacuna do driver no `capture.rs`** (diagnóstico): logar, atrás do `MON_ANCHOR_LOG`, a lacuna por pacote a partir do `InputCallbackInfo::timestamp().capture` do cpal; correção só depois do log real. | Agente 2 | done |
+| T-022-32 | **Revisão independente de correção** dos lotes 2/3 do A3 e do reflow (bugs reais: estado, efeitos, timers, foco, teclado). | Agente 4 | done |
+| T-022-33 | **Revisão independente dos diffs Rust do ciclo** (A1 watcher/yt_error/wake/verify-release; A2 refactors): 3 achados no A1, corrigidos (corrida do rearm × troca de pasta, watcher com erro, WARNING antes do ERROR). | Agente 4 | done |
+| T-022-34 | **Extremos de tessitura de ponta a ponta:** baixo/soprano 2–3 oitavas da música, troca de oitava na frase; ≥ 98 no Normal, trapaças sem ganho; teste novo para o `fold_to` da mediana. | Agente 2 | done |
+| T-022-35 | **Instância única** (`tauri-plugin-single-instance`): a 2ª instância apagava o `downloads/` e reabria o job da 1ª; agora foca a janela da 1ª e sai. | Agente 1 | done |
+| T-022-36 | **Orçamento de CPU** em 1 núcleo e prioridade baixa: análise ao vivo 1,5–3,2% de um núcleo; `finish` 0,27–1,28 s numa música de 5 min com 1000 notas. | Agente 2 | done |
+| T-022-37 | **Atualização do banco desde cada versão publicada** (0.1.0 … 0.4.0): sem perda, `bak-vN` idêntico, rankings filtram pela versão. | Agente 1 | done |
+| T-022-38 | **Atraso do feedback ao vivo da afinação** (mediana centrada): estudo de uma "nota provisória" para a UI, sem mudar produção. | Agente 2 | todo |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -333,3 +339,4 @@ Vale para a UI, as mensagens do Rust e o guia:
     - o histórico mantém todas as apresentações antigas como "versão anterior", nenhuma entra no ranking, e uma apresentação do algoritmo atual entra sozinha.
   - **Nenhuma perda encontrada**; nada a corrigir.
   - O `gen-notices` local inclui o `tauri-plugin-single-instance 2.5.5 (Apache-2.0 OR MIT)` (T-022-35).
+- 2026-12-06 — Agente 0: integrados a perda do driver (T-022-31: log + preenchimento pelo carimbo QPC, `analyze_packets`; o teste de ponta a ponta com 4% de perda fica a Δ ≤ 0,1 do `Scorer` e falha sem o preenchimento), as correções da revisão do A4 (T-022-32 no A3, T-022-33 no A1), os timers do toast, a instância única (T-022-35), os caminhos de atualização do banco (T-022-37), o orçamento de CPU (T-022-36) e os extremos de tessitura (T-022-34). Gate anterior (115ed89): `pnpm check` exit 0 (vitest 350), Playwright 193 passed, 1 skipped.
