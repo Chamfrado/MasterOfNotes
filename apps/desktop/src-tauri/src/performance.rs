@@ -2813,4 +2813,200 @@ mod tests {
             }
         }
     }
+
+    /// Singing at `hz_at(sample)` (harmonic tone, 0.2 peak) over −60 dBFS noise, `rate` samples/s.
+    fn sing(len: usize, rate: f64, hz_at: impl Fn(usize) -> Option<f64>) -> Vec<f32> {
+        use std::f64::consts::TAU;
+        let (mut phase, mut seed) = (0.0f64, 0x51_C0DE_u64);
+        let noise_amp = 10f64.powf(-60.0 / 20.0) * 3f64.sqrt(); // uniform: RMS = amp/√3
+        (0..len)
+            .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let u = 2.0 * ((seed >> 11) as f64 / (1u64 << 53) as f64) - 1.0;
+                let voice = hz_at(i).map_or(0.0, |hz| {
+                    phase = (phase + TAU * hz / rate) % TAU;
+                    0.2 * (1..=4)
+                        .map(|k| (phase * k as f64).sin() / k as f64)
+                        .sum::<f64>()
+                });
+                (voice + noise_amp * u) as f32
+            })
+            .collect()
+    }
+
+    /// T-022-24: end to end on the microphone path, without hardware. Synthetic singing goes
+    /// through the real analysis (`audio_engine::analyze_buffer`) into a `Session` fed like a
+    /// live run: the mic started 0.7 s before the video and loses one 10 ms buffer in `DROP_EVERY`
+    /// (the sample count falls behind the wall clock, so only the periodic syncs keep the anchor
+    /// right), 120 ms of latency, a reference offset, syncs every 250 ms with stale video times
+    /// (0–15 ms), and a 2 s pause between notes where the singer hums off key. The score must
+    /// match the `Scorer` fed directly with ideal frames in song time: a break between
+    /// performance.rs (anchor, latency, discards, offset) and the scoring engine (sync search,
+    /// key-relative rhythm) shows here even when each passes its own tests.
+    #[test]
+    fn mic_path_scores_like_the_scorer_in_song_time() {
+        mic_path_vs_scorer(200, 1.0);
+    }
+
+    /// Runs the T-022-24 comparison; `drop_every` = one 10 ms buffer lost in that many.
+    fn mic_path_vs_scorer(drop_every: u64, tolerance: f32) {
+        const OFFSET: i32 = 250;
+        const LATENCY_MS: f64 = 120.0;
+        const PLAY_AT: f64 = 0.7; // s on the wall clock
+        // Video s. Note 9 ends at 11.85 = PAUSE_AT − latency, so what the mic hears after the
+        // resume lands in the gap, and frames from before the resume (the analysis is behind)
+        // would land on note 9's tail if they were not discarded.
+        const PAUSE_AT: f64 = 11.97;
+        const PAUSE_S: f64 = 2.0;
+        const MELODY: [f32; 8] = [60.0, 62.0, 64.0, 65.0, 67.0, 65.0, 64.0, 62.0];
+        let notes: Vec<Note> = (0..24u32)
+            .map(|i| Note {
+                start_ms: 1000 + i * 1100,
+                dur_ms: 700,
+                midi: MELODY[i as usize % 8],
+                lyric: None,
+            })
+            .collect();
+        let reference = MelodyReference {
+            format_version: 1,
+            notes: notes.clone(),
+        };
+        let song_end_s = 28.0; // last note ends at 27 s
+        let video_end_s = song_end_s + OFFSET as f64 / 1000.0;
+        // Video position and state at wall-clock time `w` (s).
+        let video = |w: f64| {
+            let v = w - PLAY_AT;
+            if v < 0.0 {
+                (0.0, false)
+            } else if v < PAUSE_AT {
+                (v, true)
+            } else if v < PAUSE_AT + PAUSE_S {
+                (PAUSE_AT, false)
+            } else {
+                (v - PAUSE_S, true)
+            }
+        };
+        // The singer's pitch at song time `t_ms`: `cents` off the key, `late_ms` behind.
+        let pitch = |t_ms: f64, cents: f64, late_ms: f64| {
+            let t = t_ms - late_ms;
+            notes
+                .iter()
+                .find(|n| t >= n.start_ms as f64 && t < (n.start_ms + n.dur_ms) as f64)
+                .map(|n| 440.0 * 2f64.powf((n.midi as f64 + cents / 100.0 - 69.0) / 12.0))
+        };
+        // Both stale sync times (mean 7.5 ms) and the lost buffers (the median of the offsets
+        // trails their drift by ~4 syncs) place frames early by a constant; the latency
+        // calibration runs through the same anchor and measures LATENCY_MS minus that bias.
+        let bias_ms = 7.5 + 4.0 * 250.0 / drop_every as f64;
+        let calibrated_ms = LATENCY_MS - bias_ms;
+        let cfg = CaptureConfig::default();
+        let win = window_len(SR) as u64;
+        let wall_end = PLAY_AT + PAUSE_S + video_end_s;
+        for (cents, late_ms) in [(0.0, 0.0), (100.0, 0.0), (0.0, 25.0), (0.0, 150.0)] {
+            // Direct: ideal frames in song time, reference without offset.
+            let ideal = sing((song_end_s * SR as f64) as usize, SR as f64, |i| {
+                pitch(i as f64 * 1000.0 / SR as f64, cents, late_ms)
+            });
+            let mut scorer = Scorer::new(&reference, 0, Difficulty::Normal);
+            for f in audio_engine::analyze_buffer(&ideal, SR, &cfg) {
+                scorer.push(VoiceFrame {
+                    t_ms: (f.sample_index as f64 + HALF) * 1000.0 / SR as f64,
+                    f0_hz: f.f0_hz,
+                    confidence: f.confidence,
+                    voiced: f.voiced,
+                });
+            }
+            let direct = scorer.finish();
+
+            // The room: what reaches the mic at sample n (wall time n / SR), sung LATENCY_MS
+            // earlier; during the pause the singer hums off key. The mic delivers all but one
+            // buffer in `drop_every`.
+            let room = sing((wall_end * SR as f64) as usize, SR as f64, |n| {
+                let w = n as f64 / SR as f64 - LATENCY_MS / 1000.0;
+                match video(w) {
+                    (v, true) => pitch(v * 1000.0 - OFFSET as f64, cents, late_ms),
+                    (_, false) if w > PLAY_AT => Some(200.0), // below the melody (C4–G4)
+                    _ => None,
+                }
+            });
+            let mic: Vec<f32> = room
+                .chunks(HOP as usize)
+                .enumerate()
+                .filter(|(i, _)| *i as u64 % drop_every != drop_every - 1)
+                .flat_map(|(_, c)| c.iter().copied())
+                .collect();
+            let frames = audio_engine::analyze_buffer(&mic, SR, &cfg);
+            let mut s = Session::new(&PerformanceConfig {
+                reference: Some((reference.clone(), OFFSET)),
+                competitive: true,
+                difficulty: Difficulty::Normal,
+                latency_offset_ms: calibrated_ms,
+                device_id: None,
+                capture: cfg,
+                leak_check: false,
+                latency_probe: None,
+                reference_capture: false,
+                lyrics: false,
+            });
+            s.set_sample_rate(SR);
+            let (mut next, mut was_playing, mut seed) = (0, false, 0xA11CE_u64);
+            for k in 0..((wall_end - PLAY_AT) / 0.25) as u32 {
+                let w = PLAY_AT + k as f64 * 0.25;
+                let buffers = (w * SR as f64) as u64 / HOP; // 10 ms buffers the room has filled
+                let now = (buffers - buffers / drop_every) * HOP; // delivered so far
+                // The analysis thread trails the capture by ~5 buffers.
+                while next < frames.len() && frames[next].sample_index + win + 5 * HOP <= now {
+                    s.on_frame(&frames[next]);
+                    next += 1;
+                }
+                let playing = video(w).1;
+                // Periodic syncs carry a stale video time; play/pause events are exact.
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                let stale = if playing == was_playing {
+                    (seed >> 40) as f64 / (1u64 << 24) as f64 * 0.015
+                } else {
+                    0.0
+                };
+                let pos = if playing {
+                    video(w - stale).0
+                } else {
+                    video(w).0
+                };
+                s.sync(pos.max(0.0), playing, false, now);
+                was_playing = playing;
+            }
+            for f in &frames[next..] {
+                s.on_frame(f);
+            }
+            let sum = s.summary(mic.len() as u64);
+            let live = sum.result.expect("scored run");
+            let worst_note = live
+                .notes
+                .iter()
+                .zip(&direct.notes)
+                .map(|(a, b)| (a.points - b.points).abs())
+                .fold(0.0f32, f32::max);
+            eprintln!(
+                "{cents:>5} c, {late_ms:>3} ms late: session {:.1} ({}/{}), direct {:.1} ({}/{}), worst note Δ {worst_note:.3}",
+                live.score,
+                live.notes_hit,
+                live.notes_total,
+                direct.score,
+                direct.notes_hit,
+                direct.notes_total
+            );
+            assert!(sum.competitive, "{cents} c, {late_ms} ms");
+            assert!(
+                (live.score - direct.score).abs() <= tolerance,
+                "{cents} c, {late_ms} ms late: session {live:?} vs direct {direct:?}"
+            );
+            assert_eq!(live.notes_hit, direct.notes_hit, "{cents} c, {late_ms} ms");
+            assert!(
+                worst_note <= 0.04,
+                "{cents} c, {late_ms} ms late: a note moved {worst_note}"
+            );
+        }
+    }
 }
