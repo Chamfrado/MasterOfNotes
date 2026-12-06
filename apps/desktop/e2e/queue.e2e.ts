@@ -153,3 +153,18 @@ test("celular: liga, mostra QR como imagem e URL em texto, gera novo código e d
   await expect(settingsCard.getByRole("button", { name: "Ligar acesso pelo celular" })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
+
+// T-022-32 (finding 3): closing the phone keyboard after a search (MOB-12) must not drop the desktop keyboard focus to <body>.
+test("fila do notebook: Enter na busca do YouTube deixa o foco no campo", async ({ page }) => {
+  await installFakeBackend(page, [], { tools: installedTools, youtube: { results: [karaoke], clips: [clip] } });
+  const { pageErrors } = await mockTauri(page, fullSpec());
+  await page.goto("/");
+  await nav(page, "Fila");
+  await page.getByRole("radio", { name: "Do YouTube" }).check();
+  const box = page.getByLabel("Buscar no YouTube ou colar um link");
+  await box.fill("rua inventada");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Adicionar: Rua Inventada (Karaokê)" })).toBeVisible();
+  await expect(box).toBeFocused();
+  expect(pageErrors).toEqual([]);
+});
