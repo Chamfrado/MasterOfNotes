@@ -40,3 +40,6 @@ O algoritmo 6 ainda depende do OK com voz real (SPEC-006; release-process, passo
 - **Biblioteca em outro disco:** adicionar uma música do YouTube travava a fila, a biblioteca e o celular enquanto o vídeo era copiado. Agora a cópia acontece sem travar o app.
 - **Tentar de novo** numa música do YouTube cuja voz deu poucas notas terminava com um motivo errado ("Este vídeo é de karaokê (sem voz)"). Agora o app explica o que houve e pede o clipe oficial, sem separar a voz de novo.
 - **Remover** as ferramentas do YouTube ou o modelo de fala agora apaga também as sobras de instalações interrompidas. Antes, até cerca de 140 MB (ferramentas) e 230 MB (modelo) ficavam no disco.
+
+### Aviso
+- **O ranking de cada música recomeça nesta versão.** A pontuação mudou (versão 6 do cálculo), então as notas antigas saem do ranking atual. Elas continuam no histórico, com o selo **Versão anterior**.
