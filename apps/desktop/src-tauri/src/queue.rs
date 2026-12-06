@@ -4,12 +4,12 @@
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::commands::AppState;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
-use crate::jobs::{self, JobSignal, SongJob};
+use crate::jobs::{self, SongJob};
 use crate::library::{self, Playable, lock};
 use crate::sessions::{self, NightScoreRow, QUEUE_MODE, SessionConfig};
 use crate::settings;
@@ -252,13 +252,6 @@ pub fn add_item(conn: &mut Connection, args: AddToQueue) -> AppResult<(QueueStat
     Ok((queue_state(conn)?, job_id.is_some()))
 }
 
-/// Wakes the job worker (same as `jobs::wake`, for any runtime).
-pub fn wake_jobs<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(signal) = app.try_state::<JobSignal>() {
-        signal.notify();
-    }
-}
-
 /// Adds an item and emits `queue://changed` (used by the IPC command and by the phone).
 pub fn add<R: Runtime>(
     app: &AppHandle<R>,
@@ -267,7 +260,7 @@ pub fn add<R: Runtime>(
 ) -> AppResult<QueueState> {
     let (state, new_job) = add_item(conn, args)?;
     if new_job {
-        wake_jobs(app);
+        jobs::wake(app);
     }
     changed(app);
     Ok(state)

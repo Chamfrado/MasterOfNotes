@@ -445,9 +445,11 @@ impl JobSignal {
     }
 }
 
-/// Wakes the worker (new job, chosen clip, retry).
-pub fn wake(app: &AppHandle) {
-    app.state::<JobSignal>().notify();
+/// Wakes the worker (new job, chosen clip, retry); a no-op where no worker runs (tests).
+pub fn wake<R: tauri::Runtime>(app: &AppHandle<R>) {
+    if let Some(signal) = app.try_state::<JobSignal>() {
+        signal.notify();
+    }
 }
 
 // ---------- worker (one job at a time, background thread) ----------

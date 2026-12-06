@@ -840,7 +840,7 @@ fn choose_clip<R: Runtime>(
 ) -> AppResult<Reply> {
     job_in_queue(conn, job_id)?;
     let job = jobs::choose_original(conn, job_id, url)?;
-    queue::wake_jobs(&shared.app);
+    crate::jobs::wake(&shared.app);
     queue::changed(&shared.app);
     Ok(Reply::json(200, &job))
 }
