@@ -4,7 +4,6 @@
 
 Clique em **Jogar** no menu. Há a **Fila** e quatro modos de partida, cada um com uma frase que diz quando usar:
 
-<!-- Recapturar media/jogar-modos.png: a tela agora tem o cartão Fila e as frases novas de cada modo (UX-12) (T-022-05). -->
 ![Tela Jogar: botões Participantes e Histórico, a seção Continuar de onde parou com o desafio "Maratona da Ana" e o botão Retomar, e os cartões Fila, Festa, Solo, Duelo e Desafio.](media/jogar-modos.png)
 
 *Nomes de exemplo.*

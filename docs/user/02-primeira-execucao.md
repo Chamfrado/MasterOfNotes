@@ -45,7 +45,6 @@ Faça o 2 antes do 3: o teste de vazamento toca uma música que já tenha refer�
 
 Quando um passo está pronto, o número vira um ✓ verde. Na Biblioteca aparece o caminho da pasta; na música, quantas têm a referência conferida; no Microfone, *"Calibrado e aprovado no teste de vazamento."*
 
-<!-- Recapturar media/inicio-primeira-vez.png e media/inicio-pronto.png: a Preparação agora tem três passos (T-022-05, UX-01). -->
 ![Seção Preparação com os passos prontos: Biblioteca com a pasta C:/Karaoke e Microfone calibrado.](media/inicio-pronto.png)
 
 ---

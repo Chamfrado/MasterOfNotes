@@ -116,6 +116,7 @@ A música fica **Falhou**, com a mensagem do motivo, e o botão **Tentar de novo
 - *"O YouTube mudou e o yt-dlp precisa ser atualizado. Use "Atualizar yt-dlp" em Ajustes → YouTube e tente de novo."* Veja [abaixo](#quando-parar-de-funcionar-atualizar-yt-dlp).
 - *"Este vídeo não está disponível (privado, removido ou com restrição de idade ou região)."* O app não entra na sua conta do YouTube, então esses vídeos não podem ser baixados. Escolha outro.
 - *"Sem conexão com o YouTube. Verifique a internet e tente de novo."*
+- *"A conexão com o YouTube caiu ou ficou lenta demais durante o download. Verifique a internet e tente de novo."* Com a conexão de volta, clique em **Tentar de novo**.
 
 ## Onde ficam os arquivos
 

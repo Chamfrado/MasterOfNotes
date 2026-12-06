@@ -17,7 +17,7 @@ const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
 pub(crate) const MAX_OFFSET_MS: i32 = 10_000;
 
 /// Mirrors `RefNote` in ipc.ts (`lyric` always present, `null` when absent).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefNote {
     pub start_ms: u32,
@@ -318,6 +318,59 @@ pub fn set_offset(conn: &Connection, id: i64, offset_ms: i32) -> AppResult<Refer
     get_active_by_id(conn, id)
 }
 
+/// The user's edit of the notes (SPEC-022 T-022-30): same rules as `set_offset` — revision + 1,
+/// back to experimental, same notes → no-op; offset, source and voice level stay; lyrics and
+/// the guide offset are not touched.
+pub fn set_notes(conn: &Connection, id: i64, notes: Vec<RefNote>) -> AppResult<Reference> {
+    let invalid = |m: String| AppError::new("invalid_reference", m);
+    let current = get_active_by_id(conn, id)?;
+    if notes.len() < 3 {
+        return Err(invalid(
+            "A referência precisa de pelo menos 3 notas.".into(),
+        ));
+    }
+    // The import normalises overlaps (skyline); an edit is stored as sent, so they are refused.
+    if let Some(i) = notes
+        .windows(2)
+        .position(|w| u64::from(w[0].start_ms) + u64::from(w[0].dur_ms) > u64::from(w[1].start_ms))
+    {
+        return Err(invalid(format!(
+            "As notas precisam estar em ordem e sem se sobrepor (notas nº {} e {}).",
+            i + 1,
+            i + 2
+        )));
+    }
+    // Duration and pitch range: the same validation as an imported file.
+    let reference = scoring_engine::MelodyReference {
+        format_version: scoring_engine::REFERENCE_FORMAT_VERSION,
+        notes: notes
+            .into_iter()
+            .map(|n| scoring_engine::Note {
+                start_ms: n.start_ms,
+                dur_ms: n.dur_ms,
+                midi: n.midi,
+                lyric: n.lyric,
+            })
+            .collect(),
+    };
+    let json = scoring_engine::to_reference_json(&reference);
+    scoring_engine::parse_reference_json(&json)
+        .map_err(|e| invalid(format!("A referência editada não é válida: {e}.")))?;
+    let stored: String = conn.query_row(
+        "SELECT notes_json FROM melody_references WHERE id = ?1",
+        [id],
+        |r| r.get(0),
+    )?;
+    if parse_stored(&stored)?.notes == reference.notes {
+        return Ok(current);
+    }
+    conn.execute(
+        "UPDATE melody_references SET notes_json = ?2, revision = revision + 1, status = 'experimental', updated_ms = ?3 WHERE id = ?1",
+        (id, json, now_ms()),
+    )?;
+    get_active_by_id(conn, id)
+}
+
 pub fn set_status(conn: &Connection, id: i64, status: UserStatus) -> AppResult<Reference> {
     get_active_by_id(conn, id)?;
     conn.execute(
@@ -373,6 +426,15 @@ pub async fn set_reference_offset(
         crate::lyrics::emit_changed(&app, &r.song_id);
     }
     Ok(r)
+}
+
+#[tauri::command]
+pub async fn set_reference_notes(
+    state: State<'_, AppState>,
+    reference_id: i64,
+    notes: Vec<RefNote>,
+) -> AppResult<Reference> {
+    set_notes(&lock(state.db()?), reference_id, notes)
 }
 
 #[tauri::command]
@@ -433,6 +495,136 @@ mod tests {
         v.extend_from_slice(&(track.len() as u32).to_be_bytes());
         v.extend_from_slice(track);
         v
+    }
+
+    fn note(start_ms: u32, dur_ms: u32, midi: f32) -> RefNote {
+        RefNote {
+            start_ms,
+            dur_ms,
+            midi,
+            lyric: None,
+        }
+    }
+
+    #[test]
+    fn edited_notes_follow_the_offset_rules() {
+        let mut e = env();
+        let notes = [
+            note(0, 500, 60.0),
+            note(500, 500, 62.0),
+            note(1000, 500, 64.0),
+        ];
+        let stored = store_notes(
+            &mut e.conn,
+            &e.song,
+            "extracted",
+            notes
+                .iter()
+                .map(|n| scoring_engine::Note {
+                    start_ms: n.start_ms,
+                    dur_ms: n.dur_ms,
+                    midi: n.midi,
+                    lyric: None,
+                })
+                .collect(),
+            Some(-12.5),
+        )
+        .unwrap();
+        let stored = set_offset(&e.conn, stored.id, 250).unwrap();
+        let stored = set_status(&e.conn, stored.id, UserStatus::Validated).unwrap();
+        e.conn
+            .execute("UPDATE songs SET guide_offset_ms = 40 WHERE id = 's1'", [])
+            .unwrap();
+        e.conn
+            .execute(
+                "INSERT INTO song_lyrics (song_id, source, status, revision, lines_json, language, active, created_ms)
+                 VALUES ('s1', 'manual', 'validated', 3, '[]', 'pt', 1, 0)",
+                [],
+            )
+            .unwrap();
+        let lyrics = |c: &Connection| -> (String, i64) {
+            c.query_row("SELECT status, revision FROM song_lyrics", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap()
+        };
+
+        // Round trip: the edit is stored as sent and read back.
+        let mut edited = notes.to_vec();
+        edited[1] = RefNote {
+            midi: 63.5,
+            lyric: Some("lá".into()),
+            ..edited[1].clone()
+        };
+        edited.push(note(2000, 400, 67.0));
+        let r = set_notes(&e.conn, stored.id, edited.clone()).unwrap();
+        assert_eq!(r.notes, edited);
+        assert_eq!(active(&e.conn, &e.song).unwrap().unwrap(), r);
+        assert_eq!(
+            (r.revision, r.status.as_str()),
+            (stored.revision + 1, "experimental")
+        );
+        assert_eq!(
+            (r.offset_ms, r.source.as_str(), r.voice_level_db),
+            (250, "extracted", Some(-12.5))
+        );
+        let guide: Option<i32> = e
+            .conn
+            .query_row(
+                "SELECT guide_offset_ms FROM songs WHERE id = 's1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            (guide, lyrics(&e.conn)),
+            (Some(40), ("validated".into(), 3))
+        );
+        // Same notes again: nothing changes.
+        assert_eq!(
+            set_notes(&e.conn, r.id, edited.clone()).unwrap().revision,
+            r.revision
+        );
+
+        // Errors, each leaving the reference as it was.
+        let code = |n: Vec<RefNote>| set_notes(&e.conn, r.id, n).unwrap_err();
+        let few = code(edited[..2].to_vec());
+        assert_eq!(
+            (few.code, few.message.as_str()),
+            (
+                "invalid_reference",
+                "A referência precisa de pelo menos 3 notas."
+            )
+        );
+        let mut unordered = edited.clone();
+        unordered.swap(0, 1);
+        assert_eq!(code(unordered).code, "invalid_reference");
+        let mut overlap = edited.clone();
+        overlap[0].dur_ms = 600;
+        let o = code(overlap);
+        assert!(
+            o.code == "invalid_reference" && o.message.contains("sobrepo"),
+            "{o:?}"
+        );
+        let mut high = edited.clone();
+        high[2].midi = 130.0;
+        let h = code(high);
+        assert!(
+            h.code == "invalid_reference" && h.message.contains("24–108"),
+            "{h:?}"
+        );
+        let mut zero = edited.clone();
+        zero[2].dur_ms = 0;
+        assert_eq!(code(zero).code, "invalid_reference");
+        assert_eq!(
+            active(&e.conn, &e.song).unwrap().unwrap(),
+            r,
+            "untouched by the errors"
+        );
+        assert_eq!(
+            set_notes(&e.conn, 999, edited).unwrap_err().code,
+            "not_found"
+        );
     }
 
     #[test]

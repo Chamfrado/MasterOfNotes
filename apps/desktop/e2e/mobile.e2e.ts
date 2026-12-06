@@ -151,3 +151,21 @@ test("celular: código trocado (401) e computador desligado aparecem em texto", 
   await expect(page.getByRole("button", { name: "Buscar" })).toBeDisabled();
   await expectAccessible(page, "Celular sem conexão");
 });
+
+// T-022-32 (finding 1): Safari/iOS < 16 and Chrome < 103 have no AbortSignal.timeout; the page must still talk to the PC.
+test("celular sem AbortSignal.timeout (iOS antigo): a fila aparece e dá para adicionar", async ({ page }) => {
+  await page.addInitScript(() => delete (AbortSignal as { timeout?: unknown }).timeout);
+  const api = freshApi();
+  await serveApi(page, api);
+  await page.goto(`/mobile.html?t=${TOKEN}`);
+  expect(await page.evaluate(() => "timeout" in AbortSignal)).toBe(false);
+  await expect(page.getByText("Cantando agora")).toBeVisible();
+  await expect(page.getByRole("list", { name: /Na fila/ })).toContainText("Rui canta Chuva Antiga Karaokê");
+  await expect(page.getByRole("alert").filter({ hasText: "Não foi possível falar com o computador." })).toHaveCount(0);
+  await page.getByLabel("Quem vai cantar").fill("Bia");
+  await page.getByLabel("Buscar na biblioteca").fill("estrela");
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("button", { name: "Adicionar Estrela Cadente" }).click();
+  await expect(page.getByRole("list", { name: /Na fila/ })).toContainText("Bia");
+  expect(api.posts.at(-1)).toEqual({ path: "/api/queue", body: { singer: "Bia", songId: "s2" } });
+});

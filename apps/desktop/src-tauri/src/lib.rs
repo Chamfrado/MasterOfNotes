@@ -108,6 +108,7 @@ pub fn run() {
             reference::import_reference,
             reference::set_reference_offset,
             reference::set_reference_status,
+            reference::set_reference_notes,
             sessions::cmd::list_participants,
             sessions::cmd::create_participant,
             sessions::cmd::create_session,
