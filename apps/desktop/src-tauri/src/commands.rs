@@ -46,9 +46,13 @@ pub async fn get_settings(state: State<'_, AppState>) -> AppResult<AppSettings> 
 
 #[tauri::command]
 pub async fn update_settings(
+    window: tauri::Window,
     state: State<'_, AppState>,
     patch: Map<String, Value>,
 ) -> AppResult<AppSettings> {
+    if window.label() == crate::tv_window::LABEL {
+        crate::tv_window::check_tv_settings(&patch)?;
+    }
     settings::update(&mut lock(state.db()?), patch)
 }
 
