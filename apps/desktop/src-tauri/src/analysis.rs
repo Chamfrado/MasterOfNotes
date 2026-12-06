@@ -218,7 +218,6 @@ fn models_dir(app: &AppHandle) -> AppResult<PathBuf> {
         .map_err(crate::error::data_dir_err)
 }
 
-/// The installed separation model (file present), or None.
 /// [`installed_model`], or `model_not_installed` with the way to install it.
 pub(crate) fn required_model(app: &AppHandle) -> AppResult<(PathBuf, &'static KnownModel)> {
     installed_model(app)?.ok_or_else(|| {
@@ -229,6 +228,7 @@ pub(crate) fn required_model(app: &AppHandle) -> AppResult<(PathBuf, &'static Kn
     })
 }
 
+/// The installed separation model (file present), or None.
 pub fn installed_model(app: &AppHandle) -> AppResult<Option<(PathBuf, &'static KnownModel)>> {
     let installed = settings::load(&lock(app.state::<AppState>().db()?))?.separation_model;
     let Some(model) =
