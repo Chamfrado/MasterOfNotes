@@ -49,6 +49,9 @@ pub struct ClipReference {
     pub offset_ms: i32,
     pub confidence: f32,
     pub voice_level_db: f32,
+    /// The clip's separated voice (mono 44.1 kHz, clip time): the guide vocal, played at
+    /// `offset_ms` in the karaoke (SPEC-020 R1).
+    pub vocals: Vec<f32>,
 }
 
 /// Splits the stereo mix (44.1 kHz): voice → notes + instrumental; below `NO_VOICE_DB` → NoVoice.
@@ -81,7 +84,7 @@ pub fn reference_from_clip(
     cancel: &AtomicBool,
 ) -> Result<Option<ClipReference>, AnalysisError> {
     let vocals = separate(model_path, model, clip_mono, progress, cancel)?;
-    clip_from_vocals(&vocals, clip_mono, karaoke_mono, progress, cancel)
+    clip_from_vocals(vocals, clip_mono, karaoke_mono, progress, cancel)
 }
 
 /// SPEC-016 R7: ONNX threads for background preparation = a quarter of the logical cores (about
@@ -96,7 +99,7 @@ pub(crate) fn intra_threads() -> usize {
 }
 
 /// The separator is dropped on return (~1.2 GB) before transcription.
-fn separate(
+pub(crate) fn separate(
     model_path: &Path,
     model: &KnownModel,
     mono: &[f32],
@@ -152,24 +155,24 @@ fn from_vocals(
 }
 
 fn clip_from_vocals(
-    vocals: &[f32],
+    vocals: Vec<f32>,
     clip: &[f32],
     karaoke: &[f32],
     progress: &mut dyn FnMut(JobStage, f32),
     cancel: &AtomicBool,
 ) -> Result<Option<ClipReference>, AnalysisError> {
-    let voice_level_db = song_analysis::voice_level_db(vocals, clip);
+    let voice_level_db = song_analysis::voice_level_db(&vocals, clip);
     if !has_voice(voice_level_db) {
         return Ok(None);
     }
     progress(JobStage::Transcribe, 0.0);
-    let notes = song_analysis::transcribe(vocals, SAMPLE_RATE);
+    let notes = song_analysis::transcribe(&vocals, SAMPLE_RATE);
     check(cancel)?;
     progress(JobStage::Transcribe, 1.0);
     progress(JobStage::Align, 0.0);
     // The karaoke usually has no melody to match the notes against (R5: confidence ~0), but it
     // has the clip's accompaniment: align the clip minus its voice, audio to audio.
-    let accompaniment: Vec<f32> = clip.iter().zip(vocals).map(|(c, v)| c - v).collect();
+    let accompaniment: Vec<f32> = clip.iter().zip(&vocals).map(|(c, v)| c - v).collect();
     let aligned = song_analysis::align_audio_ms(&accompaniment, karaoke, SAMPLE_RATE);
     check(cancel)?;
     progress(JobStage::Align, 1.0);
@@ -178,6 +181,7 @@ fn clip_from_vocals(
         offset_ms: aligned.offset_ms,
         confidence: aligned.confidence,
         voice_level_db,
+        vocals,
     }))
 }
 
@@ -349,7 +353,7 @@ mod tests {
             "{p:?}"
         );
         assert!(!has_voice(f32::NAN));
-        let r = clip_from_vocals(&residue, &acc, &acc, &mut progress, &cancel).unwrap();
+        let r = clip_from_vocals(residue, &acc, &acc, &mut progress, &cancel).unwrap();
         assert_eq!(r, None, "clip without voice");
     }
 
@@ -363,9 +367,10 @@ mod tests {
             let mut karaoke = vec![0.0f32; delay_ms * SR / 1000];
             karaoke.extend(&acc);
             let (cancel, mut progress) = quiet();
-            let r = clip_from_vocals(&voice, &clip, &karaoke, &mut progress, &cancel)
+            let r = clip_from_vocals(voice.clone(), &clip, &karaoke, &mut progress, &cancel)
                 .unwrap()
                 .expect("clip has voice");
+            assert_eq!(r.vocals, voice, "the clip's voice goes to the guide vocal");
             assert!(r.notes.len() >= 10, "{:?}", r.notes);
             assert!(
                 (r.offset_ms as i64 - delay_ms as i64).abs() <= 50,

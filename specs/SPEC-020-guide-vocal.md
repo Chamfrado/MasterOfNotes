@@ -52,8 +52,8 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-020-01 | `guide.rs` (codificar, gravar atômico, ler bytes, apagar, uso) + ganchos em `analysis.rs`/`prepare.rs` + `prepare_guide_vocal` | Agente 2 | todo |
-| T-020-02 | Medição da sincronia do AAC + compensação do priming | Agente 2 | todo |
+| T-020-01 | `guide.rs` (codificar, gravar atômico, ler bytes, apagar, uso) + ganchos em `analysis.rs`/`prepare.rs` + `prepare_guide_vocal` | Agente 2 | review |
+| T-020-02 | Medição da sincronia do AAC + compensação do priming | Agente 2 | review |
 | T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | todo |
 | T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | todo |
 | T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | todo |
@@ -61,3 +61,10 @@ Critérios:
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
+- 2026-12-05 — T-020-01 em review (Agente 2):
+  - `guide.rs`: comandos, gravação atômica, ganchos de `analysis.rs`, `ClipReference.vocals`.
+  - Os ganchos de `analysis.rs` pulam músicas do YouTube e músicas que já têm voz guia.
+  - Testes: ida e volta com o ffmpeg real (duração e pulso +0,0 ms); um ffmpeg que falha não grava nada.
+- 2026-12-05 — T-020-02 em review (Agente 2):
+  - O priming do AAC é descartado pelo WebView, então não há compensação.
+  - Ao vivo: 0,0 ms em 5 min com uma busca, e +8,7 ms quando a voz começa no meio do vídeo ([performance.md §g](../docs/testing/performance.md)).

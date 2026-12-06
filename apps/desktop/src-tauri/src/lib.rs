@@ -2,6 +2,7 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
+mod guide;
 mod jobs;
 mod lan;
 mod library;
@@ -140,6 +141,11 @@ pub fn run() {
             analysis::cancel_generate_reference,
             analysis::auto_align_reference,
             analysis::generate_lyrics,
+            guide::get_guide_vocal,
+            guide::prepare_guide_vocal,
+            guide::delete_guide_vocal,
+            guide::get_guide_vocal_usage,
+            guide::delete_all_guide_vocals,
             tv_window::open_tv_window,
             tv_window::close_tv_window,
             tv_window::tv_window_open,

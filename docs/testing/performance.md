@@ -270,6 +270,39 @@ Em todas as passadas: 22 segmentos reconhecidos, e o job preemptado terminou com
 - Dois reconhecedores nunca rodam juntos: o job da letra auto cede o lock ao fim da música. Por isso o pico com separação continua ~2 GB, como no harness.
 - A memória privada da rodada "preparo + letra" começou em 570 MB, contra 119 MB sem letra. A separação já tinha alocado antes do início da medição; não é o buffer de voz, que tem 19,2 MB.
 
+## (g) Sincronia da voz guia (T-020-02, SPEC-020 R9)
+
+**Pergunta:** o atraso inicial (priming) do AAC desloca a voz guia em relação ao `<video>`? A meta é |erro| ≤ 30 ms, com deriva ≤ 50 ms em 5 min.
+
+**Material:** tudo sintético, em `C:/tmp/mon-guide`, fora do repositório. O ffmpeg é o fixado nas ferramentas do YouTube (9.1 essentials).
+- **Voz guia:** 330 s com um pulso de 5 ms a 2 kHz a cada 10 s, a partir de 1 s. Codificada pelo mesmo caminho do `guide.rs`: f32le mono 44,1 kHz → AAC 96 kbps em mp4, `+faststart`.
+- **Vídeo:** H.264 com AAC estéreo 128 kbps e os mesmos pulsos.
+
+**Como foi medido:**
+- **Motor:** Edge 158, o mesmo Chromium do WebView2 158 instalado, via Playwright, com a janela aberta e a saída de áudio real.
+- **Decodificação:** `decodeAudioData` mede onde cai o primeiro pulso.
+- **Ao vivo:**
+  - `<video>` e `<audio>` passam pelo mesmo `AudioContext` (`MediaElementSource`).
+  - Um `AudioWorklet` marca o início de cada pulso no quadro exato.
+  - A lógica da R5 roda por cima: espelha play e busca, e a cada 250 ms reposiciona se a diferença passar de 50 ms.
+
+| Caso | Resultado |
+|---|---|
+| `decodeAudioData`, voz guia e vídeo, a 44,1 e a 48 kHz | 1º pulso em +0,04 ms; duração exata (330 000 ms) |
+| Ida e volta pelo ffmpeg (`guide::tests::round_trip_keeps_duration_and_offset`) | duração +0,0 ms, pulso +0,0 ms |
+| Ao vivo, offset 0, 5 min, com uma busca para 50,5 s | 30 de 30 pulsos a **0,0 ms**; nenhuma correção da deriva |
+| Voz guia iniciada 120 ms atrasada | 1 correção no tick seguinte; depois, 0,0 ms |
+| Offset 2340 ms (karaokê + clipe): a voz começa no meio do vídeo | +8,7 ms em todos os pulsos |
+
+**Conclusão:**
+- **Priming:** não é preciso compensar, e `guide_offset_ms` é gravado como veio. O ffmpeg grava a lista de edição (edit list) no mp4, e o WebView descarta o priming tanto no `<audio>` quanto no `decodeAudioData`.
+- **Erro restante:** só o início de um `<audio>` parado com o vídeo já tocando, ~9 ms. Fica abaixo do limiar de 50 ms, então a correção nunca o mexe, e dentro da meta de 30 ms.
+- **Deriva:** nenhuma em 5 min, porque os dois relógios são o mesmo relógio de áudio.
+
+**Limites (❓):**
+- Foi medido no Edge, não dentro do WebView2 do app (mesma versão do Chromium).
+- O som saiu pela saída padrão; HDMI não foi medido. A latência da saída vale igual para o vídeo e para a voz guia, porque os dois saem pelo mesmo caminho.
+
 ## Melhorias opcionais (nenhuma meta exige)
 
 - Acordar a thread de análise com `Thread::unpark` no callback, em vez de esperar 5 ms ociosa: −2 a −3 ms na mediana (experimento C).

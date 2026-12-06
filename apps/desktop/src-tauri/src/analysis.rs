@@ -22,7 +22,7 @@ use crate::library::{self, lock};
 use crate::live::{self, LiveState};
 use crate::reference::{self, Reference};
 use crate::settings::{self, SeparationModel};
-use crate::{lyrics, speech_model};
+use crate::{guide, lyrics, speech_model};
 
 /// The WebView decodes the video to mono 44.1 kHz f32 (SPEC-012 R6).
 const SAMPLE_RATE: u32 = 44_100;
@@ -31,12 +31,12 @@ const MAX_AUDIO_SAMPLES: usize = 20 * 60 * SAMPLE_RATE as usize;
 /// Fewer notes than this is not a usable reference (same rule as the sung reference).
 const MIN_NOTES: usize = 3;
 /// How long a new job waits for a cancelled one to stop (it checks between ~4 s chunks).
-const CANCELLED_JOB_WAIT: Duration = Duration::from_secs(30);
+pub(crate) const CANCELLED_JOB_WAIT: Duration = Duration::from_secs(30);
 /// SPEC-012 R3 (QA M3): the voice may be missing or just too quiet.
 const REASON_NO_VOICE: &str = "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um MIDI.";
 
 /// Separated voice too far below the mix (R3). NaN counts as no voice (never "has voice").
-fn no_voice(voice_level_db: f32) -> bool {
+pub(crate) fn no_voice(voice_level_db: f32) -> bool {
     voice_level_db.is_nan() || voice_level_db < song_analysis::NO_VOICE_DB
 }
 const REASON_FEW_NOTES: &str =
@@ -116,7 +116,8 @@ impl AnalysisState {
         token
     }
 
-    fn get(&self, token: &str, song_id: &str) -> AppResult<Arc<Vec<f32>>> {
+    /// The uploaded mix of `song_id`. Err `audio_token_invalid`.
+    pub(crate) fn audio(&self, token: &str, song_id: &str) -> AppResult<Arc<Vec<f32>>> {
         lock(&self.audio)
             .as_ref()
             .filter(|a| a.token == token && a.song_id == song_id)
@@ -148,6 +149,11 @@ impl AnalysisState {
         }
         self.cancel.store(false, Ordering::SeqCst);
         Ok(JobGuard(&self.busy))
+    }
+
+    /// Set by `cancel_generate_reference`; cleared when a job takes the slot.
+    pub(crate) fn cancel_flag(&self) -> &AtomicBool {
+        &self.cancel
     }
 }
 
@@ -416,7 +422,7 @@ pub async fn generate_reference(
             let _ = on_progress.send(AutoReferenceProgress { stage, fraction }); // UI gone: keep going
         };
 
-        let mix = analysis.get(&audio_token, &song_id)?;
+        let mix = analysis.audio(&audio_token, &song_id)?;
         let state = app.state::<AppState>();
         let (path, model) = installed_model(&app)?.ok_or_else(|| {
             AppError::new(
@@ -458,6 +464,8 @@ pub async fn generate_reference(
 
         progress(Stage::Saving, 0.0);
         let saved = store_generated(&mut lock(state.db()?), &song_id, notes, voice_level_db)?;
+        // SPEC-020 R2: the separated voice becomes the guide vocal (a failure is only logged).
+        guide::save_if_missing(&app, &song_id, &vocals);
         progress(Stage::Saving, 1.0);
         let out = outcome(saved);
         log::info!(
@@ -504,7 +512,7 @@ pub async fn generate_lyrics(
         let progress = |stage, fraction| {
             let _ = on_progress.send(AutoLyricsProgress { stage, fraction }); // UI gone: keep going
         };
-        let mix = analysis.get(&audio_token, &song_id)?;
+        let mix = analysis.audio(&audio_token, &song_id)?;
         let (_, speech) = speech_model::installed_dir(&app)?.ok_or_else(|| {
             AppError::new(
                 "speech_model_not_installed",
@@ -538,6 +546,8 @@ pub async fn generate_lyrics(
             return Ok(None);
         }
 
+        // SPEC-020 R2: before recognition takes the voice (a failure is only logged).
+        guide::save_if_missing(&app, &song_id, &vocals);
         progress(AutoLyricsStage::Recognizing, 0.0);
         let state = app.state::<AppState>();
         let db = state.db()?;
@@ -587,7 +597,9 @@ pub async fn auto_align_reference(
 ) -> AppResult<AlignProposal> {
     blocking(move || {
         let r = reference::get_active_by_id(&lock(app.state::<AppState>().db()?), reference_id)?;
-        let mix = app.state::<AnalysisState>().get(&audio_token, &r.song_id)?;
+        let mix = app
+            .state::<AnalysisState>()
+            .audio(&audio_token, &r.song_id)?;
         let notes = shifted_notes(&r);
         if notes.is_empty() {
             return Err(AppError::invalid_input(
@@ -714,16 +726,16 @@ mod tests {
 
         let st = AnalysisState::default();
         let t1 = st.put("s1".into(), vec![1.0]);
-        assert_eq!(*st.get(&t1, "s1").unwrap(), vec![1.0]);
-        assert_eq!(st.get(&t1, "s2").unwrap_err().code, "audio_token_invalid");
+        assert_eq!(*st.audio(&t1, "s1").unwrap(), vec![1.0]);
+        assert_eq!(st.audio(&t1, "s2").unwrap_err().code, "audio_token_invalid");
         let t2 = st.put("s2".into(), vec![2.0]);
         assert_ne!(t1, t2);
         assert_eq!(
-            st.get(&t1, "s1").unwrap_err().code,
+            st.audio(&t1, "s1").unwrap_err().code,
             "audio_token_invalid",
             "replaced"
         );
-        assert_eq!(*st.get(&t2, "s2").unwrap(), vec![2.0]);
+        assert_eq!(*st.audio(&t2, "s2").unwrap(), vec![2.0]);
     }
 
     #[test]
