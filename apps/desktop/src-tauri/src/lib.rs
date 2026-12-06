@@ -2,6 +2,7 @@ mod analysis;
 mod commands;
 mod db;
 mod error;
+mod guide;
 mod jobs;
 mod lan;
 mod library;
@@ -143,6 +144,11 @@ pub fn run() {
             tv_window::open_tv_window,
             tv_window::close_tv_window,
             tv_window::tv_window_open,
+            guide::get_guide_vocal,
+            guide::prepare_guide_vocal,
+            guide::delete_guide_vocal,
+            guide::get_guide_vocal_usage,
+            guide::delete_all_guide_vocals,
             tools::get_tools_status,
             tools::install_tools,
             tools::update_yt_dlp,

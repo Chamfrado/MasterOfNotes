@@ -1,0 +1,658 @@
+//! Guide vocal (SPEC-020, ADR-0008, contracts.md §2.11): the song's separated voice, kept as
+//! `app_data/guides/<song_id>.m4a` (AAC mono 96 kbps, encoded by the YouTube tools' ffmpeg).
+//! The only audio the app writes: never the microphone (Law 14). `songs.guide_offset_ms` =
+//! video time (ms) where the guide's first sample plays; set only after the file is in place.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ChildStdin;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use rusqlite::{Connection, OptionalExtension};
+use serde::Serialize;
+use tauri::ipc::{Channel, Response};
+use tauri::{AppHandle, Manager};
+
+use crate::analysis::{self, AnalysisState};
+use crate::commands::{AppState, blocking};
+use crate::db::now_ms;
+use crate::error::{AppError, AppResult};
+use crate::library::{self, Song, lock};
+use crate::live::LiveState;
+use crate::prepare::{self, JobStage};
+use crate::tools::{self, ProcError};
+use crate::youtube;
+
+const SAMPLE_RATE: u32 = 44_100;
+const BITRATE: &str = "96k";
+const ENCODE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// T-020-02: decoded AAC starts this many ms late (encoder priming not trimmed by the player);
+/// subtracted from the stored offset. Measured in docs/testing/performance.md.
+const PRIMING_MS: i32 = 0;
+
+/// Mirrors `GuideVocalProgress` in ipc.ts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GuideStage {
+    Download,
+    Decode,
+    Separate,
+    Encode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideVocalProgress {
+    pub stage: GuideStage,
+    pub fraction: f32,
+}
+
+/// Mirrors `GuideVocalUsage` in ipc.ts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideVocalUsage {
+    pub count: u64,
+    pub bytes: u64,
+}
+
+fn guides_dir(app: &AppHandle) -> AppResult<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .map(|d| d.join("guides"))
+        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+}
+
+/// Song ids are hex (blake3); anything else never reaches the file system.
+fn file_in(dir: &Path, song_id: &str) -> AppResult<PathBuf> {
+    if song_id.is_empty() || !song_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(AppError::new("not_found", "Música não encontrada."));
+    }
+    Ok(dir.join(format!("{song_id}.m4a")))
+}
+
+fn guide_offset(conn: &Connection, song_id: &str) -> AppResult<Option<i32>> {
+    Ok(conn
+        .query_row(
+            "SELECT guide_offset_ms FROM songs WHERE id = ?1",
+            [song_id],
+            |r| r.get::<_, Option<i32>>(0),
+        )
+        .optional()?
+        .flatten())
+}
+
+fn encode_failed(e: &ProcError) -> AppError {
+    log::warn!("guide vocal encode failed: {e:?}");
+    match e {
+        ProcError::Cancelled => AppError::new("cancelled", "Operação cancelada."),
+        _ => AppError::new(
+            "analysis_failed",
+            "Não foi possível gravar a voz guia desta música.",
+        ),
+    }
+}
+
+/// Mono f32 44.1 kHz → AAC mono 96 kbps in an mp4 container at `out`.
+fn encode(ffmpeg: &Path, vocals: &[f32], out: &Path, cancel: &AtomicBool) -> AppResult<()> {
+    let mut cmd = tools::command(ffmpeg);
+    cmd.args([
+        "-nostdin",
+        "-v",
+        "error",
+        "-y",
+        "-protocol_whitelist",
+        "pipe",
+    ])
+    .args(["-f", "f32le", "-ar", "44100", "-ac", "1", "-i", "pipe:0"])
+    .args([
+        "-c:a",
+        "aac",
+        "-b:a",
+        BITRATE,
+        "-f",
+        "mp4",
+        "-movflags",
+        "+faststart",
+    ])
+    .arg(out);
+    let feed = |stdin: &mut ChildStdin| -> std::io::Result<()> {
+        for block in vocals.chunks(1 << 14) {
+            let bytes: Vec<u8> = block.iter().flat_map(|s| s.to_le_bytes()).collect();
+            stdin.write_all(&bytes)?;
+        }
+        Ok(())
+    };
+    tools::run(cmd, ENCODE_TIMEOUT, cancel, Some(&feed), tools::read_to_end)
+        .map(drop)
+        .map_err(|e| encode_failed(&e))
+}
+
+/// Encodes into `<id>.m4a.tmp`, renames it over `<id>.m4a`, then sets the column. Any failure
+/// leaves no temporary and the previous guide (file and column) as it was.
+fn store(
+    ffmpeg: &Path,
+    dir: &Path,
+    db: &Mutex<Connection>,
+    song_id: &str,
+    vocals: &[f32],
+    offset_ms: i32,
+    cancel: &AtomicBool,
+) -> AppResult<()> {
+    if vocals.is_empty() {
+        return Err(AppError::new(
+            "no_voice",
+            "A música não tem voz para guardar.",
+        ));
+    }
+    let file = file_in(dir, song_id)?;
+    let tmp = file.with_extension("m4a.tmp");
+    std::fs::create_dir_all(dir)?;
+    let written = encode(ffmpeg, vocals, &tmp, cancel).and_then(|()| {
+        std::fs::rename(&tmp, &file)?;
+        Ok(())
+    });
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    let updated = lock(db).execute(
+        "UPDATE songs SET guide_offset_ms = ?2, updated_ms = ?3 WHERE id = ?1",
+        (song_id, offset_ms - PRIMING_MS, now_ms()),
+    );
+    match updated {
+        Ok(1) => Ok(()),
+        r => {
+            let _ = std::fs::remove_file(&file); // no row to point at it
+            r?;
+            Err(AppError::new("not_found", "Música não encontrada."))
+        }
+    }
+}
+
+/// Saves the guide vocal of `song_id` (mono 44.1 kHz; `offset_ms` = video time of sample 0).
+/// The database lock is taken only for the final update (ffmpeg takes seconds).
+/// Err `tools_not_installed`, `busy` (tools being installed), `analysis_failed`.
+pub fn save(app: &AppHandle, song_id: &str, vocals_44k: &[f32], offset_ms: i32) -> AppResult<()> {
+    save_cancellable(app, song_id, vocals_44k, offset_ms, &AtomicBool::new(false))
+}
+
+fn save_cancellable(
+    app: &AppHandle,
+    song_id: &str,
+    vocals: &[f32],
+    offset_ms: i32,
+    cancel: &AtomicBool,
+) -> AppResult<()> {
+    let tools = tools::installed(app)?;
+    let _in_use = tools::ToolsInUse::acquire()?;
+    let db = app.state::<AppState>();
+    store(
+        &tools.ffmpeg,
+        &guides_dir(app)?,
+        db.db()?,
+        song_id,
+        vocals,
+        offset_ms,
+        cancel,
+    )
+}
+
+/// Hook for "Gerar automaticamente" / "Gerar da voz" (R2): a song that has a guide keeps it
+/// (same file, same voice), and a failure only goes to the log. YouTube songs are skipped: their
+/// library file is usually the instrumental (the job and "Preparar voz guia" handle them).
+pub(crate) fn save_if_missing(app: &AppHandle, song_id: &str, vocals: &[f32]) {
+    let skip = app.state::<AppState>().db().and_then(|db| {
+        Ok(lock(db).query_row(
+            "SELECT guide_offset_ms IS NOT NULL OR source_url IS NOT NULL FROM songs WHERE id = ?1",
+            [song_id],
+            |r| r.get::<_, bool>(0),
+        )?)
+    });
+    match skip {
+        Ok(true) => {}
+        Ok(false) => match save(app, song_id, vocals, 0) {
+            Ok(()) => log::info!("guide vocal saved for {song_id}"),
+            Err(e) => log::warn!("guide vocal of {song_id} not saved: {e}"),
+        },
+        Err(e) => log::warn!("guide vocal of {song_id}: {e}"),
+    }
+}
+
+fn remove_file(path: &Path) -> AppResult<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Column first: never a column pointing at a missing file.
+fn delete_in(dir: &Path, conn: &Connection, song_id: &str) -> AppResult<()> {
+    let file = file_in(dir, song_id)?;
+    conn.execute(
+        "UPDATE songs SET guide_offset_ms = NULL, updated_ms = ?2 WHERE id = ?1",
+        (song_id, now_ms()),
+    )?;
+    remove_file(&file)
+}
+
+fn delete_all_in(dir: &Path, conn: &Connection) -> AppResult<()> {
+    conn.execute(
+        "UPDATE songs SET guide_offset_ms = NULL, updated_ms = ?1 WHERE guide_offset_ms IS NOT NULL",
+        [now_ms()],
+    )?;
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+fn usage_in(dir: &Path) -> GuideVocalUsage {
+    let mut usage = GuideVocalUsage { count: 0, bytes: 0 };
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let is_guide = entry.path().extension().is_some_and(|e| e == "m4a");
+        if let Ok(meta) = entry.metadata()
+            && is_guide
+            && meta.is_file()
+        {
+            usage.count += 1;
+            usage.bytes += meta.len();
+        }
+    }
+    usage
+}
+
+fn read_in(dir: &Path, conn: &Connection, song_id: &str) -> AppResult<Vec<u8>> {
+    library::get_song(conn, song_id)?;
+    let none = || AppError::new("not_found", "Esta música não tem voz guia.");
+    guide_offset(conn, song_id)?.ok_or_else(none)?;
+    std::fs::read(file_in(dir, song_id)?).map_err(|e| {
+        log::warn!("guide vocal of {song_id} unreadable: {e}");
+        none()
+    })
+}
+
+#[tauri::command]
+pub async fn get_guide_vocal(app: AppHandle, song_id: String) -> AppResult<Response> {
+    blocking(move || {
+        let dir = guides_dir(&app)?;
+        let bytes = read_in(&dir, &lock(app.state::<AppState>().db()?), &song_id)?;
+        Ok(Response::new(bytes))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_guide_vocal(app: AppHandle, song_id: String) -> AppResult<()> {
+    let dir = guides_dir(&app)?;
+    let state = app.state::<AppState>();
+    let conn = lock(state.db()?);
+    library::get_song(&conn, &song_id)?;
+    delete_in(&dir, &conn, &song_id)
+}
+
+#[tauri::command]
+pub async fn delete_all_guide_vocals(app: AppHandle) -> AppResult<()> {
+    let dir = guides_dir(&app)?;
+    let state = app.state::<AppState>();
+    let conn = lock(state.db()?);
+    delete_all_in(&dir, &conn)
+}
+
+#[tauri::command]
+pub async fn get_guide_vocal_usage(app: AppHandle) -> AppResult<GuideVocalUsage> {
+    let dir = guides_dir(&app)?;
+    blocking(move || Ok(usage_in(&dir))).await
+}
+
+fn no_voice() -> AppError {
+    AppError::new(
+        "no_voice",
+        "Não encontramos uma voz clara nesta música: não há voz guia para guardar.",
+    )
+}
+
+/// R3: a removed/private source video gets the guide's own message.
+fn source_error(e: AppError) -> AppError {
+    if e.code == "video_unavailable" {
+        AppError::new(
+            "video_unavailable",
+            "O vídeo de origem não está mais disponível no YouTube.",
+        )
+    } else {
+        e
+    }
+}
+
+/// Between stages: `cancel_generate_reference` rejects the command with `cancelled`.
+fn check(cancel: &AtomicBool) -> AppResult<()> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(AppError::new("cancelled", "Operação cancelada."));
+    }
+    Ok(())
+}
+
+fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
+    left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
+}
+
+/// R3: "Preparar voz guia". Library songs separate the uploaded audio (`audio_token`); YouTube
+/// songs download their source again (`reference_source_url` for a karaoke + clip, else
+/// `source_url`) into `downloads/`, deleted at the end. Same slot and cancel as the reference
+/// generation (`cancel_generate_reference`).
+#[tauri::command]
+pub async fn prepare_guide_vocal(
+    app: AppHandle,
+    song_id: String,
+    audio_token: Option<String>,
+    on_progress: Channel<GuideVocalProgress>,
+) -> AppResult<Song> {
+    blocking(move || {
+        if app.state::<LiveState>().lyrics_busy() {
+            return Err(AppError::new(
+                "busy",
+                "Espere a música com pontuação pela letra terminar para preparar a voz guia.",
+            ));
+        }
+        let analysis = app.state::<AnalysisState>();
+        let _slot = analysis.acquire(analysis::CANCELLED_JOB_WAIT)?;
+        let cancel = analysis.cancel_flag();
+        let progress = |stage, fraction| {
+            let _ = on_progress.send(GuideVocalProgress { stage, fraction }); // UI gone: keep going
+        };
+        let song = library::get_song(&lock(app.state::<AppState>().db()?), &song_id)?;
+        let tools = tools::installed(&app)?;
+        let (model_path, model) = analysis::installed_model(&app)?.ok_or_else(|| {
+            AppError::new(
+                "model_not_installed",
+                "Instale o modelo de separação em Ajustes → Referência automática.",
+            )
+        })?;
+        let separate = |mix: &[f32]| {
+            prepare::separate(
+                &model_path,
+                model,
+                mix,
+                &mut |s, f| {
+                    if s == JobStage::Separate {
+                        progress(GuideStage::Separate, f);
+                    }
+                },
+                cancel,
+            )
+            .map_err(analysis::analysis_err)
+        };
+
+        let (vocals, offset_ms) = match (&song.source_url, audio_token) {
+            (Some(source), _) => {
+                let clip = song.reference_source_url.as_deref();
+                let _in_use = tools::ToolsInUse::acquire()?;
+                let tmp = app
+                    .path()
+                    .app_data_dir()
+                    .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))?
+                    .join("downloads")
+                    .join(format!("guide-{}", song.id));
+                let result = (|| {
+                    progress(GuideStage::Download, 0.0);
+                    let file = youtube::download_audio(
+                        &tools,
+                        clip.unwrap_or(source),
+                        &tmp,
+                        &mut |f| progress(GuideStage::Download, f),
+                        cancel,
+                    )
+                    .map_err(source_error)?;
+                    check(cancel)?;
+                    progress(GuideStage::Decode, 0.0);
+                    let (l, r) = tools::decode_stereo_44k(&tools, &file, cancel)?;
+                    let mix = mono(&l, &r);
+                    drop((l, r));
+                    check(cancel)?;
+                    let vocals = separate(&mix)?;
+                    if analysis::no_voice(song_analysis::voice_level_db(&vocals, &mix)) {
+                        return Err(no_voice());
+                    }
+                    let offset_ms = match clip {
+                        None => 0,
+                        // Same alignment as the job (SPEC-016 R4): the clip minus its voice
+                        // against the karaoke in the library.
+                        Some(_) => {
+                            let karaoke = library::get_available_song(
+                                &lock(app.state::<AppState>().db()?),
+                                &song.id,
+                            )?;
+                            let (kl, kr) =
+                                tools::decode_stereo_44k(&tools, Path::new(&karaoke.path), cancel)?;
+                            let acc: Vec<f32> =
+                                mix.iter().zip(&vocals).map(|(m, v)| m - v).collect();
+                            let a =
+                                song_analysis::align_audio_ms(&acc, &mono(&kl, &kr), SAMPLE_RATE);
+                            log::info!(
+                                "guide vocal of {}: clip offset {} ms, confidence {:.2}",
+                                song.id,
+                                a.offset_ms,
+                                a.confidence
+                            );
+                            a.offset_ms
+                        }
+                    };
+                    Ok((vocals, offset_ms))
+                })();
+                if let Err(e) = std::fs::remove_dir_all(&tmp)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    log::warn!("guide download temporaries: {e}");
+                }
+                result?
+            }
+            (None, Some(token)) => {
+                let mix = analysis.audio(&token, &song.id)?;
+                let vocals = separate(&mix)?;
+                if analysis::no_voice(song_analysis::voice_level_db(&vocals, &mix)) {
+                    return Err(no_voice());
+                }
+                (vocals, 0)
+            }
+            (None, None) => {
+                return Err(AppError::invalid_input(
+                    "Carregue o áudio da música antes de preparar a voz guia.",
+                ));
+            }
+        };
+        check(cancel)?;
+        progress(GuideStage::Encode, 0.0);
+        save_cancellable(&app, &song.id, &vocals, offset_ms, cancel)?;
+        progress(GuideStage::Encode, 1.0);
+        library::get_song(&lock(app.state::<AppState>().db()?), &song.id)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env() -> (tempfile::TempDir, Mutex<Connection>) {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = crate::db::open(&dir.path().join("t.db")).unwrap();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/v/s1.mp4', 's1.mp4', 's1', 'mp4', 1, 1, 1, 1)",
+            [],
+        )
+        .unwrap();
+        (dir, Mutex::new(conn))
+    }
+
+    fn column(db: &Mutex<Connection>) -> Option<i32> {
+        guide_offset(&lock(db), "s1").unwrap()
+    }
+
+    fn files(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn ids_that_are_not_plain_hex_never_reach_the_disk() {
+        let dir = Path::new("C:/g");
+        assert_eq!(file_in(dir, "ab12").unwrap(), dir.join("ab12.m4a"));
+        for bad in ["", "..", "../x", "a/b", "a\\b", "a.m4a", "C:"] {
+            assert_eq!(file_in(dir, bad).unwrap_err().code, "not_found", "{bad}");
+        }
+    }
+
+    /// A failing ffmpeg (here: an exe that rejects the arguments) leaves nothing behind: no
+    /// temporary, the previous guide and its column untouched.
+    #[test]
+    fn a_failed_encode_writes_nothing() {
+        let (tmp, db) = env();
+        let guides = tmp.path().join("guides");
+        std::fs::create_dir_all(&guides).unwrap();
+        std::fs::write(guides.join("s1.m4a"), b"previous").unwrap();
+        lock(&db)
+            .execute("UPDATE songs SET guide_offset_ms = 7 WHERE id = 's1'", [])
+            .unwrap();
+        for ffmpeg in [
+            PathBuf::from("C:/Windows/System32/where.exe"),
+            tmp.path().join("missing.exe"),
+        ] {
+            let r = store(
+                &ffmpeg,
+                &guides,
+                &db,
+                "s1",
+                &[0.1; 4410],
+                0,
+                &AtomicBool::new(false),
+            );
+            assert_eq!(
+                r.unwrap_err().code,
+                "analysis_failed",
+                "{}",
+                ffmpeg.display()
+            );
+            assert_eq!(files(&guides), ["s1.m4a"]);
+            assert_eq!(std::fs::read(guides.join("s1.m4a")).unwrap(), b"previous");
+            assert_eq!(column(&db), Some(7));
+        }
+        let r = store(
+            Path::new("C:/Windows/System32/where.exe"),
+            &guides,
+            &db,
+            "s1",
+            &[],
+            0,
+            &AtomicBool::new(false),
+        );
+        assert_eq!(r.unwrap_err().code, "no_voice");
+    }
+
+    #[test]
+    fn delete_clears_the_column_and_the_file_and_usage_counts_guides() {
+        let (tmp, db) = env();
+        let guides = tmp.path().join("guides");
+        assert_eq!(usage_in(&guides), GuideVocalUsage { count: 0, bytes: 0 });
+        std::fs::create_dir_all(&guides).unwrap();
+        std::fs::write(guides.join("s1.m4a"), [0u8; 300]).unwrap();
+        std::fs::write(guides.join("s2.m4a"), [0u8; 200]).unwrap();
+        std::fs::write(guides.join("s3.m4a.tmp"), [0u8; 50]).unwrap();
+        lock(&db)
+            .execute("UPDATE songs SET guide_offset_ms = 0 WHERE id = 's1'", [])
+            .unwrap();
+        assert_eq!(
+            usage_in(&guides),
+            GuideVocalUsage {
+                count: 2,
+                bytes: 500
+            }
+        );
+        assert_eq!(read_in(&guides, &lock(&db), "s1").unwrap().len(), 300);
+
+        delete_in(&guides, &lock(&db), "s1").unwrap();
+        assert_eq!(column(&db), None);
+        assert_eq!(files(&guides), ["s2.m4a", "s3.m4a.tmp"]);
+        assert_eq!(
+            read_in(&guides, &lock(&db), "s1").unwrap_err().code,
+            "not_found"
+        );
+        delete_in(&guides, &lock(&db), "s1").unwrap(); // twice is fine
+
+        lock(&db)
+            .execute("UPDATE songs SET guide_offset_ms = 3 WHERE id = 's1'", [])
+            .unwrap();
+        delete_all_in(&guides, &lock(&db)).unwrap();
+        assert_eq!(column(&db), None);
+        assert!(!guides.exists());
+        delete_all_in(&guides, &lock(&db)).unwrap();
+    }
+
+    #[test]
+    fn progress_serializes_like_ipc() {
+        let p = GuideVocalProgress {
+            stage: GuideStage::Encode,
+            fraction: 0.5,
+        };
+        assert_eq!(
+            serde_json::to_value(p).unwrap(),
+            serde_json::json!({"stage": "encode", "fraction": 0.5})
+        );
+    }
+
+    /// Real ffmpeg (MON_TOOLS_DIR with the pinned ffmpeg.exe): 10 s of a synthetic tone with
+    /// clicks, encoded and decoded back by ffmpeg. Duration ±25 ms, offset column as given.
+    #[test]
+    #[ignore = "needs ffmpeg.exe in MON_TOOLS_DIR"]
+    fn round_trip_keeps_duration_and_offset() {
+        let ffmpeg = PathBuf::from(std::env::var("MON_TOOLS_DIR").expect("MON_TOOLS_DIR"))
+            .join("ffmpeg.exe");
+        let (tmp, db) = env();
+        let guides = tmp.path().join("guides");
+        let n = 10 * SAMPLE_RATE as usize;
+        let sr = SAMPLE_RATE as f32;
+        let mut voice: Vec<f32> = (0..n)
+            .map(|i| 0.2 * (std::f32::consts::TAU * 220.0 * i as f32 / sr).sin())
+            .collect();
+        for s in &mut voice[SAMPLE_RATE as usize..SAMPLE_RATE as usize + 441] {
+            *s = 0.9; // a 10 ms click at 1 s
+        }
+        store(
+            &ffmpeg,
+            &guides,
+            &db,
+            "s1",
+            &voice,
+            1234,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(files(&guides), ["s1.m4a"]);
+        assert_eq!(column(&db), Some(1234 - PRIMING_MS));
+        let size = std::fs::metadata(guides.join("s1.m4a")).unwrap().len();
+        assert!(
+            (100_000..140_000).contains(&size),
+            "~96 kbps × 10 s: {size} B"
+        );
+
+        let t = tools::Tools {
+            yt_dlp: PathBuf::new(),
+            ffmpeg,
+        };
+        let (l, _) =
+            tools::decode_stereo_44k(&t, &guides.join("s1.m4a"), &AtomicBool::new(false)).unwrap();
+        let err_ms = (l.len() as f64 - n as f64) / 44.1;
+        assert!(err_ms.abs() <= 25.0, "duration off by {err_ms:.1} ms");
+        let click = l.iter().position(|s| s.abs() > 0.6).unwrap();
+        let click_ms = click as f64 / 44.1 - 1000.0;
+        eprintln!("ffmpeg decode: duration {err_ms:+.1} ms, click {click_ms:+.1} ms");
+        assert!(click_ms.abs() <= 5.0, "click at {click_ms:+.1} ms");
+    }
+}

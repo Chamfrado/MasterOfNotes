@@ -146,7 +146,8 @@ fn yt_error(what: &str, e: ProcError) -> AppError {
         "Unsupported URL",
     ];
     if UNAVAILABLE.iter().any(|p| tail.contains(p)) {
-        download_failed(
+        AppError::new(
+            "video_unavailable",
             "Este vídeo não está disponível (privado, removido ou com restrição de idade ou região).",
         )
     } else if OUTDATED.iter().any(|p| tail.contains(p)) {
@@ -886,6 +887,11 @@ mod tests {
     fn maps_yt_dlp_failures() {
         let msg = |tail: &str| yt_error("t", ProcError::Failed(tail.into())).message;
         assert!(msg("ERROR: [youtube] x: Video unavailable").contains("não está disponível"));
+        let gone = yt_error(
+            "t",
+            ProcError::Failed("ERROR: [youtube] x: Private video".into()),
+        );
+        assert_eq!(gone.code, "video_unavailable");
         assert!(msg("ERROR: Unable to extract nsig function").contains("Atualizar yt-dlp"));
         assert!(
             msg("ERROR: [youtube] x: Sign in to confirm you're not a bot")
