@@ -4,7 +4,7 @@
 
 A Biblioteca lista os vídeos de karaokê de uma pasta do seu computador. O Master Of Notes **não copia nem move** os vídeos: guarda só o caminho e organiza a lista para você.
 
-Também dá para trazer músicas do YouTube com **Adicionar do YouTube** (o botão aparece depois que a pasta foi escolhida). O app baixa o vídeo para a subpasta `YouTube` da sua pasta de músicas, e a música aparece com o selo **YouTube**. Enquanto é preparada, ela fica na seção **Do YouTube**, no topo da Biblioteca. Leia antes o aviso de responsabilidade em [Músicas do YouTube](15-musicas-do-youtube.md).
+Também dá para trazer músicas do YouTube com **Adicionar do YouTube**. Sem a pasta escolhida, a janela explica *"O vídeo do YouTube é salvo na pasta da biblioteca. Escolha a pasta primeiro."* e oferece **Escolher pasta**. O app baixa o vídeo para a subpasta `YouTube` da sua pasta de músicas, e a música aparece com o selo **YouTube**. Enquanto é preparada, ela fica na seção **Do YouTube**, no topo da Biblioteca. Leia antes o aviso de responsabilidade em [Músicas do YouTube](15-musicas-do-youtube.md).
 
 ## Escolher a pasta
 
@@ -39,8 +39,8 @@ Se um vídeo não tocar, ele ganha o selo **Formato incompatível**, o botão **
 
 ## A lista de músicas
 
-<!-- Recapturar media/biblioteca-grade.png: o selo "Referência experimental" agora é "Referência a conferir" (T-022-05, UX-05). -->
-![Biblioteca em grade: cada cartão mostra título, artista, selos (situação da referência, formato, duração) e os botões Cantar, Referência e Editar.](media/biblioteca-grade.png)
+<!-- Recapturar media/biblioteca-grade.png: o selo "Referência experimental" agora é "Referência a conferir" (T-022-05, UX-05) e o botão Editar agora é Detalhes (UX-19). -->
+![Biblioteca em grade: cada cartão mostra título, artista, selos (situação da referência, formato, duração) e os botões Cantar, Referência e Detalhes.](media/biblioteca-grade.png)
 
 Cada música mostra:
 
@@ -56,7 +56,7 @@ Cada música mostra:
   | **Referência inválida** | Alguém marcou a referência como errada. Prepare outra. |
 
 - **Formato** (MP4, MKV…) e **duração**. A duração aparece depois que o vídeo toca pela primeira vez.
-- Botões **Cantar** (abre o player), **Referência** (abre a referência melódica) e **Editar** (muda título e artista).
+- Botões **Cantar** (abre o player), **Referência** (abre a referência melódica) e **Detalhes** (abre a [tela da música](#tela-da-música-detalhes), onde também se corrige título e artista).
 
 Para ver detalhes, clique no **título** da música.
 
@@ -64,6 +64,7 @@ Para ver detalhes, clique no **título** da música.
 
 Use **Grade** ou **Lista**, ao lado da busca, para mudar a forma de exibir.
 
+<!-- Recapturar media/biblioteca-lista.png: o botão Editar agora é Detalhes (UX-19) (T-022-05). -->
 ![Biblioteca no modo Lista: uma música por linha.](media/biblioteca-lista.png)
 
 ### Buscar
@@ -74,9 +75,7 @@ Digite no campo **Buscar músicas**. A busca procura no título, no artista e no
 
 ### Editar título e artista
 
-Os nomes vêm do arquivo e nem sempre estão certos. Clique em **Editar**, corrija **Título** e **Artista** (opcional) e clique em **Salvar**. O arquivo no disco não muda.
-
-![Janela Editar música com os campos Título e Artista e os botões Cancelar e Salvar.](media/biblioteca-editar.png)
+Os nomes vêm do arquivo e nem sempre estão certos. Clique em **Detalhes** (ou no título da música) e, em **Informações**, corrija **Título** e **Artista** (opcional) e clique em **Salvar alterações**. O arquivo no disco não muda.
 
 ## Tela da música (detalhes)
 

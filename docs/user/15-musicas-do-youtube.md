@@ -46,7 +46,7 @@ As ferramentas ficam em `%APPDATA%\com.masterofnotes.karaoke\tools\`. **Remover*
 
 ## Adicionar uma música
 
-1. Na **[Biblioteca](03-biblioteca.md)**, clique em **Adicionar do YouTube**. O botão só aparece depois que a pasta da biblioteca foi escolhida. Se as ferramentas não estiverem instaladas, a janela avisa *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."* e oferece **Abrir Ajustes → YouTube**.
+1. Na **[Biblioteca](03-biblioteca.md)**, clique em **Adicionar do YouTube**. Sem a pasta da biblioteca escolhida, a janela explica *"O vídeo do YouTube é salvo na pasta da biblioteca. Escolha a pasta primeiro."* e oferece **Escolher pasta**. Se as ferramentas não estiverem instaladas, a janela avisa *"Para buscar e baixar do YouTube, instale primeiro as ferramentas em Ajustes → YouTube."* e oferece **Abrir Ajustes → YouTube**.
 2. No campo **Buscar no YouTube ou colar um link**, digite o nome da música (até 100 caracteres) e clique em **Buscar**, ou cole o link do vídeo (o botão vira **Usar link**).
    - A busca mostra até 8 resultados, com o título, o canal e a duração. Os que parecem karaokê levam a marca **karaokê**.
    - Links aceitos: os do YouTube no formato `youtube.com/watch?v=…`, `youtu.be/…`, `m.youtube.com`, `music.youtube.com` e `youtube.com/shorts/…`. Se o link for de uma playlist, o app pega só o vídeo, não a playlist inteira. Links de outros sites são recusados.

@@ -14,8 +14,11 @@ Cantando pela Biblioteca, a apresentação fica **sem nome de cantor** e aparece
 
 O player ocupa a janela toda (o menu some). Aparece o nome da música e o botão **Começar**. Clique nele: vem a contagem **3, 2, 1** e o vídeo começa.
 
+Embaixo do botão, uma linha lembra os atalhos: *Espaço pausa · ← → pulam 5 s · ↑ ↓ volume · H painel · F tela cheia · Esc sai*.
+
 Se a apresentação não vai valer ranking, ou nem vai ter nota, o player avisa antes de começar e o botão vira **Começar como treino**. Veja [Avisos antes de começar](#avisos-antes-de-começar).
 
+<!-- Recapturar media/cantar-comecar.gif: a tela de início agora mostra a linha de atalhos, e a Biblioteca o botão Detalhes (UX-15, UX-19) (T-022-05). -->
 ![Animação: na Biblioteca, clique em Cantar; o player mostra o título e o botão Começar; contagem 3-2-1; o vídeo começa com o painel de afinação e a pontuação no alto.](media/cantar-comecar.gif)
 
 *Animação com música de teste própria do projeto e notas ilustrativas.* Vídeo opcional do fluxo completo, do Começar ao Resultado: [cantar-fluxo-completo.webm](media/cantar-fluxo-completo.webm) (3 MB). O GitHub não toca o vídeo na própria página: clique em **View raw** ou no botão de download e abra o arquivo no navegador ou num reprodutor de vídeo.
@@ -62,7 +65,7 @@ Mexa o mouse ou aperte uma tecla para mostrar os controles. Eles somem sozinhos 
 
 | Controle | Tecla | O que faz |
 |---|---|---|
-| **Pausar** / **Continuar** | Espaço | Pausa e retoma. Pausar não tira a apresentação do ranking. |
+| **Pausar (Espaço)** / **Continuar (Espaço)** | Espaço | Pausa e retoma. Pausar não tira a apresentação do ranking. |
 | Barra de posição | ← / → | Volta ou avança 5 segundos. Numa apresentação que vale ranking, pede confirmação (veja abaixo). |
 | **Volume** | ↑ / ↓ | Sobe ou desce 5%. Fica salvo. |
 | **Voz guia** | G | O volume da [voz guia](18-voz-guia.md), a voz do cantor original. Começa em 0 em cada música, e a tecla G liga (50%) e desliga. **Ligar faz a apresentação virar treino.** |
@@ -83,7 +86,8 @@ Antes da contagem, Esc sai direto. Para guardar a nota, deixe a música ir até 
 
 Avançar ou voltar a música numa apresentação que vale ranking abre a pergunta **Pular trecho?**:
 
-![Janela "Pular trecho?": Avançar ou voltar a música transforma esta partida em treino: a nota não entra no ranking. Botões Continuar valendo e Pular e virar treino.](media/cantar-pular-trecho.png)
+<!-- Recapturar media/cantar-pular-trecho.png: o texto agora diz "esta apresentação" (T-022-05, MSG-41). -->
+![Janela "Pular trecho?": Avançar ou voltar a música transforma esta apresentação em treino: a nota não entra no ranking. Botões Continuar valendo e Pular e virar treino.](media/cantar-pular-trecho.png)
 
 - **Continuar valendo**: não pula, e a apresentação continua valendo.
 - **Pular e virar treino**: pula, e a apresentação passa a ser treino. Aparece o selo **Treino — fora do ranking**.
@@ -120,6 +124,7 @@ Antes do **Começar**, o player avisa o que impede a apresentação de valer, co
 | *A referência ainda não foi conferida: esta vez é treino.* | **Conferir referência** | A referência está **a conferir**: [confira e valide](05-referencia-melodica.md#validar). |
 | *Para valer ranking, faça antes o teste de vazamento do microfone.* | **Fazer teste** | A referência está validada, mas o [teste de vazamento](04-microfone.md#teste-de-vazamento) não foi feito ou precisa ser refeito. |
 
+<!-- Recapturar media/cantar-treino-vazamento.png: a tela de início agora mostra a linha de atalhos (UX-15) (T-022-05). -->
 ![Antes de começar: aviso "Para valer ranking, faça antes o teste de vazamento do microfone.", botão Fazer teste e botão Começar como treino.](media/cantar-treino-vazamento.png)
 
 ### Aviso: o microfone está captando a música
@@ -134,15 +139,16 @@ Use fones de ouvido ou baixe o volume.
 
 Quando o vídeo termina, aparece a tela **Resultado**.
 
+<!-- Recapturar media/resultado.png: cada medida agora tem uma explicação curta embaixo (UX-14) (T-022-05). -->
 ![Tela Resultado: nota 87,4, "Novo recorde pessoal!", Afinação 91%, Ritmo 80%, Sustentação 86%, Cobertura 90%, "36 de 40 notas acertadas · recorde da música: 92,1" e os botões Cantar de novo, Ver ranking e Outra música.](media/resultado.png)
 
 *Valores ilustrativos.*
 
 - **A nota**, de 0 a 100.
 - **Novo recorde pessoal!** quando você iguala ou supera a sua melhor nota nessa música.
-- **Afinação**, **Ritmo**, **Sustentação** e **Cobertura**, em porcentagem. O que cada uma significa está em [Como a pontuação funciona](07-pontuacao.md).
+- **Afinação** (*quão perto da nota*), **Ritmo** (*no tempo certo*), **Sustentação** (*segurou a nota*) e **Cobertura** (*quanto da melodia você cantou*), em porcentagem, cada uma com essa explicação curta embaixo. Os detalhes estão em [Como a pontuação funciona](07-pontuacao.md).
 - Quantas notas você acertou e o recorde da música.
-- Botões: **Cantar de novo**, **Ver ranking** e **Outra música**. Numa partida com rodadas, o botão principal é **Voltar para a partida**.
+- Botões: **Cantar de novo** (já com o foco, para o Enter), **Ver ranking** e **Outra música**. Numa música sem referência não há nota, e o **Ver ranking** não aparece. Numa partida com rodadas, o botão principal é **Voltar para a partida**.
 - Com a [pontuação pela letra](17-pontuacao-pela-letra.md#o-resultado) ligada, o Resultado vem depois de **Analisando a letra…** e mostra também como a nota foi feita e o cartão **Letra: X de Y palavras**.
 
 ### Quando a apresentação valeu como treino

@@ -8,7 +8,7 @@ O Master Of Notes pode se atualizar sozinho, mas **só procura versões novas se
 
 Há dois jeitos:
 
-- **Automático ao abrir**: ligue **Verificar atualizações ao abrir** em [Ajustes](10-ajustes-e-modo-tv.md) (ou responda **Sim, verificar** na pergunta da primeira execução). Se houver versão nova, o app só avisa: *"Versão X disponível. Veja em Ajustes → Verificar agora."*
+- **Automático ao abrir**: ligue **Verificar atualizações ao abrir** em [Ajustes](10-ajustes-e-modo-tv.md) (ou responda **Sim, verificar** na pergunta da primeira execução). Se houver versão nova, o app só avisa: *"Versão X disponível."*, com o botão **Ver atualização**, que abre a tela de atualizações. O aviso fica na tela até você usar o botão ou fechá-lo.
 - **Na hora**: em **Ajustes**, clique em **Verificar agora**.
 
 A tela **Atualizações** mostra a **versão instalada** e o resultado:

@@ -2,20 +2,21 @@
 
 [← Como a pontuação funciona](07-pontuacao.md) · [Índice](README.md) · [Próximo: Ranking e histórico →](09-ranking-e-historico.md)
 
-Clique em **Jogar** no menu. Há quatro modos:
+Clique em **Jogar** no menu. Há a **Fila** e quatro modos de partida, cada um com uma frase que diz quando usar:
 
-![Tela Jogar: botões Participantes e Histórico, a seção Continuar de onde parou com o desafio "Maratona da Ana" e o botão Retomar, e os quatro modos: Solo, Festa, Duelo e Desafio.](media/jogar-modos.png)
+<!-- Recapturar media/jogar-modos.png: a tela agora tem o cartão Fila e as frases novas de cada modo (UX-12) (T-022-05). -->
+![Tela Jogar: botões Participantes e Histórico, a seção Continuar de onde parou com o desafio "Maratona da Ana" e o botão Retomar, e os cartões Fila, Festa, Solo, Duelo e Desafio.](media/jogar-modos.png)
 
 *Nomes de exemplo.*
 
 | Modo | Em uma frase | Cantores | Músicas | Só músicas validadas? |
 |---|---|---|---|---|
-| **Solo** | Uma música, sua nota e seus recordes. | nenhum ou 1 | exatamente 1 | não |
-| **Festa** | Várias pessoas se revezam; vence a melhor média. | pelo menos 2 | pelo menos 1 | **sim** |
+| **Festa** | Rodadas sorteadas, placar e vencedor: vence a melhor média. | pelo menos 2 | pelo menos 1 | **sim** |
+| **Solo** | Uma música com o seu nome: registra quem cantou, para os recordes pessoais. | nenhum ou 1 | exatamente 1 | não |
 | **Duelo** | Duas vozes, a mesma música, um vencedor. | exatamente 2 | exatamente 1 | **sim** |
 | **Desafio** | Uma sequência de músicas e uma meta de média. | nenhum ou 1 | pelo menos 1 | **sim** |
 
-Para uma noite de karaokê mais solta, em que cada um pede a música que quiser (inclusive pelo celular) e o app toca uma depois da outra, use a [fila](16-fila-e-celular.md). Ela aceita qualquer música e tem um placar da noite próprio.
+O primeiro cartão, **Fila** (*"Noite livre: cada um põe sua música, pelo notebook ou pelo celular."*), abre a [fila](16-fila-e-celular.md), a mesma do menu: uma noite mais solta, em que cada um pede a música que quiser e o app toca uma depois da outra. Ela aceita qualquer música e tem um placar da noite próprio.
 
 Festa, Duelo e Desafio só mostram músicas com **referência validada**, porque sem ela a pontuação não é justa para competir. A tela avisa quantas músicas ficaram de fora. Para incluir uma, valide a referência dela (veja [Referência melódica](05-referencia-melodica.md#validar)).
 
@@ -72,8 +73,8 @@ Cantar direto pela **Biblioteca** também funciona, mas sem nome: no ranking apa
 ## Festa
 
 - **Nome da festa** é obrigatório.
-- **Ordem das rodadas**: **Sorteada (reproduzível)**, em que o app embaralha cantores e músicas, ou **Na ordem em que escolhi cantores e músicas**. Na ordem manual, os botões mostram a posição (1., 2., …).
-- **Mínimo de rodadas para entrar no ranking**: quem cantar menos rodadas que isso fica **Inelegível**. Vazio = o menor número de rodadas que algum cantor recebeu.
+- **Ordem das rodadas**: **Sorteada**, em que o app embaralha cantores e músicas, ou **Na ordem em que escolhi cantores e músicas**. Na ordem manual, os botões mostram a posição (1., 2., …).
+- **Mínimo de rodadas para entrar no ranking**: quem cantar menos rodadas que isso fica **Inelegível**. Vazio = o menor número de rodadas que algum cantor recebeu (a dica da tela: *"Deixe vazio para contar quem cantou menos vezes."*).
 - A classificação é pela **média** das rodadas concluídas de cada cantor. Durante a festa aparece o **Ranking parcial**; ao encerrar, a **Classificação final** e o **Vencedor da festa**.
 
 ![Festa encerrada: Vencedor da festa com nome e média, e a Classificação final.](media/festa-vencedor.png)
