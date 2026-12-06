@@ -70,8 +70,9 @@ function Phone() {
       </div>
 
       {token && state && (
-        <div className={`flex flex-col gap-6 ${stale ? "opacity-60" : ""}`}>
-          {stale && <p className="text-sm">A fila abaixo é de {stale === 1 ? "1 segundo" : `${stale} segundos`} atrás.</p>}
+        <div className="flex flex-col gap-6">
+          {/* Said in words, not dimmed: dimming would drop the text below AA contrast. */}
+          {stale && <p className="text-sm text-warning">A fila abaixo é de {stale === 1 ? "1 segundo" : `${stale} segundos`} atrás.</p>}
           {/* MOB-02: where this phone's singer is, at the top (plain text: it changes with the 2 s polling). */}
           {(myTurn || mine >= 0) && (
             <Card className="border-accent/50 p-4">
