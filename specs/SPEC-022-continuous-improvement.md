@@ -240,4 +240,19 @@ Vale para a UI, as mensagens do Rust e o guia:
     - Uma rodada limpa: lacuna −0,01 ms, jitter ≤ 0,1 ms.
     - Outra com saltos de +25,3, +4,1 e +1,8 ms: o driver perdeu 31 ms que o contador nunca viu.
   - **Correção:** não feita. Fica para depois do log real do coordenador.
+- 2026-12-06, Agente 2: T-022-31 passo 2 (correção) em `review` (`agent-2/improve-gapfill`, sobre `agent-2/improve-anchor`). Sempre ligado; o log por pacote continua atrás do `MON_ANCHOR_LOG`.
+  - **O que corrige:** quando o carimbo de captura de um pacote fica mais de 1 ms à frente das amostras contadas, por dois pacotes seguidos, o callback faz três coisas:
+    - soma as amostras que faltam ao `captured_samples`, para a âncora seguir o tempo real;
+    - soma as mesmas ao `dropped_samples`, para que contem como áudio faltando no `missing_ratio`;
+    - põe marcas de "sem áudio" (NaN) no anel, na posição exata.
+  - **A espera de dois pacotes:** um carimbo atrasado sozinho é jitter e não abre buraco.
+  - **A thread de análise:** pula as marcas, e a numeração avança sobre elas. O `Analyzer::resume_at` descarta a janela parcial, então nenhum quadro cobre a lacuna. O Scorer deixa quadros ausentes de fora; não conta como cantor calado, porque zeros virariam quadros sem voz.
+  - **Consumidores do bloco bruto** (sonda de latência, voz da letra): já tratavam salto na numeração; a sonda preenche com silêncio e a letra abre nova marca.
+  - **Lacuna negativa** (relógio do dispositivo adiantado): não remove amostras. Abaixo de −1 ms, a medida recomeça daquele pacote, para que o crédito não esconda uma perda depois.
+  - **Lacuna acima de 500 ms** (reinício do dispositivo): nada é preenchido, a medida recomeça e o RESYNC age.
+  - **Testes que falham sem a correção:**
+    - `capture.rs`: 5 testes, com pacotes sintéticos de perda, jitter, relógio adiantado e reinício, mais o `deliver`;
+    - `lib.rs`: `no_frame_spans_a_gap_and_numbering_continues_after_it`;
+    - 6 mutações, todas pegas.
+  - **Microfone real** (`#[ignore]`): sob carga, preencheu 5,2 / 1,7 / 10,4 ms, e a lacuna voltou a ~0 depois. Sem carga, 4 rodadas sem preenchimento. Marcas no anel = amostras preenchidas = `dropped`.
 

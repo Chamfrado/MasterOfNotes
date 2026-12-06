@@ -108,6 +108,15 @@ impl Analyzer {
         }
     }
 
+    /// The next sample pushed is stream sample `first`. After a gap (audio the driver lost,
+    /// T-022-31) the partial window is dropped: no frame spans missing audio.
+    pub(crate) fn resume_at(&mut self, first: u64) {
+        if first != self.buf_start + self.buf.len() as u64 {
+            self.buf.clear();
+            self.buf_start = first;
+        }
+    }
+
     pub(crate) fn push(&mut self, samples: &[f32], mut on_frame: impl FnMut(AnalysisFrame)) {
         self.buf.extend_from_slice(samples);
         let mut pos = 0;
@@ -165,5 +174,36 @@ mod tests {
             a.push(c, |f| chunked.push(f));
         }
         assert_eq!(whole, chunked);
+    }
+
+    #[test]
+    fn no_frame_spans_a_gap_and_numbering_continues_after_it() {
+        let tone =
+            |n: usize| -> Vec<f32> { (0..n).map(|i| (i as f32 * 0.037).sin() * 0.3).collect() };
+        let mut a = Analyzer::new(48_000, CaptureConfig::default());
+        let mut frames = Vec::new();
+        a.resume_at(0);
+        a.push(&tone(10_000), |f| frames.push(f));
+        let (gap_from, gap_to) = (10_000u64, 11_200u64); // 25 ms lost by the driver
+        a.resume_at(gap_to);
+        a.push(&tone(10_000), |f| frames.push(f));
+        let w = window_len(48_000) as u64;
+        assert!(
+            frames
+                .iter()
+                .all(|f| f.sample_index + w <= gap_from || f.sample_index >= gap_to),
+            "a frame covers the gap"
+        );
+        let after: Vec<u64> = frames
+            .iter()
+            .map(|f| f.sample_index)
+            .filter(|&i| i >= gap_to)
+            .collect();
+        assert_eq!(after.first(), Some(&gap_to));
+        assert!(
+            after
+                .windows(2)
+                .all(|p| p[1] - p[0] == hop_len(48_000) as u64)
+        );
     }
 }
