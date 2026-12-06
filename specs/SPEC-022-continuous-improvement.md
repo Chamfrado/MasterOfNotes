@@ -306,4 +306,8 @@ Vale para a UI, as mensagens do Rust e o guia:
     - `packets_without_loss_analyse_like_the_buffer`: igual ao `analyze_buffer`.
     - `lost_packets_keep_frames_on_real_time`: com 5% de perda num chirp de 2400 c/s, os quadros ficam no tempo real (viés igual ao da rodada sem perda, ±2 c), `captured` = tempo real e `dropped` = 30 × 480.
     - Mutações: sem o preenchimento ou sem o `resume_at`, os quadros saem 275 c fora.
+- 2026-12-06, Agente 2: T-022-36 em `review` (`agent-2/improve-cpu`). Orçamento de CPU num computador fraco, música de 5 min com 1000 notas, release, 1 núcleo com prioridade baixa, com os outros agentes compilando.
+  - **Análise ao vivo** (gap fill + YIN + gate + `push`): 1,5–3,2% de um núcleo (meta < 10%).
+  - **`finish`:** 0,27–0,56 s com o cantor afinado, 0,76–1,28 s com o cantor 150 c fora, o pior caso por causa da nota transposta em cada alinhamento (meta < 2 s).
+  - **Sem correção.** A margem do `finish` numa CPU ~3× mais lenta está registrada em `scoring-accuracy.md` (Custo de CPU). O teste é o `cpu_budget.rs`, ignorado.
 

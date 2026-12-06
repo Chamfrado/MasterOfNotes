@@ -394,10 +394,29 @@ Reproduzir: `cargo test -p audio-engine`
 | Tom de 40 Hz (abaixo da faixa) | f0 = None em todos os frames |
 | Tom de 2 kHz (acima da faixa) | sem altura desde a T-022-10. Antes era lido como 1000 Hz, o subharmônico, o que fazia cliques de teclado virarem voz (pitch-robustness.md, "Transientes") |
 
-## Custo de CPU
+## Custo de CPU (T-022-36: computador fraco)
+**O que mede:** o teste `crates/scoring-engine/tests/cpu_budget.rs` (ignorado, release). A música tem 5 min e 1000 notas (250 ms + 50 ms de pausa), cantada por uma voz de 12 harmônicos.
+- **(a) Análise ao vivo:** `analyze_packets`, o mesmo caminho do callback, com preenchimento de lacuna, YIN e gate, em pacotes de 10 ms e 2% perdidos. Inclui o `Scorer::push` por quadro.
+- **(b) `Scorer::finish`:** busca de sincronia ±40 ms (9 alinhamentos) mais o tom do cantor.
+  - Cantor afinado.
+  - Cantor 150 c fora: é o pior caso, porque cada alinhamento ainda refaz a nota transposta.
+- **Como roda:** em 1 núcleo, com prioridade baixa (`start /affinity 1 /low`), simulando um notebook fraco.
+- **Máquina:** i5-11400H a 2,7 GHz, com os outros agentes compilando ao mesmo tempo (carga ~17%). Cada medida é a melhor de 3; o teste rodou 3 vezes.
 
-`analyze_buffer` sobre 300 s de áudio a 48 kHz (29 996 frames): 8,0 s, ou seja **≈ 2,7% de um núcleo** (meta < 15%).
-Medido em build de testes (`opt-level = 3` no perfil dev para este crate) e em release. Os dois deram o mesmo número.
+| | 1 núcleo, prioridade baixa | Sem limite | Meta |
+|---|---|---|---|
+| Análise ao vivo (YIN + gate + preenchimento) | 1,5–3,2% de um núcleo | 1,7–1,8% | < 10% |
+| `Scorer::push` (ao vivo, por quadro) | 0,02–0,04% de um núcleo | 0,02–0,03% | (dentro da linha acima) |
+| `finish`, cantor afinado | 0,27–0,56 s | 0,53 s | < 2 s |
+| `finish`, cantor 150 c fora (pior caso) | 0,76–1,28 s | 0,55 s | < 2 s |
+
+**Dentro da meta, nada corrigido.**
+
+**Margem:**
+- A análise ao vivo aguenta uma CPU ~3× mais lenta por núcleo com folga (< 10%).
+- O `finish` no pior caso fica perto de 2 s numa CPU 1,5–2× mais lenta por núcleo. Numa CPU ~3× mais lenta (um Celeron de entrada) chegaria a ~2,5–3,8 s.
+- Se isso aparecer, o caminho já está anotado no código (`ponytail` em `Scorer::finish`): busca grossa-fina em vez de 9 recontagens completas.
+- A medida antiga (`analyze_buffer`, 2,7% de um núcleo) fica substituída por esta, que usa o caminho ao vivo.
 
 ## Dispositivo real (2026-11-19)
 
