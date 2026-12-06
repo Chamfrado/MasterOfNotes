@@ -66,10 +66,11 @@ pub fn detect_onsets(samples: &[f32], sample_rate: u32, noise_floor_dbfs: f32) -
 pub fn latency_from(onsets_ms: &[f64], clicks_ms: &[f64]) -> LatencyResult; // ex.: dispositivo desconectado (Lei 13). Capture: Send.
 
 // Calibração (funções puras sobre frames)
-pub enum CalibrationIssue { Noisy, Clipping, TooQuiet }
+pub enum CalibrationIssue { Clipping, TooQuiet } // T-022-45: Noisy (piso absoluto > −40 dBFS) saiu: errava para os dois lados (T-022-42)
 pub struct NoiseCalibration { pub noise_floor_dbfs: f32 /* p90 do RMS */, pub clipped_ratio: f32, pub issues: Vec<CalibrationIssue> }
 pub fn calibrate_noise(frames: &[AnalysisFrame]) -> NoiseCalibration;
-pub fn check_voice(frames: &[AnalysisFrame], cfg: &CaptureConfig) -> Vec<CalibrationIssue>;
+pub const VOICE_HEADROOM_DB: f32 = 18.0; // T-022-45: folga mínima p90(RMS da voz) − piso; abaixo, a nota cai ≥ 38 pontos (T-022-42)
+pub fn check_voice(frames: &[AnalysisFrame], noise_floor_dbfs: f32) -> Vec<CalibrationIssue>; // TooQuiet se a folga < VOICE_HEADROOM_DB; Clipping como no calibrate
 
 // Noise gate do buffer de voz do modo letra (QA v0.3.0 #8; usado pelo performance.rs): zera trechos de 10 ms abaixo de
 // threshold (noise_floor + gate_margin), exceto nos GATE_HOLD_MS seguintes a um trecho acima. Em fluxo (estado entre blocos).
@@ -436,6 +437,7 @@ Regras:
   - A TV destruída aborta só a execução (e a análise da letra) da TV: `live::abort_owned_by(app, "tv")`.
 - ACL por janela (T-022-03): o `build.rs` lê o `generate_handler!` e gera o conjunto de permissões da janela `main`; um command novo entra nela sozinho. A janela `tv` (`tv.html`, `capabilities/tv.json`) só tem `core:event:default`, `core:window:allow-set-fullscreen` e os `allow-<command>` que a TV usa: se a TV precisar de um command novo, acrescente `allow-<nome>` lá. Ajustes que a TV pode gravar ficam em `TV_SETTINGS` (`tv_window.rs`); o resto volta `invalid_setting`.
 - **v0.4.1 (SPEC-022 T-022-30):** `set_reference_notes(referenceId, notes: RefNote[]) → MelodyReference` (`reference.rs`, Agente 1; UI do Agente 3). Troca as notas de uma referência depois de uma edição manual (ex.: apagar um trecho com notas falsas da separação). Mesmas regras do `set_reference_offset`: `revision + 1`, `status` volta a `experimental`; `offsetMs`, `source` e `voiceLevelDb` não mudam; nunca mexe na letra nem na voz guia (`guide_offset_ms`). Notas em tempo da referência (antes do `offsetMs`), ordenadas por `startMs`. Validação = a mesma do import de JSON (`parse_reference_json`: ordem, sem sobreposição, faixa de altura), mais o mínimo de 3 notas da geração. Erros: `not_found`; `invalid_reference` (pt-BR, ex.: "A referência precisa de pelo menos 3 notas."). A janela `tv` não recebe o comando.
+- **v0.4.1 (SPEC-022 T-022-45):** `check_voice(deviceId: string | null, seconds: number) → CalibrationIssue[]`: grava `seconds` (3–10) com o usuário cantando, compara com o `noiseFloorDbfs` salvo e não grava nada; sem calibração salva usa o padrão −60. Erros: `invalid_input` (duração), `audio_device` (sem áudio, dispositivo). A janela da TV não tem acesso. O `calibrate_noise` não devolve mais `noisy`.
 
 ## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
 
