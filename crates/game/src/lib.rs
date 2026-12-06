@@ -80,40 +80,47 @@ pub struct Standing {
 
 /// Party standings (SPEC-008): eligible first, then average desc, total desc, id asc
 /// (ids are assigned in registration order). Anonymous records are ignored.
+/// Sums are exact, in integer tenths (the score's precision), so the order of the rounds never
+/// matters (T-022-22: f32 sums differed by one ulp). The average is compared as shown, rounded
+/// to 0.1 (half up), and `average` carries that rounded value: "85,0" and "85,0" tie and go to
+/// the total, like the duel and the night scoreboard.
 pub fn party_standings(records: &[PerformanceRecord], min_rounds: u32) -> Vec<Standing> {
-    let mut standings: Vec<Standing> = Vec::new();
+    // (participant, total in tenths, rounds)
+    let mut sums: Vec<(i64, i64, u32)> = Vec::new();
     for r in records {
         let Some(id) = r.participant_id else { continue };
-        match standings.iter_mut().find(|s| s.participant_id == id) {
-            Some(s) => {
-                s.total += r.score;
-                s.rounds += 1;
-            }
-            None => standings.push(Standing {
-                participant_id: id,
-                total: r.score,
-                average: 0.0,
-                rounds: 1,
-                eligible: false,
-                rank: 0,
-            }),
+        let t = tenths(r.score);
+        match sums.iter_mut().find(|s| s.0 == id) {
+            Some(s) => (s.1, s.2) = (s.1 + t, s.2 + 1),
+            None => sums.push((id, t, 1)),
         }
     }
-    for s in &mut standings {
-        s.average = s.total / s.rounds as f32;
-        s.eligible = s.rounds >= min_rounds;
-    }
-    standings.sort_by(|a, b| {
-        b.eligible
-            .cmp(&a.eligible)
-            .then(b.average.total_cmp(&a.average))
-            .then(b.total.total_cmp(&a.total))
-            .then(a.participant_id.cmp(&b.participant_id))
+    // Average in tenths, rounded half up: (2t + r) / 2r (scores are ≥ 0).
+    let avg = |s: &(i64, i64, u32)| (2 * s.1 + s.2 as i64) / (2 * s.2 as i64);
+    sums.sort_by(|a, b| {
+        let eligible = |s: &(i64, i64, u32)| s.2 >= min_rounds;
+        eligible(b)
+            .cmp(&eligible(a))
+            .then(avg(b).cmp(&avg(a)))
+            .then(b.1.cmp(&a.1))
+            .then(a.0.cmp(&b.0))
     });
-    for (i, s) in standings.iter_mut().enumerate() {
-        s.rank = i as u32 + 1;
-    }
-    standings
+    sums.into_iter()
+        .enumerate()
+        .map(|(i, s @ (id, t, rounds))| Standing {
+            participant_id: id,
+            total: (t as f64 / 10.0) as f32,
+            average: (avg(&s) as f64 / 10.0) as f32,
+            rounds,
+            eligible: rounds >= min_rounds,
+            rank: i as u32 + 1,
+        })
+        .collect()
+}
+
+/// A score in integer tenths, its displayed precision (SPEC-006).
+fn tenths(score: f32) -> i64 {
+    (score * 10.0).round() as i64
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,7 +199,6 @@ pub fn duel_outcome(
         return Err(GameError::IncompatibleRecords);
     }
     // Compare in integer tenths (SPEC-006 display precision) so draw <=> margin == 0.
-    let tenths = |s: f32| (s * 10.0).round() as i64;
     let (ta, tb) = (tenths(a.score), tenths(b.score));
     let winner = match ta.cmp(&tb) {
         Ordering::Greater => a.participant_id,
@@ -275,7 +281,6 @@ pub fn night_scoreboard(records: &[PerformanceRecord]) -> Vec<NightScore> {
             )),
         }
     }
-    let tenths = |s: f32| (s * 10.0).round() as i64;
     rows.sort_by(|(a, fa), (b, fb)| {
         tenths(b.best)
             .cmp(&tenths(a.best))
@@ -376,6 +381,41 @@ mod tests {
         assert_eq!(ids, [3, 1, 2]);
     }
 
+    /// T-022-22: the same scores in another order are an exact tie (f32 sums used to differ by
+    /// one ulp: 50 + 52.2 + 52.6 = 154.79999, 52.6 + 52.2 + 50 = 154.8), so the id decides.
+    #[test]
+    fn exact_ties_do_not_depend_on_the_order_of_the_rounds() {
+        let scores = [50.0, 52.2, 52.6];
+        let mut records: Vec<PerformanceRecord> = scores.iter().map(|&s| rec(2, s)).collect();
+        records.extend(scores.iter().rev().map(|&s| rec(1, s)));
+        for recs in [records.clone(), records.into_iter().rev().collect()] {
+            let s = party_standings(&recs, 1);
+            assert_eq!((s[0].participant_id, s[1].participant_id), (1, 2), "{s:?}");
+            assert_eq!((s[0].total, s[0].average), (s[1].total, s[1].average));
+            assert_eq!(s[0].total, 154.8);
+        }
+    }
+
+    /// T-022-22: averages equal as shown (same tenth) tie; the total decides, then the id.
+    #[test]
+    fn averages_equal_on_screen_tie_and_the_total_decides() {
+        // 1: 85.1 × 4 + 85.3 = 425.7, average 85.14 → "85,1"; 2: 85.1 × 6 = 510.6, average 85.1.
+        // Exactly, 1 is ahead by 0.04; as shown it is a tie, and 2's larger total wins.
+        let mut recs: Vec<_> = [85.1, 85.1, 85.1, 85.1, 85.3]
+            .iter()
+            .map(|&x| rec(1, x))
+            .collect();
+        recs.extend((0..6).map(|_| rec(2, 85.1)));
+        let s = party_standings(&recs, 1);
+        let got: Vec<_> = s.iter().map(|x| (x.participant_id, x.average)).collect();
+        assert_eq!(got, [(2, 85.1), (1, 85.1)]);
+        // Rounded half up, as shown: 85.0 + 85.1 → 85.05 → 85.1.
+        assert_eq!(
+            party_standings(&[rec(3, 85.0), rec(3, 85.1)], 1)[0].average,
+            85.1
+        );
+    }
+
     #[test]
     fn standings_ignore_anonymous() {
         let r = [rec(1, 50.0), rec_at(None, 99.0, 0)];
@@ -448,6 +488,15 @@ mod tests {
                 margin: 0.2
             }
         );
+    }
+
+    /// T-022-22: a duel sung across the update (v5 on one side, v6 on the other) has no winner.
+    #[test]
+    fn duel_across_algorithm_versions_is_incompatible() {
+        let a = rec(1, 80.0);
+        let mut b = rec(2, 70.0);
+        b.compat.algorithm_version += 1;
+        assert_eq!(duel_outcome(&a, &b), Err(GameError::IncompatibleRecords));
     }
 
     #[test]
