@@ -122,11 +122,11 @@ impl Separator {
             }
             let input = self.stft.forward(&seg);
             let x = Tensor::from_array(([1usize, 4, DIM_F, DIM_T], input))
-                .map_err(|e| AnalysisError::Model(e.to_string()))?;
+                .map_err(|e| AnalysisError::Inference(e.to_string()))?;
             let outputs = self
                 .session
                 .run(ort::inputs![x])
-                .map_err(|e| AnalysisError::Model(format!("erro ao separar a voz ({e}).")))?;
+                .map_err(|e| AnalysisError::Inference(e.to_string()))?;
             let (_, pred) = outputs[0]
                 .try_extract_tensor::<f32>()
                 .map_err(|e| AnalysisError::Model(e.to_string()))?;
@@ -162,7 +162,7 @@ pub fn environment() -> Result<&'static Environment, AnalysisError> {
             .map_err(|e| e.to_string())
     })
     .as_ref()
-    .map_err(|e| AnalysisError::Model(e.clone()))
+    .map_err(|e| AnalysisError::Runtime(e.clone()))
 }
 
 /// `ORT_DYLIB_PATH` (set by the app from its resource dir), else next to the exe.
@@ -318,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_runtime_is_a_model_error_in_portuguese() {
+    fn missing_runtime_is_a_runtime_error() {
         // In the test binary there is no onnxruntime next to the exe (and
         // ORT_DYLIB_PATH is unset in CI), so loading must fail cleanly.
         if std::env::var_os("ORT_DYLIB_PATH").is_some() {
@@ -326,7 +326,7 @@ mod tests {
         }
         let m = crate::known_models()[0];
         match Separator::load(Path::new("nao-existe.onnx"), &m) {
-            Err(AnalysisError::Model(msg)) => assert!(msg.contains("ONNX Runtime"), "{msg}"),
+            Err(AnalysisError::Runtime(msg)) => assert!(msg.contains("ONNX Runtime"), "{msg}"),
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("loaded without a runtime"),
         }

@@ -143,7 +143,7 @@ fn store(
     if vocals.is_empty() {
         return Err(AppError::new(
             "no_voice",
-            "A música não tem voz para guardar.",
+            "Não encontramos uma voz clara nesta música: não há voz guia para guardar.",
         ));
     }
     let file = file_in(dir, song_id)?;
@@ -430,7 +430,7 @@ pub async fn prepare_guide_vocal(
         if app.state::<LiveState>().lyrics_busy() {
             return Err(AppError::new(
                 "busy",
-                "Espere a música com pontuação pela letra terminar para preparar a voz guia.",
+                "Espere terminar a apresentação com pontuação pela letra e prepare a voz guia em seguida.",
             ));
         }
         let analysis = app.state::<AnalysisState>();
@@ -535,7 +535,7 @@ pub async fn prepare_guide_vocal(
             }
             (None, None) => {
                 return Err(AppError::invalid_input(
-                    "Carregue o áudio da música antes de preparar a voz guia.",
+                    "Não foi possível ler o áudio desta música. Tente de novo.",
                 ));
             }
         };
