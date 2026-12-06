@@ -15,7 +15,9 @@ Também dá para trazer músicas do YouTube com **Adicionar do YouTube**. Sem a 
 
 ![Biblioteca vazia com a mensagem "Comece escolhendo sua pasta de músicas" e o botão Escolher pasta.](media/biblioteca-vazia.png)
 
-![Animação: clique em Escolher pasta, a mensagem "Procurando vídeos…", o aviso de músicas encontradas e a grade de músicas aparecendo.](media/biblioteca-escolher-pasta.gif)
+![Animação: escolher a pasta da biblioteca.](media/biblioteca-escolher-pasta.gif)
+
+*Na animação: clique em Escolher pasta, a mensagem "Procurando vídeos…", o aviso de músicas encontradas e a grade de músicas aparecendo.*
 
 Depois disso:
 
@@ -69,7 +71,9 @@ Use **Grade** ou **Lista**, ao lado da busca, para mudar a forma de exibir.
 
 Digite no campo **Buscar músicas**. A busca procura no título, no artista e no nome do arquivo, e **ignora acentos e maiúsculas**: "cancao" encontra "Canção da Manhã".
 
-![Animação: digitando "cancao" no campo de busca, a lista mostra só "Canção da Manhã"; depois, "aurora" mostra as músicas da Banda Aurora.](media/biblioteca-busca.gif)
+![Animação: busca na Biblioteca.](media/biblioteca-busca.gif)
+
+*Na animação: digitando "cancao" no campo de busca, a lista mostra só "Canção da Manhã"; depois, "aurora" mostra as músicas da Banda Aurora.*
 
 ### Editar título e artista
 

@@ -6,12 +6,12 @@
 Use os seus vídeos de karaokê ou músicas do YouTube. Cante sozinho ou na festa, com fila pelo celular, duelo e placar, na tela do notebook ou da TV.<br>
 Sem conta e sem nuvem: funciona offline, e a internet só é usada quando você pede.
 
-[![Versão](https://img.shields.io/github/v/release/Chamfrado/MasterOfNotes?include_prereleases&label=vers%C3%A3o&color=ff4f8b)](https://github.com/Chamfrado/MasterOfNotes/releases)
+[![Versão mais recente](https://img.shields.io/github/v/release/Chamfrado/MasterOfNotes?include_prereleases&label=vers%C3%A3o&color=ff4f8b)](https://github.com/Chamfrado/MasterOfNotes/releases)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
 ![Sem conta](https://img.shields.io/badge/sem-conta-2ea44f)
 [![CI](https://github.com/Chamfrado/MasterOfNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/Chamfrado/MasterOfNotes/actions/workflows/ci.yml)
 
-### [⬇️ Baixar para Windows](https://github.com/Chamfrado/MasterOfNotes/releases/latest) · [📖 Guia do usuário](docs/user/README.md) · [❓ Problemas e FAQ](docs/user/13-problemas-e-faq.md)
+## [⬇️ Baixar para Windows](https://github.com/Chamfrado/MasterOfNotes/releases/latest) · [📖 Guia do usuário](docs/user/README.md) · [❓ Problemas e FAQ](docs/user/13-problemas-e-faq.md)
 
 <img src="docs/user/media/cantar-comecar.gif" alt="Animação: o player do Master Of Notes faz a contagem 3-2-1, começa a música e mostra o painel de afinação com a nota cantada e a avaliação ao vivo." width="820">
 
@@ -54,22 +54,22 @@ Depois disso, o próprio app instala as atualizações, conferidas por assinatur
 
 ## ✨ O que ele faz
 
-| | |
+| Recurso | O que faz |
 |---|---|
 | 🎯 **Nota de verdade** | Não é volume nem sorteio. O app detecta a nota que você canta e compara com a [melodia de referência](docs/user/05-referencia-melodica.md): afinação, ritmo e sustentação. Vibrato e enfeites naturais não tiram ponto. |
 | 🎵 **Sua biblioteca** | Escolha uma pasta de vídeos e o app monta o catálogo, com busca. Ele se atualiza sozinho quando você adiciona ou remove arquivos. |
-| ▶️ **Músicas do YouTube** | Busque ou cole um link. O app baixa o vídeo, tira a voz e prepara a referência sozinho. [Saiba mais](docs/user/15-musicas-do-youtube.md) |
-| 📱 **Fila pelo celular** | Na festa, os convidados põem músicas na fila pelo celular (QR code, mesmo Wi-Fi) sem parar a música que está tocando. O placar da noite junta as notas de todos. [Saiba mais](docs/user/16-fila-e-celular.md) |
-| 🎉 **Modos de jogo** | **Solo**, **Festa** (classificação pela média, justa com quem cantou menos), **Duelo** e **Desafio**. Uma partida interrompida pode ser retomada depois. [Saiba mais](docs/user/08-modos-de-jogo.md) |
-| 📺 **Tela da TV** | O jogo aparece na TV e o notebook vira o controle. Há também **Texto grande** e navegação pelas setas, para usar com controle remoto. [Saiba mais](docs/user/19-tela-da-tv.md) |
-| 📝 **Pontuação pela letra** | Opcional: confere também se você cantou as palavras certas. O reconhecimento roda no seu computador. [Saiba mais](docs/user/17-pontuacao-pela-letra.md) |
-| 🗣️ **Voz guia** | Para ensaiar, ouça a voz do cantor original por cima do vídeo. Com ela ligada, a apresentação vale como treino. [Saiba mais](docs/user/18-voz-guia.md) |
-| 🏆 **Rankings e recordes** | Ranking por música e dificuldade, histórico de apresentações e recorde pessoal. [Saiba mais](docs/user/09-ranking-e-historico.md) |
-| 🎙️ **Microfone sob controle** | Calibração de ruído, medição da latência e teste de vazamento. O teste garante que o app ouve você, e não a música das caixas. [Saiba mais](docs/user/04-microfone.md) |
+| ▶️ **Músicas do YouTube** | Busque ou cole um link. O app baixa o vídeo, tira a voz e prepara a referência sozinho. [Saiba mais sobre músicas do YouTube](docs/user/15-musicas-do-youtube.md) |
+| 📱 **Fila pelo celular** | Na festa, os convidados põem músicas na fila pelo celular (QR code, mesmo Wi-Fi) sem parar a música que está tocando. O placar da noite junta as notas de todos. [Saiba mais sobre a fila pelo celular](docs/user/16-fila-e-celular.md) |
+| 🎉 **Modos de jogo** | **Solo**, **Festa** (classificação pela média, justa com quem cantou menos), **Duelo** e **Desafio**. Uma partida interrompida pode ser retomada depois. [Saiba mais sobre os modos de jogo](docs/user/08-modos-de-jogo.md) |
+| 📺 **Tela da TV** | O jogo aparece na TV e o notebook vira o controle. Há também **Texto grande** e navegação pelas setas, para usar com controle remoto. [Saiba mais sobre a tela da TV](docs/user/19-tela-da-tv.md) |
+| 📝 **Pontuação pela letra** | Opcional: confere também se você cantou as palavras certas. O reconhecimento roda no seu computador. [Saiba mais sobre a pontuação pela letra](docs/user/17-pontuacao-pela-letra.md) |
+| 🗣️ **Voz guia** | Para ensaiar, ouça a voz do cantor original por cima do vídeo. Com ela ligada, a apresentação vale como treino. [Saiba mais sobre a voz guia](docs/user/18-voz-guia.md) |
+| 🏆 **Rankings e recordes** | Ranking por música e dificuldade, histórico de apresentações e recorde pessoal. [Saiba mais sobre rankings e histórico](docs/user/09-ranking-e-historico.md) |
+| 🎙️ **Microfone sob controle** | Calibração de ruído, medição da latência e teste de vazamento. O teste garante que o app ouve você, e não a música das caixas. [Saiba mais sobre o microfone](docs/user/04-microfone.md) |
 
 <table>
 <tr>
-<td width="33%"><img src="docs/user/media/biblioteca-grade.png" alt="Tela Biblioteca: cartões das músicas com selos de referência, formato e duração, e os botões Cantar, Referência e Editar."></td>
+<td width="33%"><img src="docs/user/media/biblioteca-grade.png" alt="Tela Biblioteca: cartões das músicas com selos de referência, formato e duração, e os botões Cantar, Referência e Detalhes."></td>
 <td width="33%"><img src="docs/user/media/resultado.png" alt="Tela Resultado: nota 87,4, Novo recorde pessoal, e afinação 91%, ritmo 80%, sustentação 86%, cobertura 90%."></td>
 <td width="33%"><img src="docs/user/media/festa-vencedor.png" alt="Tela da Festa encerrada: vencedora Ana com média 91 e a classificação final com média, total e rodadas."></td>
 </tr>
@@ -108,7 +108,7 @@ Detalhes, exemplos e limites: [Como a pontuação funciona](docs/user/07-pontuac
 
 ## 📖 Guia do usuário
 
-| | |
+| Primeiros capítulos | Mais capítulos |
 |---|---|
 | 1. [Instalação e desinstalação](docs/user/01-instalacao.md) | 11. [Atualizações](docs/user/11-atualizacoes.md) |
 | 2. [Primeira execução](docs/user/02-primeira-execucao.md) | 12. [Privacidade](docs/user/12-privacidade.md) |

@@ -18,9 +18,11 @@ Embaixo do botão, uma linha lembra os atalhos: *Espaço pausa · ← → pulam 
 
 Se a apresentação não vai valer ranking, ou nem vai ter nota, o player avisa antes de começar e o botão vira **Começar como treino**. Veja [Avisos antes de começar](#avisos-antes-de-começar).
 
-![Animação: na Biblioteca, clique em Cantar; o player mostra o título e o botão Começar; contagem 3-2-1; o vídeo começa com o painel de afinação e a pontuação no alto.](media/cantar-comecar.gif)
+![Animação: começar a cantar.](media/cantar-comecar.gif)
 
-*Animação com música de teste própria do projeto e notas ilustrativas.* Vídeo opcional do fluxo completo, do Começar ao Resultado: [cantar-fluxo-completo.webm](media/cantar-fluxo-completo.webm) (3 MB). O GitHub não toca o vídeo na própria página: clique em **View raw** ou no botão de download e abra o arquivo no navegador ou num reprodutor de vídeo.
+*Na animação: na Biblioteca, clique em Cantar; o player mostra o título e o botão Começar; contagem 3-2-1; o vídeo começa com o painel de afinação e a pontuação no alto. Música de teste própria do projeto e notas ilustrativas.*
+
+Vídeo opcional: [o fluxo completo, do Começar ao Resultado](media/cantar-fluxo-completo.webm) (arquivo WebM de 3 MB). O GitHub não toca o vídeo na própria página: clique em **View raw** ou no botão de download e abra o arquivo no navegador ou num reprodutor de vídeo.
 
 ## Durante a música
 
@@ -39,7 +41,7 @@ No alto da tela:
 
 ### A faixa das notas e a letra
 
-- **A faixa das notas**, logo abaixo do painel, mostra as notas da [referência melódica](05-referencia-melodica.md) passando da direita para a esquerda. As notas são rosa. A linha branca vertical marca o agora: a nota que cruza a linha, em amarelo, é a que você deve cantar, e as notas mais altas na faixa são as mais agudas. A sua voz aparece como um rastro colorido dos últimos 2 segundos: verde quando está muito boa, azul quando está boa e amarela quando precisa melhorar. A faixa só aparece em músicas com referência.
+- **A faixa das notas**, logo abaixo do painel, mostra as notas da [referência melódica](05-referencia-melodica.md) passando da direita para a esquerda. As notas são rosa. A linha branca vertical marca o agora: a nota que cruza a linha, em amarelo, é a que você deve cantar, e as notas mais altas na faixa são as mais agudas. A sua voz aparece como um rastro colorido dos últimos 2 segundos: verde quando está muito boa, azul quando está boa e amarela quando precisa melhorar. A mesma avaliação aparece em palavras no painel (**Excelente**, **Muito bom**…). A faixa só aparece em músicas com referência.
 - **A linha da letra**, um pouco acima da barra de controles, mostra a linha que está sendo cantada, em letra grande, e a próxima, menor, embaixo. Ela só aparece em músicas com [letra](17-pontuacao-pela-letra.md) guardada, mesmo com a pontuação pela letra desligada.
 
 Se o vídeo já traz a letra dele, as duas podem aparecer ao mesmo tempo. Nesse caso, use o modo **Oculto**.
@@ -52,7 +54,9 @@ O painel tem três modos. Troque com a tecla **H** ou o botão **Painel**:
 | **Compacto** | Pontuação e letra |
 | **Oculto** | Nada |
 
-![Animação: a tecla H alterna o painel entre completo, compacto e oculto.](media/cantar-painel-modos.gif)
+![Animação: modos do painel.](media/cantar-painel-modos.gif)
+
+*Na animação: a tecla H alterna o painel entre completo, compacto e oculto.*
 
 O modo escolhido fica salvo. Ele também pode ser escolhido em [Ajustes](10-ajustes-e-modo-tv.md).
 
@@ -167,12 +171,12 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 
 ### Música sem referência
 
-Sem referência não há nota. O cartão de treino aparece com o botão **Preparar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
+Sem referência não há nota, e a apresentação não fica no histórico. O cartão de treino aparece com o botão **Preparar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
 
 - **Tempo cantando**: em quanto da música o app ouviu voz;
 - **Estabilidade da afinação**: o quanto sua voz ficou firme, sem oscilar, em cada nota que você sustentou.
 
-![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
+![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as medidas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
 
 *Valores ilustrativos.*
 
