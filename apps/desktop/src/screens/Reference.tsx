@@ -31,6 +31,7 @@ import {
 } from "../lib/ipc";
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
+import { ROLL_AFTER_MS, ROLL_BEFORE_MS, rollLayout } from "../player/roll";
 import { startVideoSync, warn } from "../player/sync";
 import { GuideVocalControl } from "../components/guide";
 import { useTv } from "../tv/remote";
@@ -38,8 +39,6 @@ import { withSongAudio } from "../songAudio";
 import { formatDuration, referenceLabel } from "./Library";
 
 const OFFSET_LIMIT_MS = 10_000; // R4
-const ROLL_BEFORE_MS = 2_000;
-const ROLL_AFTER_MS = 4_000;
 const COUNTDOWN_S = 3;
 const sourceLabel: Record<MelodyReference["source"], string> = {
   midi: "MIDI",
@@ -48,44 +47,6 @@ const sourceLabel: Record<MelodyReference["source"], string> = {
   extracted: "Extraída",
   ultrastar: "UltraStar",
 };
-
-interface RollBox {
-  x: number; // 0..1, left edge
-  w: number; // 0..1
-  y: number; // 0..1, top edge (high notes on top)
-  h: number;
-  active: boolean; // under the playhead
-}
-
-/** Piano-roll geometry for the window [now - before, now + after]; positive offset delays notes (start + offset). */
-export function rollLayout(notes: RefNote[], offsetMs: number, nowMs: number): RollBox[] {
-  if (notes.length === 0) return [];
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const n of notes) {
-    lo = Math.min(lo, n.midi);
-    hi = Math.max(hi, n.midi);
-  }
-  lo -= 2;
-  hi += 2;
-  const rows = hi - lo;
-  const from = nowMs - ROLL_BEFORE_MS;
-  const span = ROLL_BEFORE_MS + ROLL_AFTER_MS;
-  const out: RollBox[] = [];
-  for (const n of notes) {
-    const start = n.startMs + offsetMs;
-    const end = start + n.durMs;
-    if (end < from || start > from + span) continue;
-    out.push({
-      x: (start - from) / span,
-      w: n.durMs / span,
-      y: (hi - n.midi - 0.5) / rows,
-      h: 1 / rows,
-      active: start <= nowMs && nowMs < end,
-    });
-  }
-  return out;
-}
 
 export function Reference({ songId }: { songId: string }) {
   const [load, reload] = useAsync(() => Promise.all([listSongs(), getReference(songId), getSettings()]), [songId]);

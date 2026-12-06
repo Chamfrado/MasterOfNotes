@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use subtle::ConstantTimeEq;
-use tauri::{AppHandle, Manager, Runtime, State, Wry};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Wry};
 
 use crate::commands::AppState;
 use crate::error::{AppError, AppResult};
@@ -188,13 +188,21 @@ pub fn start_on<R: Runtime>(
             .spawn(move || accept_loop(&listener, &shared, &stop))?
     };
     log::info!("phone access on port {port}");
-    Ok(Running {
+    Running {
         shared,
         stop,
         accept: Some(accept),
         ip,
         port,
-    })
+    }
+    .announced()
+}
+
+/// `lan://changed` to every window, `null` = off (SPEC-021: the TV's QR follows it).
+fn changed<R: Runtime>(app: &AppHandle<R>, info: Option<&LanInfo>) {
+    if let Err(e) = app.emit("lan://changed", info) {
+        log::warn!("emit lan://changed: {e}");
+    }
 }
 
 /// Open connections, in total and per IP (entries removed at zero).
@@ -469,7 +477,15 @@ impl<R: Runtime> Running<R> {
     pub fn regenerate(&self) -> AppResult<LanInfo> {
         *lock(&self.shared.token) = new_token()?;
         lock(&self.shared.hits).clear();
-        self.info()
+        let info = self.info()?;
+        changed(&self.shared.app, Some(&info));
+        Ok(info)
+    }
+
+    /// Tells the windows the server is on (a QR failure drops it: `null` follows).
+    fn announced(self) -> AppResult<Self> {
+        changed(&self.shared.app, Some(&self.info()?));
+        Ok(self)
     }
 }
 
@@ -485,6 +501,7 @@ impl<R: Runtime> Drop for Running<R> {
             log::error!("lan accept thread panicked");
         }
         log::info!("phone access off");
+        changed(&self.shared.app, None);
     }
 }
 
@@ -900,6 +917,37 @@ mod tests {
     }
 
     const LAN: [u8; 4] = [192, 168, 1, 20];
+
+    /// SPEC-021: on, new code and off each reach every window as `lan://changed`.
+    /// Built without `start_on`: binding 0.0.0.0 would raise the Windows Firewall prompt.
+    #[test]
+    fn server_changes_emit_lan_changed() {
+        use tauri::Listener;
+        let (_d, app) = app();
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = seen.clone();
+        app.listen("lan://changed", move |e| {
+            lock(&log).push(e.payload().to_owned())
+        });
+        let running = Running {
+            shared: Arc::new(shared(app)),
+            stop: Arc::default(),
+            accept: None,
+            ip: IpAddr::from(LAN),
+            port: 41420,
+        }
+        .announced()
+        .unwrap();
+        let first = running.info().unwrap();
+        let second = running.regenerate().unwrap();
+        drop(running);
+        let payload = |i: &LanInfo| serde_json::to_string(i).unwrap();
+        assert_ne!(first.url, second.url);
+        assert_eq!(
+            *lock(&seen),
+            [payload(&first), payload(&second), "null".to_owned()]
+        );
+    }
 
     fn no_tools(_: &AppHandle<MockRuntime>) -> AppResult<Tools> {
         Err(AppError::new("tools_not_installed", "x"))
