@@ -237,7 +237,7 @@ Linhas de trecho livre (freestyle) ou falado (rap), o que vem depois do fim (`E`
 
 ### A busca ou o download do YouTube parou de funcionar
 
-O YouTube muda com frequência, e versões antigas do yt-dlp deixam de funcionar. A mensagem diz *"O YouTube mudou e o yt-dlp precisa ser atualizado. Use "Atualizar yt-dlp" em Ajustes → YouTube e tente de novo."* Abra **Ajustes → YouTube**, clique em **Atualizar yt-dlp** e depois em **Tentar de novo** na música que falhou. Se a mensagem for *"Sem conexão com o YouTube. Verifique a internet e tente de novo."*, o problema é a internet.
+O YouTube muda com frequência, e versões antigas do yt-dlp deixam de funcionar. A mensagem diz *"O YouTube mudou e o yt-dlp precisa ser atualizado. Use "Atualizar yt-dlp" em Ajustes → YouTube e tente de novo."* Abra **Ajustes → YouTube**, clique em **Atualizar yt-dlp** e depois em **Tentar de novo** na música que falhou. Se a mensagem for *"Sem conexão com o YouTube. Verifique a internet e tente de novo."* ou *"A conexão com o YouTube caiu ou ficou lenta demais durante o download. Verifique a internet e tente de novo."*, o problema é a internet, não o yt-dlp: com a conexão de volta, clique em **Tentar de novo**.
 
 ### "Não foi possível atualizar o yt-dlp"
 
