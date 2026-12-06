@@ -105,7 +105,8 @@ pub async fn tv_window_open(app: AppHandle) -> bool {
 }
 
 /// R2 lifecycle, from `on_window_event`: closing the main window closes the TV; the TV gone
-/// for any reason aborts the run in progress (nothing saved) and emits `tv://closed`.
+/// for any reason aborts its own run in progress (nothing saved; a run of the main window
+/// is left alone, QA Q2) and emits `tv://closed`.
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if !matches!(event, tauri::WindowEvent::Destroyed) {
         return;
