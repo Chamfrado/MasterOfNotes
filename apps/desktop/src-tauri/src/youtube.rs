@@ -147,6 +147,14 @@ fn yt_error(what: &str, e: ProcError) -> AppError {
         "Sign in to confirm you",
         "Unsupported URL",
     ];
+    // yt-dlp gave up after its retries because the line dropped or stopped sending.
+    const DROPPED: &[&str] = &[
+        "timed out",
+        "Connection aborted",
+        "RemoteDisconnected",
+        "Connection reset",
+        "IncompleteRead",
+    ];
     if crate::tools::out_of_space(tail) {
         AppError::new("disk_full", crate::error::DISK_FULL)
     } else if UNAVAILABLE.iter().any(|p| tail.contains(p)) {
@@ -160,6 +168,10 @@ fn yt_error(what: &str, e: ProcError) -> AppError {
         )
     } else if tail.contains("Unable to download") || tail.contains("getaddrinfo") {
         download_failed("Sem conexão com o YouTube. Verifique a internet e tente de novo.")
+    } else if DROPPED.iter().any(|p| tail.contains(p)) {
+        download_failed(
+            "A conexão com o YouTube caiu ou ficou lenta demais durante o download. Verifique a internet e tente de novo.",
+        )
     } else {
         download_failed(
             "O YouTube recusou o pedido. Tente de novo; se continuar, use \"Atualizar yt-dlp\" em Ajustes → YouTube.",
@@ -954,6 +966,24 @@ mod tests {
                 .contains("Atualizar yt-dlp")
         );
         assert!(msg("ERROR: Unable to download webpage: getaddrinfo failed").contains("internet"));
+        // The connection dropped or stalled mid-download (real yt-dlp 2026.10.26 output against
+        // a local server that cuts the line / stops sending): not "update yt-dlp".
+        for tail in [
+            "ERROR: [download] Got error: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')). Giving up after 10 retries",
+            "ERROR: [download] Got error: HTTPConnectionPool(host='127.0.0.1', port=18432): Read timed out.. Giving up after 10 retries",
+        ] {
+            assert!(
+                msg(tail).starts_with("A conexão com o YouTube caiu"),
+                "{tail}"
+            );
+        }
+        // A refusal that gives up after retries is still YouTube refusing.
+        assert!(
+            msg(
+                "ERROR: [download] Got error: HTTP Error 403: Forbidden. Giving up after 10 retries"
+            )
+            .contains("Atualizar yt-dlp")
+        );
         assert_eq!(yt_error("t", ProcError::Cancelled).code, "cancelled");
         assert_eq!(yt_error("t", ProcError::TimedOut).code, "download_failed");
     }
