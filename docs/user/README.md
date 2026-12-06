@@ -126,7 +126,7 @@ Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada 
 - Mensagens de erro e o que fazer, com o texto exato do app: disco cheio, arquivo de dados danificado (como restaurar a cópia), arquivo de música não encontrado, falhas ao gerar a referência
 
 ### 14. [Glossário](14-glossario.md)
-Afinação, apresentação, atraso das notas, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRCLIB, medidas do treino, modelo de fala, modo letra, offset, oitava, partida, placar da noite, referência melódica, ritmo, sustentação, tela da TV, texto grande, treino, trilha MIDI, vazamento, versão anterior, voz guia, yt-dlp.
+A conferir, afinação, apresentação, atraso das notas, cents, clipe oficial, cobertura, Esperando o preparo, ffmpeg, latência, letra ativa, LRCLIB, média da Festa, medição da latência, medidas do treino, modelo de fala, modo letra, offset, oitava, partida, placar da noite, referência melódica, ritmo, sustentação, tela da TV, texto grande, treino, trilha MIDI, vazamento, versão anterior, voz guia, yt-dlp.
 
 ### 15. [Músicas do YouTube](15-musicas-do-youtube.md)
 - **Aviso de responsabilidade**: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais
