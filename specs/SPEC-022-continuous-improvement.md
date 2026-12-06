@@ -306,4 +306,14 @@ Vale para a UI, as mensagens do Rust e o guia:
     - `packets_without_loss_analyse_like_the_buffer`: igual ao `analyze_buffer`.
     - `lost_packets_keep_frames_on_real_time`: com 5% de perda num chirp de 2400 c/s, os quadros ficam no tempo real (viés igual ao da rodada sem perda, ±2 c), `captured` = tempo real e `dropped` = 30 × 480.
     - Mutações: sem o preenchimento ou sem o `resume_at`, os quadros saem 275 c fora.
-
+- 2026-12-06, Agente 1: T-022-37 em `review` (`agent-1/db-upgrade-paths`). Caminho de atualização do banco desde cada versão publicada.
+  - **Um teste por origem:** v1 (0.1.0–0.1.3), v2 (0.1.4–0.1.6), v3 (0.1.7), v4 (0.2.0), v5 (0.3.0) e v6 (0.4.0, aberta como está). Os esquemas por versão foram lidos das tags.
+  - **Dados de cada versão, cumulativos:** histórico de referências; performances com `algorithmVersion` antigo (1 e 5); festa com rodadas; import UltraStar; voice level; job do YouTube e fila da noite; letra validada com uma apresentação pontuada pela letra; offset da voz guia.
+  - **Conferido com o código atual:**
+    - versão do esquema;
+    - cópia `bak-vN` igual ao banco de antes (nenhuma para 0.4.0);
+    - nenhuma linha perdida (ids por tabela);
+    - leituras do próprio app: biblioteca (a música sem arquivo fica fora da lista, sem sumir), referência ativa com a letra da nota, voice level, ajustes, jobs, fila, letra;
+    - o histórico mantém todas as apresentações antigas como "versão anterior", nenhuma entra no ranking, e uma apresentação do algoritmo atual entra sozinha.
+  - **Nenhuma perda encontrada**; nada a corrigir.
+  - O `gen-notices` local inclui o `tauri-plugin-single-instance 2.5.5 (Apache-2.0 OR MIT)` (T-022-35).
