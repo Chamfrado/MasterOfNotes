@@ -165,9 +165,9 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | **Abrir referência** | [Confira e valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Preparar referência** | [Prepare outra referência](05-referencia-melodica.md). |
 | *Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.* | **Preparar referência** | [Prepare uma referência](05-referencia-melodica.md). |
-| *A música foi avançada ou voltada durante a performance. Esta performance conta como treino.* | — | Cante de novo sem pular trechos. |
+| *Você avançou ou voltou a música: esta apresentação conta como treino.* | — | Cante de novo sem pular trechos. |
 | *Voz guia ligada: esta vez é treino.* | — | Cante de novo com a [voz guia](18-voz-guia.md#ouvir-ao-cantar) desligada. |
-| *O áudio do microfone teve falhas (N% do áudio não chegou). Esta performance conta como treino.* | — | Confira o cabo ou a conexão USB do microfone, feche programas pesados e cante de novo. |
+| *O áudio do microfone teve falhas (N% do áudio não chegou): esta apresentação conta como treino.* | — | Confira o cabo ou a conexão USB do microfone, feche programas pesados e cante de novo. |
 | *Menos da metade da música foi tocada: a apresentação valeu como treino.* | — | Cante a música até o fim. |
 
 ### Música sem referência
