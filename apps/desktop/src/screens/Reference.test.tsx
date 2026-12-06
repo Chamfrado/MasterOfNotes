@@ -633,6 +633,7 @@ describe("Apagar notas de um trecho (T-022-30)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Validar alinhamento" }));
     await vi.waitFor(() => expect(ipc.setReferenceStatus).toHaveBeenCalledWith(9, "validated"));
     expect(vi.mocked(ipc.setReferenceNotes).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(ipc.setReferenceStatus).mock.invocationCallOrder[0]);
+    expect(await screen.findByText("Notas salvas e referência validada: as apresentações valem ranking.")).toBeInTheDocument();
   });
 });
 

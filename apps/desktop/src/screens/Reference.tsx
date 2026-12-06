@@ -154,7 +154,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
         }
         return setReferenceStatus(r.id, "validated");
       },
-      dirty || edited ? "Alterações salvas e referência validada: as apresentações valem ranking." : "Referência validada: as apresentações valem ranking.",
+      `${dirty && edited ? "Atraso e notas salvos" : dirty ? "Atraso salvo" : edited ? "Notas salvas" : "Referência validada"}${dirty || edited ? " e referência validada" : ""}: as apresentações valem ranking.`,
     );
 
   /** T-022-30: delete the notes of a stretch (video time, with the delay shown); undoable until saved. */
