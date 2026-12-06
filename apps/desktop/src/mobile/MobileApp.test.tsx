@@ -150,15 +150,22 @@ describe("MobileApp", () => {
     vi.useRealTimers();
   });
 
-  it("MOB-04: a request the PC never answers gives up after 10 s instead of freezing the page", async () => {
-    const signals: (AbortSignal | null | undefined)[] = [];
-    routes["GET /api/state"] = (_u, init) => {
-      signals.push(init.signal);
-      return json(phoneState());
-    };
-    render(<MobileApp />);
-    await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
-    expect(signals[0]).toBeInstanceOf(AbortSignal); // AbortSignal.timeout(10 s) on every call
+  it("MOB-04 / T-022-32: without AbortSignal.timeout (iOS < 16) the page works, and a request never answered gives up after 10 s", async () => {
+    const timeout = AbortSignal.timeout;
+    // @ts-expect-error simulating an older phone browser
+    delete AbortSignal.timeout;
+    try {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      render(<MobileApp />);
+      expect(await screen.findByText("Canção da Manhã")).toBeInTheDocument(); // works without the newer API
+      routes["GET /api/state"] = (_u, init) =>
+        new Promise<Response>((_ok, fail) => init.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))));
+      await act(() => vi.advanceTimersByTimeAsync(2_100 + 10_000));
+      expect(screen.getByText(NO_ANSWER)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      AbortSignal.timeout = timeout;
+    }
   });
 
   it("MOB-02: on this phone's turn it says so; a failed item says who can fix it (MOB-08)", async () => {
