@@ -45,7 +45,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-23 | **Conferência do release por script** (`apps/desktop/src-tauri/scripts/verify-release.mjs`): arquivos, versões, `latest.json`, assinatura minisign real e conteúdo do instalador (7-Zip, sem executar); portão 9 do `release-process.md`. | Agente 1 | done |
 | T-022-24 | **Regressão de ponta a ponta do v6:** áudio sintético pelo caminho do microfone (sem cpal) através da `Session` (âncora, latência, busca de sincronia, tom do cantor), comparado com o `Scorer` direto. | Agente 4 | todo |
 | T-022-25 | **Wake único + teste de fumaça do updater** (pacote assinado por chave de teste gerada na hora, servidor em 127.0.0.1, sem instalar): aceita só a assinatura certa, recusa outra chave, outros bytes e versão trocada. | Agente 1 | done |
-| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | todo |
+| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | review |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -213,3 +213,9 @@ Vale para a UI, as mensagens do Rust e o guia:
     - Um pacote de 98.0.0 anunciado como 99.0.0 → `SignedVersionMismatch`.
     - Limite: o teste assina no formato minisign antigo "Ed" (o plugin aceita os dois); o release usa o pré-hasheado "ED", conferido pelo `verify-release.mjs`.
 - 2026-12-06 — Agente 0: integrados o lote 3 do A3 (celular MOB-01..13; T-022-05 done), o wake único e o teste de fumaça do updater (A1, T-022-25) e a regra de empate da Festa no guia (A5). Gate anterior (8defaba): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped. T-022-14 done (textos da UI no lote 2). A5 começa as recapturas e o cap. 16.
+- 2026-12-06 — T-022-26 em review (Agente 3, `agent-3/reflow`).
+  - Varredura de todas as telas do notebook pelo fake (a lista do a11y.e2e + Fila, Detalhes, Ajustes e o Stage cantando), em 1280×720, 1024×640, 640×360 (zoom de 200%) e com Texto grande. Procurei rolagem lateral, controle cortado ou sobreposto, texto vazando de botão e diálogo fora da tela.
+  - Dois achados, corrigidos:
+    - Stage com até 480 px de altura: a letra (`bottom-36`) cobria a faixa de notas e, com Texto grande, também o painel de afinação e o placar. A variante `short` (max-height 480px) sobe a faixa e põe a letra embaixo, só com a linha atual.
+    - Início em 1024×640 com Texto grande: os botões dos passos encolhiam abaixo do rótulo. Agora mantêm o tamanho e quebram para baixo do texto.
+  - Teste: `e2e/reflow.e2e.ts` (Player, Início, Referência cheia e vazia, Resultado e Ajustes). Os dois testes falham sem as correções.
