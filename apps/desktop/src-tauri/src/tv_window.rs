@@ -106,7 +106,7 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         }
         LABEL => {
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = crate::live::abort_performance(app.clone()).await {
+                if let Err(e) = crate::live::abort_owned_by(app.clone(), LABEL.to_owned()).await {
                     log::warn!("tv window closed: abort: {e}");
                 }
                 if let Err(e) = app.emit("tv://closed", ()) {

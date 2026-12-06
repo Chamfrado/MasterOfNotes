@@ -143,3 +143,7 @@ Critérios:
   - **R11 atendida em release:** tick → UI na TV com p95 de 32–73 ms (meta 80). A memória das duas WebViews está em `performance-desktop.md`.
   - Integrados: a correção do flaky do `tv.e2e` (o `get_queue` do fake só lê) e a faixa na largura toda (af8fb0e); depois, o `tv_window_open` no `fullSpec` (5a6c10c).
   - Achado E2 (nome da nota por cima da faixa) vai para o QA.
+- 2026-12-05 — Agente 4, correções do QA v0.4.0 (`docs/testing/evidence/qa-v0.4.0.md`), em `review` (`agent-4/qa-v040`):
+  - **Q1 (ALTO):** a execução tem dono. `Running.owner` guarda o label da WebView que chamou `start_performance`. Se a vaga tem uma execução de outra janela, o `start` responde `busy` ("A outra tela está usando o microfone.") e não mexe nela nem no `MicMonitor`. Uma execução da mesma janela continua sendo substituída. `sync`, `finish` e `abort` vindos de outra janela respondem `no_performance` e não mudam nada. O `abort` só cancela a análise da letra se ela é da janela que pediu. O fake (`e2e/fake-backend.ts`) segue a mesma regra pelo label da página.
+  - **Q2 (MÉDIO):** fechar a TV chama `live::abort_owned_by(app, "tv")`, que só aborta uma execução da TV. Assim, um teste do notebook sobrevive ao fechamento da TV.
+  - **Q17b (INFO):** `NoteLane` e `LyricsLine` agora usam `memo`, porque as props vindas do `Stage` são refs e estado.
