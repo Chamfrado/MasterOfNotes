@@ -65,6 +65,13 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-43 | **Pacotes e relógios de drivers reais** no mic-path: tamanhos 441/480/512/1024 e alternados, 44,1/48/96 kHz, entrega em grupos, relógio do dispositivo ±0,1%; e o MON_ANCHOR_LOG sem a linha por pacote. | Agente 4 | done |
 | T-022-44 | **Portão robusto e mais curto**: o vitest tolera a máquina carregada (início do worker) e a medição de `isolate: false` (−116 s?) só se os resultados forem os mesmos. | Agente 1 | doing |
 | T-022-45 | **Teste de voz depois da calibração** (achado do T-022-42): o aviso de voz baixa nunca aparecia (ninguém chamava `check_voice`) e o `Noisy` absoluto errava para os dois lados. Agora há um teste de ~5 s cantando, com aviso quando a folga p90 da voz − piso fica abaixo de 18 dB; o `Noisy` sai. Feito por: A2 `calibration.rs`; A1 command `check_voice` em `mic.rs`; A4 fake; A3 Mic; A5 guia. | Agentes 1–5 | doing |
+| T-022-46 | **Revisão do performance.rs** depois de burst-anchor, mic-drivers e octavehold. Achado corrigido: um 2º sync só confirma o salto se concordar (≤ RESYNC_MS) com o deixado de lado. Antes, uma parada do driver de 250–500 ms reiniciava a âncora no contador parado (~0,5 s pontuado fora do tempo). | Agente 2 | review |
+| T-022-47 | **CHANGELOG e README em linguagem simples** (revisão do Agente 5, aplicada pelo coordenador): sem repetição dos 40 ms e do ranking; itens visíveis que faltavam (Festa, YouTube, janela baixa). | Agentes 5 e 0 | done |
+| T-022-48 | **Revisão cruzada** do Agente 4 no Reference.tsx/stretch.ts, no single-instance, no set_reference_notes e no OctaveHold. Achados do Reference passados ao Agente 3 (uma regra só de salvar, disabled no salvar, "Desfazer" distintos); o resto sem defeito. | Agente 4 | done |
+| T-022-49 | **Varredura de mutações no crate game** (Festa, Duelo, Desafio, placar da noite, retomada): os sobreviventes que são regra real ganham teste, sem mudar comportamento. | Agente 4 | doing |
+| T-022-50 | **Guia pelo teclado e pelo leitor de tela** nos caps. 04–06. | Agente 5 | done |
+| T-022-51 | **FAQ da v0.4.1**: ranking recomeçou, nota mudou cantando igual, outro tom, falhas de áudio, 2ª abertura. | Agente 5 | done |
+| T-022-52 | **Ruído que muda** (conversa/TV com as vozes a1–a4 e fala sintética): voz falsa com o gate +10 e +6, a queda do cantor, o aviso de 18 dB. Evidência para o v7 com o dono. | Agente 2 | doing |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
