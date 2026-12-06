@@ -367,7 +367,7 @@ fn validate(cfg: &PerformanceConfig) -> Result<(), AppError> {
     if cfg.reference_capture {
         if cfg.leak_check || cfg.latency_probe.is_some() {
             return bad(
-                "A gravação da referência não pode rodar junto com a checagem de vazamento ou a sonda de latência.",
+                "A gravação da referência não pode rodar junto com o teste de vazamento ou a medição da latência.",
             );
         }
         if cfg.reference.is_some() {
@@ -380,13 +380,13 @@ fn validate(cfg: &PerformanceConfig) -> Result<(), AppError> {
         return Ok(());
     };
     if cfg.leak_check {
-        return bad("A sonda de latência e a checagem de vazamento não podem rodar juntas.");
+        return bad("A medição da latência e o teste de vazamento não podem rodar juntos.");
     }
     if cfg.latency_offset_ms != 0.0 {
-        return bad("A sonda de latência precisa rodar com o ajuste de latência em 0.");
+        return bad("A medição da latência precisa rodar com o ajuste de latência em 0.");
     }
     if clicks.iter().any(|t| !t.is_finite() || *t < 0.0) {
-        return bad("Os instantes dos cliques da sonda são inválidos.");
+        return bad("Os instantes dos cliques da medição são inválidos.");
     }
     Ok(())
 }
@@ -743,15 +743,15 @@ impl Session {
         onsets.sort_by(f64::total_cmp);
         let result = latency_from(&onsets, &clicks);
         let reason = if self.seeked {
-            Some("A sonda foi interrompida: deixe os cliques tocarem sem avançar ou voltar.")
+            Some("A medição foi interrompida: deixe os cliques tocarem sem avançar ou voltar.")
         } else if clicks.len() < PROBE_MIN_CLICKS {
-            Some("Sonda curta demais: deixe todos os cliques tocarem.")
+            Some("Medição curta demais: deixe todos os cliques tocarem.")
         } else if result.detected * 2 < result.expected {
             Some(
                 "Não detectamos os cliques ou as palmas. Aumente o volume ou bata palmas mais forte.",
             )
         } else if result.offset_ms.abs() > PROBE_MAX_OFFSET_MS {
-            Some("A latência medida ficou fora da faixa de −500 a +500 ms. Repita a sonda.")
+            Some("A latência medida ficou fora da faixa de −500 a +500 ms. Repita a medição.")
         } else {
             None
         };
