@@ -224,3 +224,14 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **App fechado no meio:** o Job Object (`KILL_ON_JOB_CLOSE`) mata o yt-dlp com o app, e o `resume` volta o job para waiting e apaga `downloads/` na abertura (teste `resume_puts_interrupted_jobs_back_and_clears_temporaries`). Não há E2E real desse caso, porque ele precisaria do YouTube.
   - **Mantido:** as 10 tentativas padrão do yt-dlp (resistem a rede instável; o usuário pode cancelar durante os ~4 min de espera).
 - 2026-12-06 — Agente 0: integrados T-022-20 (A2: separação com voz real; notas falsas de instrumento com vibrato são dos pesos do modelo, filtro pela letra medido e recusado; voz guia 0,00 ms) + audit do A2 (−18 linhas), T-022-24 (A4: teste de ponta a ponta do caminho do microfone, com mutações; achado: a âncora por mediana fica atrás com perda de amostras de 2–5%, decisão espera o `MON_ANCHOR_LOG`) e T-022-27 (A1). Gate anterior (8f4bcd6): `pnpm check` exit 0 (vitest 347), Playwright 188 passed, 1 flaky (`lyrics.e2e.ts:173`, passou na repetição), 1 skipped.
+- 2026-12-06, Agente 1: T-022-29 em `review` (`agent-1/improve-installer`). Também: o `jobs.rs` usa o `prepare::mono` do Agente 2.
+  - **Instalador NSIS da v0.4.0 publicada, aberto com o 7-Zip (sem executar):** o `master-of-notes.exe` (ícones, versão e manifest nos recursos; só o nome `master_of_notes.pdb`, sem caminho), o `onnxruntime.dll`, o `THIRD-PARTY-NOTICES.txt` e os plugins do próprio NSIS.
+    - O `NSISdl` é o que baixa o bootstrapper do WebView2; o padrão `downloadBootstrapper` não embute nada.
+    - Licença: o app é proprietário e não tem `licenseFile`, então o instalador não mostra página de licença; os avisos de terceiros vão no `THIRD-PARTY-NOTICES.txt`.
+    - Nenhum `.pdb`, teste, fixture, arquivo da scratchpad ou chave.
+    - O `dist` embutido tem só as três entradas (main, mobile, tv), fontes e chunks, com 799 KB, e nenhum código de teste ou mock.
+    - Nada a cortar na config do bundle.
+  - **Guarda no `verify-release.mjs`:**
+    - lista do que o instalador pode conter (app + 2 recursos + `$PLUGINSDIR`); arquivo novo no bundle precisa entrar nela;
+    - busca de chave privada (bloco PEM, chave secreta minisign/rsign em texto ou base64). Os rótulos PEM soltos do rustls não contam.
+  - **Testes:** v0.4.0 dá 21/21 ✅. Um instalador falso com `.pdb` e uma fixture PEM falha nos dois itens.
