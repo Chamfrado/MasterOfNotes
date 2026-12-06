@@ -12,7 +12,7 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-022-01 | **Voz: robustez do detector de afinação.** Banco de vozes sintéticas: vibrato (5–7 Hz, ±50–100 cents), soprosa/ruído, graves masculinos (E2–A2), agudos e infantis (C5–C6), portamento, consoantes e respiração, mais ruído de sala e eco. Medir acerto em cents, erro de oitava e atraso, e corrigir o que errar. Resultado em `docs/testing/performance.md` ou num doc novo do agente. | Agente 2 | review |
-| T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | todo |
+| T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | review |
 | T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | todo |
 | T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | todo |
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA (Q12 decidido abaixo). | Agente 3 | todo |
@@ -36,3 +36,9 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
   - **Pontuação:** `ALGORITHM_VERSION` 5 → 6. O golden `e1_trill_100` vai de 26,5 para 27,1; os outros 13 não mudam.
   - **Limite registrado:** com SNR de 10 dB, quem corta é o gate (piso + 10 dB, SPEC-004 R4), não o detector.
 - 2026-12-06 — T-022-06 em review (Agente 2, agent-2/improve-guide-offset @ 38c1c19).
+- 2026-12-06 — T-022-02 em review (Agente 4, `agent-4/improve-scoring`; contém `agent-2/improve-pitch` @ c9810d1). Relatório: [scoring-review-v6.md](../docs/testing/evidence/scoring-review-v6.md).
+  - **Sondas** (9): latência ±40 ms, vibrato largo, notas curtas, sustentação, respirações, oitava, +30 c, escala por nível e custo do `finish`.
+  - **ALTO, corrigido:** o desvio de sincronia da execução (até 40 ms, constante) custava até 27 pontos ao cantor perfeito em notas de 120–200 ms, e era a maior fonte de variação da mesma voz entre execuções. Agora o `finish` usa o melhor deslocamento em bloco de até ±40 ms (`SYNC_TOLERANCE_MS`, ligado ao `RESYNC_MS`). Resultado: perfeito 100 em qualquer desvio, e o profissional na frase varia 1,4 pontos em vez de 7,2.
+  - **Notas que mudam** (mesma versão 6 do Agente 2): `delay_200` 73,1 → 79,8; `hold_previous_150` 72,6 → 81,9; `early_400` 68,1 → 70,6; `e1_trill_100` 26,5 → 27,3 (as duas mudanças juntas). Os exploits E1 seguem ≤ 50.
+  - **Registrados, sem mudança:** vibrato de ±120–130 c (78/58, conflita com a meta E1), respiração e diminuendo no fim da nota.
+  - **Pendente de decisão:** o passo 5 do `release-process.md` pede evidência de voz real para mudar a pontuação.
