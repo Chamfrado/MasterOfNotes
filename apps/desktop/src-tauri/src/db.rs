@@ -122,7 +122,7 @@ fn damaged(path: &Path) -> AppError {
     );
     if let Some(b) = latest_backup(path) {
         message += &format!(
-            " Para recuperar, feche o app, mova o arquivo danificado para outra pasta e renomeie a cópia {} para {}. A cópia é de antes da última atualização do app.",
+            " Para recuperar, feche o app, mova o arquivo danificado para outra pasta (mova junto os arquivos -wal e -shm, se houver) e renomeie a cópia {} para {}. A cópia é de antes da última atualização do app.",
             b.display(),
             path.file_name()
                 .and_then(|n| n.to_str())
@@ -677,6 +677,8 @@ mod tests {
         let err = open(&path).unwrap_err();
         assert_eq!(err.code, "db_corrupt", "{err}");
         assert!(err.message.contains("masterofnotes.db.bak-v4"), "{err}");
+        // An old -wal replayed over the restored copy would damage it.
+        assert!(err.message.contains("-wal e -shm"), "{err}");
         assert_eq!(std::fs::read(&path).unwrap(), &bytes[..bytes.len() / 2]);
     }
 

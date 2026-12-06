@@ -221,30 +221,30 @@ pub fn load(conn: &Connection) -> AppResult<AppSettings> {
 /// `libraryFolder` is rejected here: it must go through `set_library_folder`
 /// (asset-protocol scope + scan + watcher).
 pub fn update(conn: &mut Connection, patch: Map<String, Value>) -> AppResult<AppSettings> {
-    if patch.contains_key("libraryFolder") {
-        return Err(AppError::invalid_setting(
+    const READ_ONLY: [(&str, &str); 5] = [
+        (
+            "libraryFolder",
             "A pasta da biblioteca deve ser escolhida pela tela da biblioteca.",
-        ));
-    }
-    if patch.contains_key("leakCheck") {
-        return Err(AppError::invalid_setting(
+        ),
+        (
+            "leakCheck",
             "O teste de vazamento é gravado só pelo próprio teste.",
-        ));
-    }
-    if patch.contains_key("separationModel") {
-        return Err(AppError::invalid_setting(
+        ),
+        (
+            "separationModel",
             "O modelo de separação é instalado ou removido pela tela de Ajustes.",
-        ));
-    }
-    if patch.contains_key("youtubeTools") {
-        return Err(AppError::invalid_setting(
+        ),
+        (
+            "youtubeTools",
             "As ferramentas do YouTube são instaladas ou removidas pela tela de Ajustes.",
-        ));
-    }
-    if patch.contains_key("speechModel") {
-        return Err(AppError::invalid_setting(
+        ),
+        (
+            "speechModel",
             "O modelo de reconhecimento de fala é instalado ou removido pela tela de Ajustes.",
-        ));
+        ),
+    ];
+    if let Some((_, message)) = READ_ONLY.iter().find(|(k, _)| patch.contains_key(*k)) {
+        return Err(AppError::invalid_setting(*message));
     }
     write(conn, patch)
 }

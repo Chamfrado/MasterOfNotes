@@ -219,9 +219,11 @@ fn swap_in(staging: &Path, dir: &Path) -> AppResult<()> {
 }
 
 fn write_setting(conn: &mut Connection, value: Option<&InstalledSpeechModel>) -> AppResult<()> {
-    let mut patch = serde_json::Map::new();
-    patch.insert("speechModel".into(), serde_json::to_value(value)?);
-    settings::write(conn, patch)?;
+    let value = serde_json::to_value(value)?;
+    settings::write(
+        conn,
+        serde_json::Map::from_iter([("speechModel".into(), value)]),
+    )?;
     Ok(())
 }
 

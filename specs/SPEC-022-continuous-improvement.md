@@ -166,3 +166,18 @@ Vale para a UI, as mensagens do Rust e o guia:
   - Sem a variável, nada muda. Teste: `anchor_report_counts_restarts_and_reanchors`.
 - 2026-12-06 — Agente 0: integrados o lote 2 do A3 (UX P2/P3, A11Y-404..406, MSG-40..51), o log da âncora do A4 (`MON_ANCHOR_LOG`), os textos do A4 (mic via `audio_err`, "medição da latência", MSG-33/34) e o T-022-21 do A5. Gate anterior (b9b3837): `pnpm check` exit 0 (vitest 333), Playwright 189 passed, 1 skipped.
   - **Âncora no app real** (build release e2etest de 5449f1b, música CC de 60 s, referência sintética, treino; métrica = `video.currentTime·1000 − feedback.tMs` na chegada do tick): mediana por execução, janela principal, 6 execuções, entre 59,8 e 84,8 ms (faixa de 25 ms); TV, 4 execuções, entre 83,5 e 116,4 ms (faixa de 33 ms). ⚠️ CPU em 87% com os builds dos agentes: o nível absoluto não serve para comparar com a v0.4.0 e não separa a âncora da entrega. `SYNC_TOLERANCE_MS` fica em 40. ⏳ Nova rodada com `MON_ANCHOR_LOG=1` em CPU calma.
+- 2026-12-06, Agente 1 (`agent-1/improve-watcher`):
+  - **Disco externo que volta:** o watcher não se rearmava, nem com a pasta ausente na abertura (a restauração parava no scan que falhou) nem com o disco desconectado durante o uso (o watcher fica preso no volume que sumiu). Agora a thread da restauração confere a cada 5 s se a pasta voltou e, nesse caso, reescaneia e arma um watcher novo. Teste `the_library_rearms_when_its_folder_comes_back`, que falha sem a correção. E2E real (build `e2etest`): pasta ausente na abertura e religada com o app aberto → a música adicionada no meio aparece, e uma música nova é vista pelo watcher novo (7/7).
+  - **/ponytail-audit do src-tauri** (3 revisões só de leitura; cada corte conferido nos chamadores): −38 linhas nos meus arquivos, sem mudança de comportamento, testes verdes. O E2E real da TV/ACL foi repetido no mesmo build: 19/19.
+    - `lyrics::shift` reusa `offset_lines`;
+    - `has_validated_reference` virou `reference_kept(.., true)`;
+    - os guardas dos ajustes só de leitura viraram uma tabela;
+    - saíram os wrappers `verify` e `MicMonitor::slot`;
+    - um limite de offset só, e `prepare` usa `analysis::no_voice`;
+    - o `write_setting` ficou mais curto.
+  - **Cortes recusados de propósito:**
+    - unir `swap_in`/`remove_dir` de tools e speech: os erros são diferentes;
+    - fechos no `prepare_job`;
+    - unir `SeparationModel` e `InstalledSpeechModel`: o `id` tem sentidos diferentes;
+    - a checagem prévia de tamanho no `reference::read_file`: muda um caso de borda.
+  - **Achados nos arquivos de outros donos** (relatados ao coordenador): Agente 4 com `Session::new` → `Default`, `queue::wake_jobs` = `jobs::wake` e `running()`; Agente 2 com `model_not_installed` 3×, `remove_file` 2×, `generate_lyrics` copiando `prepare::separate` e `mono` 2×.

@@ -56,9 +56,7 @@ fn window_err(e: tauri::Error) -> AppError {
 /// Async on purpose: creating a window from a sync command deadlocks on Windows.
 #[tauri::command]
 pub async fn open_tv_window(app: AppHandle) -> AppResult<()> {
-    let _opening = OPENING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _opening = crate::library::lock(&OPENING);
     if let Some(tv) = app.get_webview_window(LABEL) {
         tv.unminimize().map_err(window_err)?;
         tv.show().map_err(window_err)?;
