@@ -17,8 +17,8 @@ use audio_engine::{
     window_len,
 };
 use scoring_engine::{
-    Difficulty, ExploratoryMetrics, LiveFeedback, MelodyReference, Note, ScoreResult, Scorer,
-    VoiceFrame, exploratory_metrics, segment_notes,
+    Difficulty, ExploratoryMetrics, LiveFeedback, MelodyReference, Note, OctaveHold, ScoreResult,
+    Scorer, VoiceFrame, exploratory_metrics, segment_notes,
 };
 use serde::Serialize;
 use speech::Resampler16k;
@@ -218,6 +218,8 @@ impl From<&AnalysisFrame> for MicFrame {
 pub struct LiveTick {
     pub mic: MicFrame,
     /// Latest scorer feedback; `None` outside notes, while paused or without reference.
+    /// Its `sung_midi` is the position shown, with octave hysteresis (T-022-41,
+    /// `OctaveHold`); every other field is the scorer's.
     pub feedback: Option<LiveFeedback>,
 }
 
@@ -437,6 +439,8 @@ struct Session {
     outside_frames: u32,
     outside_voiced: u32,
     feedback: Option<LiveFeedback>,
+    /// T-022-41: octave hysteresis of the `sung_midi` the ticks carry (display only).
+    shown: OctaveHold,
     leak_check: bool,
     reference_capture: bool,
     /// Video time where playback first started (leak check coverage).
@@ -830,12 +834,17 @@ impl Session {
             }
             _ => self.feedback = None,
         }
-        self.frames_seen
-            .is_multiple_of(TICK_EVERY)
-            .then(|| LiveTick {
-                mic: MicFrame::from(f),
-                feedback: self.feedback,
-            })
+        if !self.frames_seen.is_multiple_of(TICK_EVERY) {
+            return None;
+        }
+        let sung = self.shown.show(self.feedback.and_then(|fb| fb.sung_midi));
+        Some(LiveTick {
+            mic: MicFrame::from(f),
+            feedback: self.feedback.map(|fb| LiveFeedback {
+                sung_midi: sung,
+                ..fb
+            }),
+        })
     }
 
     fn score(&mut self, f: &AnalysisFrame, t_ms: f64) {
@@ -1037,6 +1046,58 @@ mod tests {
         (from.div_ceil(HOP)..to.div_ceil(HOP))
             .filter_map(|k| s.on_frame(&frame(k * HOP, f0)))
             .collect()
+    }
+
+    #[test]
+    fn ticks_hold_the_octave_of_the_sung_pitch_and_change_nothing_else() {
+        // T-022-41: A3 held, every 7th frame read an octave up (a detector octave error the
+        // median keeps, folded to that frame's own octave).
+        let notes = [(100u32, 3000u32, 57.0f32)];
+        let mut s = session(Some(&notes), true, 0.0);
+        let r = MelodyReference {
+            format_version: 1,
+            notes: vec![Note {
+                start_ms: 100,
+                dur_ms: 3000,
+                midi: 57.0,
+                lyric: None,
+            }],
+        };
+        let mut plain = Scorer::new(&r, 0, Difficulty::Normal);
+        s.sync(0.0, true, false, 0);
+        let (mut jumped, mut ticks) = (0, 0);
+        for k in 0..320u64 {
+            let m = if k % 7 == 3 { 69.0 } else { 57.0 };
+            let f = frame(k * HOP, Some(midi_hz(m)));
+            plain.push(VoiceFrame {
+                t_ms: (f.sample_index as f64 + HALF) * 1000.0 / f64::from(SR),
+                f0_hz: f.f0_hz,
+                confidence: f.confidence,
+                voiced: f.voiced,
+            });
+            let Some(tick) = s.on_frame(&f) else { continue };
+            let (Some(shown), Some(raw)) = (tick.feedback, s.feedback) else {
+                continue;
+            };
+            ticks += 1;
+            jumped += u32::from(raw.sung_midi.is_some_and(|m| m > 63.0));
+            assert_eq!(
+                LiveFeedback {
+                    sung_midi: raw.sung_midi,
+                    ..shown
+                },
+                raw
+            );
+            assert!(
+                shown.sung_midi.is_some_and(|m| (m - 57.0).abs() < 1.0),
+                "{shown:?}"
+            );
+        }
+        assert!(
+            ticks > 80 && jumped > 5,
+            "{ticks} ticks, {jumped} octave jumps upstream"
+        );
+        assert_eq!(s.summary(320 * HOP).result, Some(plain.finish()));
     }
 
     #[test]
