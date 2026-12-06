@@ -491,7 +491,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
         </div>
       )}
 
-      {/* SPEC-021 R9: notes between the feedback band and the center; the lyrics in the lower-center third. */}
+      {/* SPEC-021 R9: notes between the feedback band and the center (explicit width: a canvas does not stretch between left/right); the lyrics in the lower-center third. */}
       {perf && live && lane.ref && (
         <NoteLane
           video={video}
@@ -499,7 +499,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           offsetMs={lane.ref.offsetMs}
           live={liveTick}
           overlay={overlay}
-          className="pointer-events-none absolute inset-x-8 top-[22%] h-[22%]"
+          className="pointer-events-none absolute inset-x-8 top-[22%] h-[22%] w-[calc(100%-4rem)]"
         />
       )}
       {perf && live && (

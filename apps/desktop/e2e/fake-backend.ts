@@ -683,7 +683,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       retry_song_job: ({ jobId }) => changed((db) => Object.assign(findJob(db, jobId), { status: "waiting", stage: null, fraction: 0, message: null })),
 
       // ---------- SPEC-016: karaoke queue ----------
-      get_queue: () => tx((db) => queueState(db)),
+      // Read-only, like queue.rs: a write here (whole db, from another page's stale localStorage) lost queue items.
+      get_queue: () => queueState(load()),
       add_to_queue: ({ args }) =>
         changed((db) => {
           const a = args as { singer: string; songId?: string; url?: string; title?: string; originalUrl?: string | null };
@@ -858,6 +859,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         return { count, bytes: count * 3_145_728 };
       },
       delete_all_guide_vocals: () => songs().forEach((x) => setGuide(x.id, null)),
+      // SPEC-021 (Agente 3): no TV window unless the test's spec says otherwise.
+      tv_window_open: () => fromSpec<boolean>("tv_window_open") ?? false,
 
       // ---------- SPEC-017: phone access ----------
       get_lan_status: () => load().lan,
