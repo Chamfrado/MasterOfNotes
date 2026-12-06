@@ -61,7 +61,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-39 | **Âncora no app real com `MON_ANCHOR_LOG=1`**: build `e2etest`, vídeo sintético de 62 s, 6 execuções via CDP só na janela principal, sem LAN; carga da máquina anotada. Resultado vai ao Agente 4, que decide a tolerância (40 ou 20 ms). | Agente 1 | doing |
 | T-022-40 | **Passeio de "primeira noite"** contra o fake: da biblioteca vazia à fila pelo celular, em 1280×720, 200% de zoom e só pelo teclado; atrito listado por prioridade, P1 e P2 baratos corrigidos com teste. | Agente 3 | doing |
 | T-022-41 | **Histerese de oitava só na tela** (achado do T-022-38): um salto de ~oitava no `sungMidi` do tick volta para a oitava do último ponto mostrado, salvo se o tick seguinte confirmar. Pontuação intacta (golden 33/33); picos de oitava de 6–12/min para 0–2/min nas vozes reais. | Agente 2 | doing |
-| T-022-42 | **Voz baixa e ruído de notebook**: vozes a1–a4 com ruído sintético de sala/ventilador (SNR 20/10/5 dB) e ganho −20 dB; queda do placar, falsas notas no silêncio, momento do aviso de microfone. Só estudo + propostas com prova; sem mudar a pontuação no v6. | Agente 2 | doing |
+| T-022-42 | **Voz baixa e ruído de notebook**: vozes a1–a4 com ruído sintético de sala/ventilador (SNR 20/10/5 dB) e ganho −20 dB; queda do placar, falsas notas no silêncio, momento do aviso de microfone. Só estudo + propostas com prova; sem mudar a pontuação no v6. | Agente 2 | review |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -325,6 +325,7 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Resultado bit a bit igual:** golden 33/33, e `parallel_sync_search_equals_the_serial_one` (10 execuções × 3 dificuldades) contra a busca serial.
   - **Tempo:** o `finish` no pior caso cai de 0,55 para 0,22 s sem limite. Em 2 núcleos fica em 0,38–0,54 s; em 1 núcleo não muda.
 - 2026-12-06, Agente 2: T-022-38 (estudo, sem mudar produção) em `review` (`agent-2/improve-livelag`, sobre `agent-2/improve-finish`). Detalhes em `scoring-accuracy.md` ("Atraso do feedback ao vivo na tela").
+- 2026-12-06, Agente 2: T-022-42 (estudo, sem mudar produção) em `review` (`agent-2/improve-roomnoise`). Zero nota falsa no silêncio; a queda segue a folga da voz sobre o piso (≥ 20 dB: 2–13; ≤ 14 dB: 38–77); `Noisy` absoluto erra para os dois lados e `TooQuiet` nunca é chamado. Proposta de aviso pela folga (< 18 dB) para o A3. Detalhes em `scoring-accuracy.md` ("Ruído de sala, voz baixa e microfone de notebook").
   - **Hoje:** a troca de nota leva 80 ms (p90 90) até a tela, e a cabeça do rastro fica 49 ms atrás do quadro.
   - **Nota provisória bruta:** ganha 20 ms, mas quase dobra os picos > 100 c nas vozes reais (a3: 16 → 37,6 por minuto). Recusada.
   - **Proposta:**
