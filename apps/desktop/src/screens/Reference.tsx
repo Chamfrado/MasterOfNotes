@@ -33,6 +33,8 @@ import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
 import { ROLL_AFTER_MS, ROLL_BEFORE_MS, rollLayout } from "../player/roll";
 import { startVideoSync, warn } from "../player/sync";
+import { GuideVocalControl } from "../components/guide";
+import { useTv } from "../tv/remote";
 import { withSongAudio } from "../songAudio";
 import { formatDuration, referenceLabel } from "./Library";
 
@@ -550,6 +552,7 @@ function SingCapture({
   onCancel: () => void;
 }) {
   const toast = useToast();
+  const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
   const video = useRef<HTMLVideoElement>(null);
   const open = useRef(false); // a Rust capture is open and must be finished or aborted
   const [state, setState] = useState<CaptureStep>({ step: "intro" });
@@ -659,13 +662,15 @@ function SingCapture({
         <p>Cante a melodia junto com o vídeo; o app grava só as notas, nunca a sua voz. Use fones de ouvido.</p>
         {replacing && <p className="text-sm text-muted">A referência atual fica no histórico; a nova nasce experimental.</p>}
         {recording && <MicMeter frame={frame} />}
+        <GuideVocalControl video={video} song={song} />
         <div aria-live="polite">
+          {tvBusy && (state.step === "intro" || state.step === "failed") && <p className="text-sm text-warning">{tvBusy}</p>}
           {state.step === "saving" && <p className="font-semibold">Salvando as notas…</p>}
           {state.step === "failed" && <p className="text-danger">{state.reason}</p>}
         </div>
         <div className="flex flex-wrap gap-3">
           {(state.step === "intro" || state.step === "failed") && (
-            <Button variant="primary" autoFocus onClick={begin}>
+            <Button variant="primary" autoFocus disabled={!!tvBusy} onClick={begin}>
               {state.step === "failed" ? "Gravar de novo" : "Começar"}
             </Button>
           )}
@@ -729,13 +734,17 @@ function AlignPreview({ song, notes, offsetMs }: { song: Song; notes: RefNote[];
 
   // No overflow-hidden on the frame: it would clip the focus ring of the native video controls (T-012-05 F3); the video rounds itself.
   return (
-    <div className="relative rounded-lg border border-line bg-black">
-      <video ref={video} src={videoSrc(song)} controls className="aspect-video w-full rounded-lg" aria-label={`Vídeo de ${song.title}`} />
-      <canvas
-        ref={canvas}
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-2/5 w-full rounded-t-lg bg-linear-to-b from-bg/70 to-transparent"
-      />
+    <div className="flex flex-col gap-3">
+      <div className="relative rounded-lg border border-line bg-black">
+        <video ref={video} src={videoSrc(song)} controls className="aspect-video w-full rounded-lg" aria-label={`Vídeo de ${song.title}`} />
+        <canvas
+          ref={canvas}
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-2/5 w-full rounded-t-lg bg-linear-to-b from-bg/70 to-transparent"
+        />
+      </div>
+      {/* SPEC-020 R6: hear where the singer comes in. */}
+      <GuideVocalControl video={video} song={song} />
     </div>
   );
 }

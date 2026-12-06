@@ -23,6 +23,8 @@ vi.mock("../lib/ipc", () => ({
   generateReference: vi.fn(),
   cancelGenerateReference: vi.fn(),
   autoAlignReference: vi.fn(),
+  getGuideVocal: vi.fn(() => Promise.resolve(new ArrayBuffer(8))),
+  prepareGuideVocal: vi.fn(),
   videoSrc: () => "asset://v.mp4",
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
@@ -472,5 +474,34 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Alinhar automaticamente" }));
     expect(await screen.findByText("O alinhamento atual já confere (confiança 90%).")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aplicar" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Reference → voz guia (SPEC-020 R6)", () => {
+  beforeEach(() => {
+    const proto = HTMLMediaElement.prototype as unknown as Record<string, unknown>;
+    proto.requestVideoFrameCallback = () => 1;
+    proto.cancelVideoFrameCallback = () => {};
+    proto.pause = () => {};
+    URL.createObjectURL = vi.fn(() => "blob:guide");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it("with a guide vocal: the alignment shows 'Voz guia', local, starting at 50%", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([{ ...song, guideOffsetMs: 0 }]);
+    vi.mocked(ipc.getReference).mockResolvedValue(ref());
+    renderRef();
+    const slider = await screen.findByRole("slider", { name: "Voz guia" });
+    await vi.waitFor(() => expect(slider).toBeEnabled()); // loaded
+    expect(slider).toHaveValue("0.5");
+    expect(ipc.getGuideVocal).toHaveBeenCalledWith("s1");
+  });
+
+  it("without one: 'Preparar voz guia' instead", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref());
+    renderRef();
+    expect(await screen.findByRole("button", { name: "Preparar voz guia" })).toBeInTheDocument();
+    expect(screen.queryByRole("slider", { name: "Voz guia" })).toBeNull();
+    expect(ipc.getGuideVocal).not.toHaveBeenCalled();
   });
 });

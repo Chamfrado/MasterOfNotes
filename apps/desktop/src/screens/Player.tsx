@@ -1,11 +1,15 @@
 // SPEC-003 Player: <video> is the music clock; the reducer owns UI state; scoring lives in Rust.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { LyricsLine } from "../components/LyricsLine";
+import { NoteLane } from "../components/NoteLane";
 import { PitchIndicator, ScoreBadge } from "../components/game";
 import { Badge, Button, Dialog, ErrorState, LoadingState, Progress, errorMessage, useToast } from "../components/ui";
 import {
   abortPerformance,
   finishPerformance,
+  getLyrics,
+  getReference,
   getSettings,
   listSongs,
   onAudioError,
@@ -16,18 +20,23 @@ import {
   videoSrc,
   type AppSettings,
   type LiveTick,
+  type LyricLine,
+  type MelodyReference,
   type PerformanceStarted,
   type Song,
+  type TvCommand,
 } from "../lib/ipc";
 import { useNav, type RoundContext } from "../nav";
 import { createLeakMonitor, leakCheckState } from "../player/leak";
 import { initialPlayerState, playerReducer } from "../player/playerMachine";
+import { useGuideVocal } from "../player/guide";
 import { startVideoSync, warn } from "../player/sync";
 import { useAsync } from "../useAsync";
 
 const COUNTDOWN_S = 3;
 const SEEK_STEP_S = 5;
 const VOLUME_STEP = 0.05;
+const GUIDE_ON = 0.5; // G turns the guide vocal on at 50% (SPEC-020 R7)
 const CONTROLS_HIDE_MS = 3000;
 export const CODEC_HINT =
   "Este vídeo não pode ser reproduzido (formato ou codec não suportado). Converta para MP4 com vídeo H.264 e áudio AAC.";
@@ -86,13 +95,45 @@ const toggleFullscreen = async () => {
   await w.setFullscreen(!(await w.isFullscreen()));
 };
 
-function Stage({ song, settings, round }: { song: Song; settings: AppSettings; round?: RoundContext }) {
+/** What the TV window reports of its run (SPEC-021 R6); "error" = the run could not go on (message in `reason`). */
+export interface StageReport {
+  phase: "loading" | "countdown" | "playing" | "paused" | "analyzing" | "error";
+  timeMs: number;
+  durationMs: number | null;
+  score: number | null;
+  competitive: boolean;
+  reason: string | null;
+  videoVolume: number;
+  guideVolume: number;
+}
+/** SPEC-021 R4: the TV window owns the run; the notebook drives it with commands (`seq` changes per command). */
+export interface StageRemote {
+  command: { seq: number; cmd: TvCommand } | null;
+  onReport: (r: StageReport) => void;
+}
+const REPORT_EVERY_MS = 250; // ~4 Hz (Law 08: never the 33 Hz ticks)
+const GUIDE_REASON = "Voz guia ligada: esta vez é treino.";
+const SEEK_REASON = "Você pulou um trecho: esta vez é treino.";
+
+export function Stage({ song, settings, round, remote }: { song: Song; settings: AppSettings; round?: RoundContext; remote?: StageRemote }) {
   const { navigate, replace, back } = useNav();
   const toast = useToast();
   const video = useRef<HTMLVideoElement>(null);
   const [state, dispatch] = useReducer(playerReducer, initialPlayerState);
   const [perf, setPerf] = useState<PerformanceStarted | null>(null);
   const [tick, setTick] = useState<LiveTick | null>(null);
+  const liveTick = useRef<LiveTick | null>(null); // NoteLane reads it per frame: ticks never re-render the lane (Law 08)
+  // SPEC-021 R9: the note lane and the lyrics line, fetched once per song (missing = not drawn).
+  const [lane, setLane] = useState<{ ref: MelodyReference | null; lines: LyricLine[] }>({ ref: null, lines: [] });
+  useEffect(() => {
+    let alive = true;
+    Promise.all([getReference(song.id).catch(() => null), getLyrics(song.id).catch(() => [])]).then(([ref, versions]) => {
+      if (alive) setLane({ ref, lines: versions.find((l) => l.active)?.lines ?? [] });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [song.id]);
   const [time, setTime] = useState(0);
   const [volume, setVolume] = useState(settings.videoVolume);
   const [overlay, setOverlay] = useState<Overlay>(settings.feedbackOverlay);
@@ -102,12 +143,20 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   const active = useRef(false); // a Rust performance is open and must be finished or aborted
   const leakMonitor = useRef(createLeakMonitor());
   const [leak, setLeak] = useState(false);
-  const practice = seekedAway || (perf != null && !perf.competitive);
+  // SPEC-020 R7: the guide vocal always starts at 0 and is never saved; once audible the run is training (R8).
+  const [guideVolume, setGuideVolume] = useState(0);
+  const [guideUsed, setGuideUsed] = useState(false);
+  const [pendingGuide, setPendingGuide] = useState<number | null>(null); // raise waiting for the training confirmation
+  const guide = useGuideVocal(video, song, guideVolume);
+  const guideOn = useRef(false);
+  guideOn.current = guideVolume > 0;
+  const practice = seekedAway || guideUsed || (perf != null && !perf.competitive);
   const lyricsOn = perf?.lyricsMode != null && perf.lyricsMode !== "off";
   const [analysis, setAnalysis] = useState<number | null>(null); // SPEC-018 R7: end-of-song lyrics analysis, 0..1
   // Re-QA N7: an abort that reaches Rust before finish_performance took the run drops the whole run.
   // The first progress message proves finish is already analyzing, so only then can it be skipped.
   const [skippable, setSkippable] = useState(false);
+  const skipAsked = useRef(false);
   // T-004-06: a validated song still needs a passed leak check to count for the ranking.
   const leakPending = song.referenceStatus === "validated" && leakCheckState(settings) !== "passed";
   const leakShortcut = (
@@ -123,8 +172,8 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
     dispatch({ type: "LOAD" });
     return () => {
       if (active.current) abortPerformance().catch(warn("abort_performance"));
-      // Leaving the stage always restores the windowed app.
-      getCurrentWindow().setFullscreen(false).catch(warn("setFullscreen"));
+      // Leaving the stage always restores the windowed app (the TV window stays fullscreen: Rust owns it).
+      if (!remote) getCurrentWindow().setFullscreen(false).catch(warn("setFullscreen"));
     };
   }, []);
 
@@ -156,7 +205,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   useEffect(() => {
     const v = video.current;
     if (state.status !== "playing" || !v || !perf) return;
-    return startVideoSync(v);
+    return startVideoSync(v, () => guideOn.current);
   }, [state.status, perf]);
 
   // Controls fade out while singing; pointer or key activity brings them back.
@@ -168,12 +217,13 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
 
   const sync = (playing: boolean, seeked: boolean) => {
     const v = video.current;
-    if (v && active.current) syncPerformance(v.currentTime, playing, seeked).catch(warn("sync_performance"));
+    if (v && active.current) syncPerformance(v.currentTime, playing, seeked, guideOn.current).catch(warn("sync_performance"));
   };
 
   const start = async () => {
     try {
       const onTick = (t: LiveTick) => {
+        liveTick.current = t;
         setTick(t);
         setLeak(leakMonitor.current(t)); // same value = no re-render
       };
@@ -194,6 +244,11 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
       const onProgress = (f: number) => {
         setAnalysis(f);
         setSkippable(true);
+        // A skip asked from the notebook before the analysis reached Rust waits for this proof (re-QA N7).
+        if (skipAsked.current) {
+          skipAsked.current = false;
+          abortPerformance().catch(warn("abort_performance"));
+        }
       };
       replace({ name: "result", songId: song.id, outcome: await finishPerformance(onProgress), round });
     } catch (e) {
@@ -243,6 +298,24 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
     updateSettings({ videoVolume: next }).catch(warn("update_settings"));
   };
 
+  const applyGuide = (next: number) => {
+    setGuideVolume(next);
+    if (next > 0) setGuideUsed(true);
+    const v = video.current;
+    // Tell Rust now (not at the next 250 ms sync): the first audible moment makes the run training.
+    if (next > 0 && v && active.current) syncPerformance(v.currentTime, !v.paused, false, true).catch(warn("sync_performance"));
+  };
+  /** R7: the first raise of a competitive run asks first. */
+  const changeGuide = (value: number) => {
+    const next = Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
+    if (next > 0 && !practice) setPendingGuide(next);
+    else applyGuide(next);
+  };
+  const confirmGuide = () => {
+    if (pendingGuide != null) applyGuide(pendingGuide);
+    setPendingGuide(null);
+  };
+
   const cycleOverlay = () => {
     const next = overlayModes[(overlayModes.indexOf(overlay) + 1) % overlayModes.length];
     setOverlay(next);
@@ -254,9 +327,10 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
 
   // R2 shortcuts. Esc is handled globally (back); unmount aborts the performance.
   useEffect(() => {
+    if (remote) return; // the TV has no keyboard: the notebook sends commands
     const onKey = (e: KeyboardEvent) => {
       setControls(true);
-      if (pendingSeek != null) return; // the confirmation dialog owns the keyboard
+      if (pendingSeek != null || pendingGuide != null) return; // the confirmation dialog owns the keyboard
       const t = e.target;
       if (t instanceof HTMLInputElement) return; // sliders handle their own arrows
       if (t instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter")) return;
@@ -272,6 +346,11 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
         case "h":
         case "H":
           cycleOverlay();
+          break;
+        case "g":
+        case "G":
+          if (!guide.available || !live) return;
+          changeGuide(guideVolume > 0 ? 0 : GUIDE_ON);
           break;
         case "ArrowUp":
           changeVolume(volume + VOLUME_STEP);
@@ -295,7 +374,70 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   });
 
   const durationS = "durationMs" in state ? state.durationMs / 1000 : 0;
-  const showControls = controls || state.status !== "playing";
+  const showControls = !remote && (controls || state.status !== "playing");
+
+  // ---------- SPEC-021: driven from the notebook when this stage runs in the TV window ----------
+  // The TV starts on its own (the notebook already said "Cantar").
+  useEffect(() => {
+    if (remote && state.status === "ready") void start();
+  }, [state.status]);
+  useEffect(() => {
+    const c = remote?.command?.cmd;
+    if (!c) return;
+    const v = video.current;
+    switch (c.type) {
+      case "pause":
+        if (state.status === "playing") v?.pause();
+        break;
+      case "resume":
+        if (state.status === "paused") v?.play().catch((e: unknown) => dispatch({ type: "FAIL", message: errorMessage(e) }));
+        break;
+      case "end": // score now (under 50% played = training, Rust's rule)
+        if (live) {
+          v?.pause();
+          void finish();
+        }
+        break;
+      case "volume":
+        if (c.video != null) changeVolume(c.video);
+        if (c.guide != null) applyGuide(Math.max(0, Math.min(1, c.guide))); // the notebook already asked
+        break;
+      case "overlay":
+        cycleOverlay();
+        break;
+      case "skipLyricsAnalysis":
+        if (skippable) abortPerformance().catch(warn("abort_performance"));
+        else skipAsked.current = true;
+        break;
+    }
+  }, [remote?.command?.seq]);
+  const report: StageReport = {
+    phase:
+      analysis != null
+        ? "analyzing"
+        : state.status === "error"
+          ? "error"
+          : state.status === "countdown" || state.status === "playing" || state.status === "paused"
+            ? state.status
+            : "loading",
+    timeMs: Math.round(time * 1000),
+    durationMs: "durationMs" in state ? state.durationMs : null,
+    score: tick?.feedback?.runningScore ?? null,
+    competitive: !practice,
+    reason: state.status === "error" ? state.message : practice ? (perf && !perf.competitive ? perf.reason : guideUsed ? GUIDE_REASON : SEEK_REASON) : null,
+    videoVolume: volume,
+    guideVolume,
+  };
+  const reportRef = useRef(report);
+  reportRef.current = report;
+  const onReport = useRef(remote?.onReport);
+  onReport.current = remote?.onReport;
+  useEffect(() => {
+    if (!remote) return;
+    const t = setInterval(() => onReport.current?.(reportRef.current), REPORT_EVERY_MS);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => onReport.current?.(reportRef.current), [report.phase]); // every phase change at once
 
   return (
     <div
@@ -349,6 +491,21 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
         </div>
       )}
 
+      {/* SPEC-021 R9: notes between the feedback band and the center; the lyrics in the lower-center third. */}
+      {perf && live && lane.ref && (
+        <NoteLane
+          video={video}
+          notes={lane.ref.notes}
+          offsetMs={lane.ref.offsetMs}
+          live={liveTick}
+          overlay={overlay}
+          className="pointer-events-none absolute inset-x-8 top-[22%] h-[22%]"
+        />
+      )}
+      {perf && live && (
+        <LyricsLine video={video} lines={lane.lines} overlay={overlay} className="pointer-events-none absolute inset-x-8 bottom-36 text-center" />
+      )}
+
       {/* SPEC-004 R9 */}
       <div role="status" className="pointer-events-none absolute top-28 left-1/2 -translate-x-1/2">
         {leak && live && (
@@ -366,7 +523,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
         </p>
       )}
 
-      {live && (
+      {live && !remote && (
         <div
           className={`absolute inset-x-0 bottom-0 flex flex-col gap-3 bg-linear-to-t from-bg/90 to-transparent px-8 pt-16 pb-6 transition-opacity duration-(--duration-base) ${showControls ? "opacity-100" : "pointer-events-none opacity-0"}`}
         >
@@ -408,6 +565,21 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
                 className="h-12 w-32 cursor-pointer"
               />
             </label>
+            {guide.available && (
+              <label className="flex items-center gap-3 px-2">
+                <span className="text-sm text-muted">Voz guia (G)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={VOLUME_STEP}
+                  value={guideVolume}
+                  aria-valuetext={`${Math.round(guideVolume * 100)}%`}
+                  onChange={(e) => changeGuide(Number(e.currentTarget.value))}
+                  className="h-12 w-32 cursor-pointer"
+                />
+              </label>
+            )}
             {practice && <Badge tone="warning">Treino — fora do ranking</Badge>}
             {lyricsOn && <Badge tone="info">Modo letra</Badge>}
             <span className="flex-1" />
@@ -429,7 +601,8 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
           <div className="flex max-w-xl flex-col items-center gap-6 text-center">
             <h2 className="font-display text-4xl font-bold">{song.title}</h2>
             {state.status === "loading" && <LoadingState label="Carregando vídeo…" />}
-            {state.status === "ready" && (
+            {state.status === "ready" && remote && <LoadingState label="Começando…" />}
+            {state.status === "ready" && !remote && (
               <>
                 {leakPending && leakShortcut}
                 <Button variant="primary" size="lg" autoFocus onClick={start}>
@@ -442,9 +615,11 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
                 {state.message}
               </p>
             )}
-            <Button variant="ghost" onClick={back}>
-              Sair (Esc)
-            </Button>
+            {!remote && (
+              <Button variant="ghost" onClick={back}>
+                Sair (Esc)
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -456,7 +631,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
             <Progress label="Análise da letra" value={analysis} />
             <p className="text-muted">Conferindo as palavras que você cantou. Isso leva alguns segundos.</p>
             {/* Rust cancels the analysis and stores the run with the pitch score only (lyricsReason says why). */}
-            {skippable && (
+            {skippable && !remote && (
               <Button variant="secondary" onClick={() => abortPerformance().catch(warn("abort_performance"))}>
                 Pular análise da letra
               </Button>
@@ -464,6 +639,18 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
           </div>
         </div>
       )}
+
+      <Dialog open={pendingGuide != null} onClose={() => setPendingGuide(null)} title="Ligar a voz guia?">
+        <p className="mb-6 text-muted">Com a voz guia, esta vez vira treino e não entra no ranking.</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={() => setPendingGuide(null)}>
+            Continuar valendo
+          </Button>
+          <Button variant="primary" onClick={confirmGuide}>
+            Ligar e virar treino
+          </Button>
+        </div>
+      </Dialog>
 
       <Dialog open={pendingSeek != null} onClose={() => setPendingSeek(null)} title="Pular trecho?">
         <p className="mb-6 text-muted">

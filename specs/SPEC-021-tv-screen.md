@@ -72,7 +72,7 @@ Critérios:
 | T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | review |
 | T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | review |
 | T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | review |
-| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | todo |
+| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | review |
 | T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | todo |
 
 ## STATUS
@@ -111,3 +111,26 @@ Critérios:
     - as páginas do mesmo contexto trocam eventos por `BroadcastChannel`;
     - `window.__E2E_EMIT__` = `app.emit` do Rust (o fake usa);
     - teste: `e2e/two-windows.e2e.ts`.
+- 2026-12-05, Agente 3: T-021-05 em `review` (`agent-3/work`).
+  - **TV** (`tv.html` como entrada do Vite, `src/tv/TvApp.tsx`): sempre com texto grande; `reducedMotion` segue o `settings://changed`.
+    - **Entre músicas:** o próximo da fila. Depois de uma música da fila, a contagem de 10 s e o `startQueueItem` na própria TV. Mais o placar da noite e o QR, que só aparece com o servidor ligado e acompanha o `lan://changed`.
+    - **Cantando:** o `Stage` do Player reaproveitado, sem controles, começando sozinho.
+      - Recebe os comandos por prop e reporta a ~4 Hz (`sendTvStatus`).
+      - Não mexe na tela cheia (é do Rust).
+      - Um `skipLyricsAnalysis` que chega antes do 1º progresso espera por ele (N7).
+    - **Analisando:** igual ao Player.
+    - **Resultado:** 10 s, só para mostrar, com o placar da noite no modo fila.
+    - `exit` descarta; `skip` descarta e marca o item da fila como pulado.
+  - **Player e TV:** `NoteLane` e `LyricsLine` (Agente 4) montados no `Stage`, com a referência e a letra ativa buscadas uma vez. Os ticks chegam à faixa por um ref.
+  - **Notebook** (`src/tv/remote.tsx`):
+    - `TvProvider`/`useTv`.
+    - Todo "Cantar" vira `play` na TV, interceptado no `navigate` do `App` (um só ponto para Biblioteca, Música, Resultado, Fila e Sessões).
+    - Barra fixa, fora do `between`: música, fase e tempo, placar, Pausar/Continuar, volume, voz guia (com a confirmação de treino), Painel, Encerrar, Pular, Sair, "Pular análise da letra". O status fica numa live region.
+    - Ajustes → "Tela da TV" (abrir/fechar; mostra o `single_monitor`) e "Abrir na TV" na Fila.
+    - `tv://closed` → aviso. `audio://error` → aviso também no notebook.
+    - Desativados com o motivo enquanto a TV canta: teste de vazamento, teste de latência, captura cantada, "Cantar" da Fila e "Preparar voz guia".
+  - **"Modo TV"** agora se chama "Texto grande" na interface.
+  - **Testes:**
+    - Vitest: `TvApp.test`, `remote.test`, e a faixa e a letra no `Player.test`;
+    - `e2e/tv.e2e.ts` com 2 janelas (fluxo completo, bloqueios, TV fechada, fila com início automático, QR, um monitor só), com axe.
+

@@ -22,6 +22,9 @@ vi.mock("../lib/ipc", () => ({
   setActiveLyrics: vi.fn(),
   validateLyrics: vi.fn(),
   generateLyrics: vi.fn(),
+  prepareGuideVocal: vi.fn(),
+  deleteGuideVocal: vi.fn(),
+  cancelGenerateReference: vi.fn(() => Promise.resolve()),
 }));
 // The WebView audio decode is covered in songAudio.test; here the token is handed over directly.
 vi.mock("../songAudio", () => ({ withSongAudio: (_song: unknown, fn: (token: string) => Promise<unknown>) => fn("tok-1") }));
@@ -394,5 +397,59 @@ describe("SongDetails → Letra (SPEC-018 R1)", () => {
     act(() => lyricsChanged("other"));
     act(() => lyricsChanged("s1"));
     await vi.waitFor(() => expect(ipc.getLyrics).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("SongDetails → Voz guia (SPEC-020 R3/R4)", () => {
+  const card = async () => {
+    renderDetails();
+    return screen.findByRole("region", { name: "Voz guia" });
+  };
+
+  it("library song: Preparar uploads the video's audio, shows progress, then offers Apagar", async () => {
+    let report: (p: ipc.GuideVocalProgress) => void = () => {};
+    let done: (s: ipc.Song) => void = () => {};
+    vi.mocked(ipc.prepareGuideVocal).mockImplementation((_id, _token, onProgress) => {
+      report = onProgress;
+      return new Promise((r) => (done = r));
+    });
+    vi.mocked(ipc.deleteGuideVocal).mockResolvedValue();
+    const c = await card();
+    expect(within(c).getByText("Sem voz guia")).toBeInTheDocument();
+    await userEvent.click(within(c).getByRole("button", { name: "Preparar voz guia" }));
+    expect(ipc.prepareGuideVocal).toHaveBeenCalledWith("s1", "tok-1", expect.any(Function));
+    act(() => report({ stage: "encode", fraction: 0.5 }));
+    expect(within(c).getByText("Gravando a voz guia…")).toBeInTheDocument();
+    expect(within(c).getByRole("progressbar", { name: "Preparo da voz guia" })).toHaveAttribute("value", "0.5");
+    await act(async () => done(song({ guideOffsetMs: 0 })));
+    expect(within(c).getByText("Pronta")).toBeInTheDocument();
+    await userEvent.click(within(c).getByRole("button", { name: "Apagar voz guia" }));
+    expect(ipc.deleteGuideVocal).toHaveBeenCalledWith("s1");
+    expect(await within(c).findByRole("button", { name: "Preparar voz guia" })).toBeInTheDocument();
+  });
+
+  it("YouTube song: no token (Rust downloads the source again); Cancelar cancels the job", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([song({ sourceUrl: "https://www.youtube.com/watch?v=abc" })]);
+    vi.mocked(ipc.prepareGuideVocal).mockImplementation(() => new Promise(() => {}));
+    const c = await card();
+    await userEvent.click(within(c).getByRole("button", { name: "Preparar voz guia" }));
+    expect(ipc.prepareGuideVocal).toHaveBeenCalledWith("s1", null, expect.any(Function));
+    expect(within(c).getByText("Baixando o vídeo de novo…")).toBeInTheDocument();
+    await userEvent.click(within(c).getByRole("button", { name: "Cancelar" }));
+    expect(ipc.cancelGenerateReference).toHaveBeenCalledTimes(1);
+    expect(within(c).getByRole("button", { name: "Preparar voz guia" })).toBeInTheDocument();
+  });
+
+  it("tools_not_installed offers the YouTube tools install; other errors are shown as they come", async () => {
+    vi.mocked(ipc.prepareGuideVocal).mockRejectedValueOnce({ code: "tools_not_installed", message: "Instale as ferramentas do YouTube para preparar a voz guia." });
+    const c = await card();
+    await userEvent.click(within(c).getByRole("button", { name: "Preparar voz guia" }));
+    expect(await within(c).findByText("Instale as ferramentas do YouTube para preparar a voz guia.")).toBeInTheDocument();
+    await userEvent.click(within(c).getByRole("button", { name: "Instalar as ferramentas" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "settings", section: "youtube" });
+    vi.mocked(ipc.prepareGuideVocal).mockRejectedValueOnce({ code: "no_voice", message: "Não há voz nesta música. Nada foi guardado." });
+    await userEvent.click(within(c).getByRole("button", { name: "Tentar de novo" }));
+    expect(await within(c).findByText("Não há voz nesta música. Nada foi guardado.")).toBeInTheDocument();
+    expect(within(c).queryByRole("button", { name: "Instalar as ferramentas" })).toBeNull();
   });
 });

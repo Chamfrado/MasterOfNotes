@@ -21,6 +21,7 @@ import { SongDetails } from "./screens/SongDetails";
 import { Settings } from "./screens/Settings";
 import { Updates } from "./screens/Updates";
 import { Result } from "./screens/Result";
+import { RemoteBar, TvProvider, useTv } from "./tv/remote";
 
 type TopLevel = "home" | "modes" | "queue" | "library" | "mic" | "ranking" | "settings";
 const navItems: { key: TopLevel; label: string }[] = [
@@ -90,16 +91,42 @@ function UpdateWatcher() {
 }
 
 export default function App() {
+  return (
+    <ToastProvider>
+      <TvProvider>
+        <Shell />
+      </TvProvider>
+    </ToastProvider>
+  );
+}
+
+function Shell() {
   const [stack, setStack] = useState<Route[]>([{ name: "home" }]);
   const route = stack[stack.length - 1];
   const main = useRef<HTMLElement>(null);
+  const tv = useTv();
+  const toast = useToast();
+  const tvRef = useRef(tv);
+  tvRef.current = tv;
 
-  const navigate = useCallback((to: Route) => setStack((s) => [...s, to]), []);
+  // SPEC-021 R8: with the TV open, every "Cantar" (library, song, result, queue, sessions) plays on the TV instead.
+  const navigate = useCallback(
+    (to: Route) => {
+      const t = tvRef.current;
+      if (to.name === "player" && t.open) {
+        if (t.busy) toast(t.busy, "error");
+        else t.send({ type: "play", songId: to.songId, round: to.round });
+        return;
+      }
+      setStack((s) => [...s, to]);
+    },
+    [toast],
+  );
   const replace = useCallback((to: Route) => setStack((s) => [...s.slice(0, -1), to]), []);
   const back = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), []);
   const nav = useMemo<Nav>(() => ({ route, navigate, replace, back }), [route, navigate, replace, back]);
 
-  // Display prefs: in-app reduced motion overrides the OS preference; Modo TV scales the rem grid.
+  // Display prefs: in-app reduced motion overrides the OS preference; "Texto grande" (tvMode) scales the rem grid.
   useEffect(() => {
     getSettings().then(
       (s) => {
@@ -128,9 +155,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [back, inPlayer]);
 
+  const remoteBar = tv.open && tv.status != null && tv.status.phase !== "between";
   return (
     <NavContext.Provider value={nav}>
-      <ToastProvider>
+      <>
         <UpdateWatcher />
         {!inPlayer && (
           <NavBar
@@ -139,10 +167,11 @@ export default function App() {
             onNavigate={(key) => setStack([{ name: "home" }, ...(key === "home" ? [] : [{ name: key }])])}
           />
         )}
-        <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : "mx-auto max-w-7xl p-8 outline-none"}>
+        <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : `mx-auto max-w-7xl p-8 outline-none ${remoteBar ? "pb-40" : ""}`}>
           <Screen route={route} />
         </main>
-      </ToastProvider>
+        {!inPlayer && <RemoteBar />}
+      </>
     </NavContext.Provider>
   );
 }
