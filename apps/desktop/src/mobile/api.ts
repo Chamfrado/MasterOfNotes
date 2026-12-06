@@ -23,9 +23,16 @@ export interface LibraryHit {
 /** Errors carry the HTTP status (0 = the PC did not answer). */
 export type ApiError = AppError & { status: number };
 
-/** SPEC-017 R8. */
-export const OFF_MESSAGE = "O acesso pelo celular foi desligado no computador.";
-export const TOKEN_MESSAGE = "Este código não vale mais. Escaneie de novo o QR code da tela Fila do computador.";
+/**
+ * SPEC-017 R8 / MOB-03: no answer at all (phone Wi-Fi down, PC asleep, app closed, server off, firewall) cannot be told
+ * apart from here, so the text names the usual causes instead of claiming the access was switched off.
+ */
+export const NO_ANSWER = "Não foi possível falar com o computador. Confira se o celular está no mesmo Wi-Fi e se o app está aberto.";
+/** MOB-06: where the QR code is, and that closing the page is why it is asked again. */
+export const SCAN_HINT = "Escaneie o QR code na tela Fila do computador ou na TV, entre as músicas. Se você fechou esta página, é só escanear de novo.";
+export const TOKEN_MESSAGE = `Este código não vale mais. ${SCAN_HINT}`;
+/** MOB-04: a request the PC never answers (it fell asleep mid-request) must not freeze the page. */
+const TIMEOUT_MS = 10_000;
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -37,9 +44,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw { code: "offline", message: OFF_MESSAGE, status: 0 } satisfies ApiError;
+    throw { code: "offline", message: NO_ANSWER, status: 0 } satisfies ApiError;
   }
   if (res.status === 401) throw { code: "unauthorized", message: TOKEN_MESSAGE, status: 401 } satisfies ApiError;
   const data: unknown = await res.json().catch(() => null);

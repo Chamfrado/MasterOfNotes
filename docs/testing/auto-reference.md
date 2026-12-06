@@ -33,7 +33,7 @@ As saídas das três opções batem entre si (mesma soma de controle do tensor d
 
 DLL: NuGet `Microsoft.ML.OnnxRuntime` 1.31.1, `runtimes/win-x64/native/onnxruntime.dll`, 17.253.728 bytes, SHA-256 `cb2fa518b18356617f6f9f460c012501da2819ec7e5c1d80bd8f5de20492db0c`, MIT.
 
-O crate procura a DLL em `ORT_DYLIB_PATH` e, se não achar, em `<pasta do exe>/onnxruntime.dll`. O caminho é sempre absoluto, para nunca pegar a cópia antiga que o Windows guarda no System32. Sem a DLL, `Separator::load` devolve `AnalysisError::Model` com mensagem em pt-BR (teste `missing_runtime_is_a_model_error_in_portuguese`).
+O crate procura a DLL em `ORT_DYLIB_PATH` e, se não achar, em `<pasta do exe>/onnxruntime.dll`. O caminho é sempre absoluto, para nunca pegar a cópia antiga que o Windows guarda no System32. Sem a DLL, `Separator::load` devolve `AnalysisError::Runtime` (teste `missing_runtime_is_a_runtime_error`). Na tela aparece o texto do app, "Falta um componente do app para separar a voz. Reinstale o Master Of Notes."; o detalhe vai só para o log (T-022-14).
 
 ## Separação (`Separator::vocals`)
 
@@ -146,6 +146,95 @@ Testes no CI, com uma música sintética de 40 s a 22,05 kHz:
 - O alinhamento precisa da melodia audível na mistura, seja voz-guia ou instrumento.
 - Num karaokê só com acompanhamento, a progressão de acordes se repete, então vários offsets servem. A resposta honesta é confiança ~0, e a UI deve dizer que não foi possível alinhar com segurança. Desde 2026-12-05, com confiança < 0,5 o `align_offset_ms` devolve offset 0 (manter o atual), porque o caso real do proprietário errou segundos: ver [evidence/offset-alignment.md](evidence/offset-alignment.md).
 - Deslocamentos acima de ±15 s não são procurados.
+
+## Voz real com acompanhamento (T-022-20)
+**Pergunta:**
+- (a) Quanto do acompanhamento a separação deixa passar e vira nota falsa no "Gerar automaticamente"?
+- (b) A voz separada, e a voz guia gravada a partir dela, ficam no tempo do vídeo?
+
+**Material** (Lei 19):
+- **Vozes:** as quatro a cappellas CC reais (a1–a4), só locais e nunca no repositório.
+- **Faixa:** tocadas em sequência, com 2 s de silêncio entre elas, dão 13,9 min, e cada voz foi nivelada a −20 dBFS.
+- **Acompanhamento**, gerado no próprio teste (`crates/song-analysis/tests/real_voice.rs`): pad, baixo, bateria (bumbo, caixa, chimbal), um arpejo de piano em colcheias na região da voz (C4–C5) e uma melodia instrumental (synth com vibrato) em todo descanso da voz com mais de 1,5 s.
+
+**Referência:** como a voz real não tem notas anotadas, ela é a transcrição da própria voz limpa (1178 notas).
+- **Notas falsas:** notas da voz separada em que a voz limpa soa em menos de 20% da duração da nota.
+- **"Cantor perfeito":** a própria voz limpa, pelo caminho do microfone, pontuada contra cada referência. Contra a transcrição dela mesma, faz 82,0, que é o teto deste material: ornamentos e notas de passagem que a transcrição segmenta de outro jeito.
+
+### (a) Notas falsas
+| Acompanhamento (13,9 min) | Voz ÷ mistura | Notas | Achadas / recall | Precisão | Notas falsas | Cantor perfeito |
+|---|---|---|---|---|---|---|
+| voz 3 dB acima | −1,6 dB | 1568 | 1127 / 95,7% | 71,9% | 382 (174 s) | 60,0 (limpa: 82,0) |
+| voz 3 dB abaixo | −4,0 dB | 1576 | 1118 / 94,9% | 70,9% | 385 (177 s) | 59,8 |
+
+Quase todas as notas falsas são as notas de 400 ms da melodia instrumental, na escala dela, nos descansos da voz. Para isolar a causa, rodei os primeiros 60 s de a1 com descansos de 0 a 1,5 s e de 42 a 46 s (teste `which_lead_the_separation_keeps`):
+
+| Melodia instrumental nos descansos | Notas | Notas falsas | Resíduo nos descansos | Cantor perfeito |
+|---|---|---|---|---|
+| nenhuma | 111 | 0 | 40 dB abaixo da voz | 88,6 (limpa: 88,9) |
+| sem vibrato | 111 | 0 | 40 dB abaixo | 88,7 |
+| vibrato ±1% (±17 c, 5,5 Hz) | 113 | 1 (0,3 s) | 31 dB abaixo | 88,4 |
+| vibrato ±2% (±34 c, 5,5 Hz) | 156 | 44 (18 s) | 8 dB abaixo | **55,6** |
+
+**Conclusão (a):**
+- **Acordes, baixo, bateria e piano:** a separação os tira por completo, e nenhuma nota falsa nasce deles.
+- **O que passa:** um **instrumento solo com vibrato de voz** (±2%, como sax, violino ou synth lead). O modelo (UVR-MDX-NET Voc_FT, pesos de terceiros) o trata como voz.
+- **Efeito:** num intro ou solo, as notas do instrumento entram na referência como se alguém cantasse, e quem canta perde essas notas.
+
+**A causa está no modelo e não tem correção pelo app sem regressão:**
+- **Filtro por altura ou vibrato no `transcribe`:** descartaria também a voz real, que tem o mesmo vibrato.
+- **Outro modelo:** é decisão de produto (tamanho, licença, tempo).
+
+O que existe hoje: a referência gerada nasce **experimental** e o guia manda revisá-la sobre o vídeo.
+
+**Proposta 1, medida: descartar as notas longe da letra sincronizada.** Teste `speech/tests/lyric_lines_filter.rs`, na mesma mistura (voz 3 dB acima).
+- **Linhas da letra:** são os segmentos que o reconhecedor (Whisper base) ouve na voz limpa, ou seja, só onde há palavras, como numa letra real (90 linhas).
+- **Dois formatos aceitos pelo `lyrics.rs`:**
+  - **legenda:** cada linha com o próprio fim;
+  - **LRC:** a linha vai até a próxima, no máximo 10 s.
+- **Regra:** manter a nota cujo meio esteja a até 0, 1 ou 2 s de alguma linha.
+
+| Linhas | Margem | Tempo coberto | Falsas removidas | Reais removidas | Cantor perfeito (sem filtro: 60,0; teto: 82,0) |
+|---|---|---|---|---|---|
+| legenda | 0 s | 91% | 163 de 382 (43%) | 0 | 67,7 |
+| legenda | 1 s | 91% | 135 (35%) | 0 | 66,2 |
+| legenda | 2 s | 91% | 104 (27%) | 0 | 64,6 |
+| LRC | 0 s | 78% | 196 (51%) | 131 (11%) | 66,5 |
+| LRC | 1 s | 78% | 162 (42%) | 103 (8,7%) | 65,1 |
+| LRC | 2 s | 78% | 122 (32%) | 81 (6,9%) | 63,6 |
+
+- **Ganho parcial:** remove no máximo metade das notas falsas. As linhas cobrem boa parte dos descansos, porque um solo curto entre duas linhas fica dentro da linha anterior.
+- **Custo real no formato LRC:** linhas longas cortadas em 10 s deixam voz de fora (14% da voz fica fora das linhas), e 7–11% das notas reais somem. Isso inclui vocalizes sem palavra.
+- **Ressalva:** os segmentos do Whisper são mais grossos que uma LRC feita à mão. Com linhas por frase, o ganho e o custo mudariam, e não há letra cronometrada à mão para medir (❓).
+- **Recomendação:** não implementar como está. Ganha pouco e pode apagar notas reais, que é pior que uma nota sobrando (a referência é revisada antes de valer).
+
+**Proposta 2, para o A3 via coordenador: apagar as notas de um trecho na revisão.** Comportamento esperado:
+- **Selecionar o trecho:** na tela de revisão da referência gerada (notas sobre o vídeo), a pessoa marca um trecho com início e fim, pelo tempo do vídeo ou arrastando sobre a faixa das notas.
+- **"Apagar notas deste trecho":** remove as notas cujo meio cai no trecho. Antes de confirmar, mostra quantas notas serão apagadas.
+- **Desfazer:** disponível até salvar.
+- **Não mexe:** nas notas fora do trecho, no atraso das notas, na letra nem na voz guia.
+- **Depois de salvar:** a referência continua `extracted` e experimental até ser validada, como hoje.
+- **Sem notas:** se o trecho apagar todas, vale a mesma regra do mínimo de notas da geração (3).
+
+**Proposta 3, aviso no guia:** texto enviado ao A5.
+
+### (b) Sincronia
+- **Voz separada × voz limpa:** atraso de **+0,00 ms em todas as janelas de 10 s**, nos dois níveis: 72 e 70 janelas válidas, correlação ≥ 0,5. A separação não desloca nem deriva.
+- **Voz guia** (voz separada → `guide::encode`, AAC 96 kbps → decodificação do ffmpeg, que respeita a lista de edição como o WebView; seção (g) de performance.md):
+  - **Teste:** `guide::tests::real_separated_voice_stays_in_sync`.
+  - **Medido nos 13,9 min inteiros**, com janelas de 5 s a cada 30 s e correlação normalizada (±50 ms; grossa em médias de 10 amostras, exata a ±4 ms do pico grosso):
+    - guia × voz limpa: **0,00 ms nas 22 janelas válidas**;
+    - guia × voz separada antes do AAC: **0,00 ms nas 27 janelas**;
+    - duração: +0,0 ms;
+    - nos primeiros 4 min: idem.
+  - **Ressalva da medição:** a primeira versão só refinava ±10 amostras em torno do pico grosso e deu ±3,5 ms, porque o pico decimado caía um período de altura ao lado. Com a busca exata alargada, tudo dá 0,00 ms.
+  - **Meta da SPEC-020:** |erro| ≤ 30 ms e deriva ≤ 50 ms em 5 min. O teste faz essa conferência.
+
+**Conclusão (b):** a voz separada e a voz guia gravada a partir dela ficam exatamente no tempo da voz do vídeo, sem deriva em 13,9 min. O único erro de sincronia continua sendo o início de um `<audio>` parado (~9 ms, seção (g) de performance.md).
+
+**Reproduzir:** o módulo `real_voice.rs` traz os comandos.
+- Para (a): `SA_MODEL`, `ORT_DYLIB_PATH` e `MON_ACAPELLA_DIR`.
+- Para (b): com `SA_OUT`, o teste grava a voz limpa e a separada, que o teste do `guide.rs` lê, mais `MON_TOOLS_DIR` com o ffmpeg fixado.
 
 ## Como reproduzir
 

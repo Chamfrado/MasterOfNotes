@@ -98,6 +98,11 @@ describe("YoutubeFinder", () => {
 });
 
 describe("ClipChooser", () => {
+  it("MOB-05: it replaces the tapped list, so it takes the focus to its explanation (the user was nowhere)", () => {
+    render(<ClipChooser karaokeTitle="Rua da Chuva Karaokê" search={vi.fn(() => Promise.resolve([]))} onChoose={vi.fn()} />);
+    expect(screen.getByText(/parece ser um karaokê/)).toHaveFocus();
+  });
+
   it("starts with the suggestion and can be skipped", async () => {
     const search = vi.fn();
     const suggest = vi.fn().mockResolvedValue([result({ title: "Canção Inventada (Clipe Oficial)", url: "https://www.youtube.com/watch?v=clipclipcli" })]);

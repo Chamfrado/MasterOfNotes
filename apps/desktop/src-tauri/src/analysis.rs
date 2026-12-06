@@ -215,10 +215,20 @@ fn models_dir(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("models"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// The installed separation model (file present), or None.
+/// [`installed_model`], or `model_not_installed` with the way to install it.
+pub(crate) fn required_model(app: &AppHandle) -> AppResult<(PathBuf, &'static KnownModel)> {
+    installed_model(app)?.ok_or_else(|| {
+        AppError::new(
+            "model_not_installed",
+            "Instale o modelo de separação em Ajustes → Referência automática.",
+        )
+    })
+}
+
 pub fn installed_model(app: &AppHandle) -> AppResult<Option<(PathBuf, &'static KnownModel)>> {
     let installed = settings::load(&lock(app.state::<AppState>().db()?))?.separation_model;
     let Some(model) =
@@ -307,7 +317,8 @@ pub fn remove(conn: &mut Connection, models_dir: &Path) -> AppResult<()> {
     Ok(())
 }
 
-fn remove_file(path: &Path) -> AppResult<()> {
+/// Removes `path`; already gone is fine.
+pub(crate) fn remove_file(path: &Path) -> AppResult<()> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
@@ -436,12 +447,7 @@ pub async fn generate_reference(
 
         let mix = analysis.audio(&audio_token, &song_id)?;
         let state = app.state::<AppState>();
-        let (path, model) = installed_model(&app)?.ok_or_else(|| {
-            AppError::new(
-                "model_not_installed",
-                "Instale o modelo de separação em Ajustes → Referência automática.",
-            )
-        })?;
+        let (path, model) = required_model(&app)?;
 
         progress(Stage::Separating, 0.0);
         let mut separator = Separator::load(&path, model).map_err(analysis_err)?;
@@ -531,26 +537,16 @@ pub async fn generate_lyrics(
                 "Instale o modelo de reconhecimento de fala em Ajustes → Pontuação pela letra.",
             )
         })?;
-        let (path, model) = installed_model(&app)?.ok_or_else(|| {
-            AppError::new(
-                "model_not_installed",
-                "Instale o modelo de separação em Ajustes → Referência automática.",
-            )
-        })?;
+        let (path, model) = required_model(&app)?;
 
-        progress(AutoLyricsStage::Separating, 0.0);
-        let mut separator =
-            Separator::load_with_threads(&path, model, crate::prepare::intra_threads())
-                .map_err(analysis_err)?;
-        let vocals = separator
-            .vocals(
-                &mix,
-                SAMPLE_RATE,
-                &mut |f| progress(AutoLyricsStage::Separating, f),
-                &analysis.cancel,
-            )
-            .map_err(analysis_err)?;
-        drop(separator);
+        let vocals = crate::prepare::separate(
+            &path,
+            model,
+            &mix,
+            &mut |_, f| progress(AutoLyricsStage::Separating, f),
+            &analysis.cancel,
+        )
+        .map_err(analysis_err)?;
         let level = song_analysis::voice_level_db(&vocals, &mix);
         drop(mix);
         if no_voice(level) {

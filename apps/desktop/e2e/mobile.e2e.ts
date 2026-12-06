@@ -90,7 +90,10 @@ test("celular: entra pelo QR, vê a fila, adiciona da biblioteca e um karaokê c
   await page.getByLabel("Buscar na biblioteca").fill("estrela");
   await page.getByRole("button", { name: "Buscar" }).click();
   await page.getByRole("button", { name: "Adicionar Estrela Cadente" }).click();
-  await expect(page.getByRole("status")).toHaveText("Pronto! Bia entrou na fila.");
+  // MOB-01/02 (T-022-05): the answer is a toast on screen (not at the end of the card), with the position.
+  const added = page.getByText(/^Pronto! Bia entrou na fila, na \d+ª posição\.$/);
+  await expect(added.last()).toBeInViewport();
+  await expect(page.getByText(/^Bia: a sua/)).toBeVisible();
   expect(api.posts.at(-1)).toEqual({ path: "/api/queue", body: { singer: "Bia", songId: "s2" } });
 
   // A karaoke from YouTube: the official-clip step, then the add carries both links.
@@ -99,17 +102,17 @@ test("celular: entra pelo QR, vê a fila, adiciona da biblioteca e um karaokê c
   await page.getByLabel("Buscar no YouTube ou colar um link").press("Enter");
   await page.getByRole("button", { name: "Adicionar: Noite Inventada Karaokê" }).click();
   await page.getByRole("button", { name: "Usar este clipe: Noite Inventada (Clipe Oficial)" }).click();
-  await expect(page.getByRole("status")).toHaveText("Pronto! Bia entrou na fila.");
+  await expect(added.last()).toBeInViewport();
   expect(api.posts.at(-1)).toEqual({ path: "/api/queue", body: { singer: "Bia", url: karaoke.url, title: karaoke.title, originalUrl: clip.url } });
 
   // A queued karaoke item: choose its clip from the job's suggestions.
-  await page.getByRole("button", { name: "Escolher clipe oficial" }).click();
+  await page.getByRole("button", { name: "Escolher clipe oficial: Chuva Antiga Karaokê" }).click(); // MOB-07
   const dialog = page.getByRole("dialog", { name: "Escolha o videoclipe oficial" });
   await expectAccessible(page, "Celular: clipe oficial");
   await dialog.getByRole("button", { name: "Usar este clipe: Noite Inventada (Clipe Oficial)" }).click();
   await expect(dialog).toBeHidden();
   expect(api.posts.at(-1)).toEqual({ path: `/api/jobs/${needsClip.id}/original`, body: { url: clip.url } });
-  await expect(page.getByRole("list", { name: /Na fila/ })).toContainText("Na fila de preparo"); // refreshed state
+  await expect(page.getByRole("list", { name: /Na fila/ })).toContainText("Esperando o preparo"); // refreshed state
 
   // Reload: the token survives in the session; the name on the phone.
   await page.reload();
@@ -142,5 +145,9 @@ test("celular: código trocado (401) e computador desligado aparecem em texto", 
   await expect(page.getByText("Cantando agora")).toBeVisible();
   await page.unroute("**/api/**");
   await page.route("**/api/**", (route) => route.abort("connectionrefused"));
-  await expect(page.getByRole("alert").filter({ hasText: "O acesso pelo celular foi desligado no computador." })).toBeVisible({ timeout: 5000 }); // next 2 s poll
+  // MOB-03 (T-022-05): what to check, not "switched off"; the old queue says how old it is, adding is off.
+  await expect(page.getByRole("alert").filter({ hasText: "Não foi possível falar com o computador." })).toBeVisible({ timeout: 5000 }); // next 2 s poll
+  await expect(page.getByText(/^A fila abaixo é de \d+ segundos? atrás\.$/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Buscar" })).toBeDisabled();
+  await expectAccessible(page, "Celular sem conexão");
 });

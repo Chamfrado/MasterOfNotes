@@ -376,8 +376,8 @@ Na tela da música, seção **Letra**, clique em **Editar**. Corrija o texto, ma
 - **A letra é de outra música**: clique em **Música errada?**, corrija o título e o artista e busque de novo.
 - **"Esta música não tem letra."**: o LRCLIB marca a música como instrumental.
 - **"O LRCLIB não tem a letra desta música."**: o LRCLIB tem a música, mas sem letra. Use as outras opções abaixo.
-- **"O LRCLIB só tem a letra sem tempo…"**: gere ou importe a referência melódica e busque de novo.
-- **"Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou importe uma referência antes."**: aparece quando o app precisa distribuir uma letra sem tempo e a música ainda não tem referência melódica. Prepare a [referência melódica](05-referencia-melodica.md) primeiro, ou busque a letra no LRCLIB.
+- **"O LRCLIB só tem a letra sem tempo…"** (termina com *"Prepare a referência e busque de novo."*): prepare a [referência melódica](05-referencia-melodica.md) e busque de novo.
+- **"Sem letra com tempo nem referência melódica para distribuir o texto. Busque a letra ou prepare a referência antes."**: aparece quando o app precisa distribuir uma letra sem tempo e a música ainda não tem referência melódica. Prepare a [referência melódica](05-referencia-melodica.md) primeiro, ou busque a letra no LRCLIB.
 - Sem resultado no LRCLIB, use **Legendas do YouTube** (músicas do YouTube), **Gerar da voz** (músicas da biblioteca) ou **Colar letra**.
 
 ### O LRCLIB está fora do ar
@@ -538,11 +538,11 @@ Os vídeos do YouTube ficam na pasta da biblioteca, na subpasta `YouTube`, em at
 
 O arquivo `masterofnotes.db`, onde ficam músicas, rankings, cantores e ajustes, foi danificado (por exemplo, o computador desligou no meio de uma gravação). O app não abre os dados, mas **não apaga nada**.
 
-Se a mensagem continua com *"Para recuperar, feche o app, mova o arquivo danificado para outra pasta e renomeie a cópia … para masterofnotes.db"*, há uma cópia de segurança feita antes da última atualização do app:
+Se a mensagem continua com *"Para recuperar, feche o app, mova o arquivo danificado para outra pasta (mova junto os arquivos -wal e -shm, se houver) e renomeie a cópia … para masterofnotes.db"*, há uma cópia de segurança feita antes da última atualização do app:
 
 1. Feche o app.
 2. Abra a pasta de dados: aperte **Windows + R**, cole `%APPDATA%\com.masterofnotes.karaoke` e aperte **Enter**.
-3. Mova `masterofnotes.db` para outra pasta (Documentos, por exemplo). Se houver também `masterofnotes.db-wal` e `masterofnotes.db-shm`, mova os dois junto: eles pertencem ao arquivo danificado.
+3. Mova `masterofnotes.db` para outra pasta (Documentos, por exemplo). Se houver também `masterofnotes.db-wal` e `masterofnotes.db-shm`, mova os dois junto, como a mensagem pede: eles pertencem ao arquivo danificado.
 4. Renomeie a cópia que a mensagem indica (`masterofnotes.db.bak-v` seguido de um número) para `masterofnotes.db`. Se o Windows esconder as extensões, ligue **Exibir → Mostrar → Extensões de nomes de arquivos** no Explorador de Arquivos.
 5. Abra o app.
 
