@@ -80,8 +80,10 @@ Se não der certo, o ajuste anterior é mantido e aparece o motivo:
 | Mensagem | O que fazer |
 |---|---|
 | *Não detectamos os cliques ou as palmas. Aumente o volume ou bata palmas mais forte.* | Suba o volume, bata palmas mais forte e mais perto do microfone. |
-| *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a sonda.* | Repita, batendo as palmas no tempo dos cliques. |
-| *Sonda curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
+| *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a medição.* | Repita, batendo as palmas no tempo dos cliques. |
+| *Medição curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
+| *A medição foi interrompida: deixe os cliques tocarem sem avançar ou voltar.* | Repita sem mexer na música até os cliques acabarem. |
+| *A medição da latência não deu resultado. Tente de novo, com palmas secas junto com os cliques.* | Repita, com palmas curtas e secas no tempo dos cliques. |
 
 > **Trocou a saída de som?** A latência depende de por onde o som sai. Se você passar a tocar o som pela TV (HDMI), por uma caixa Bluetooth ou de volta pelo notebook, meça de novo. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-a-medição-da-latência).
 

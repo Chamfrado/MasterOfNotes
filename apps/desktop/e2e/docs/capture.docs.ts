@@ -74,7 +74,7 @@ const resultNoReference: PerformanceOutcome = {
   exploratory: { voicedRatio: 0.72, pitchStability: 0.64 },
   personalBest: null,
   songRecord: null,
-  reason: "Esta música não tem referência melódica: não há pontuação, só métricas de treino.",
+  reason: "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.",
 };
 
 const LEAK_REASON =
@@ -614,7 +614,7 @@ test("06 cantar — treino, vazamento e sem referência", async ({ page }) => {
   await shot(page, "resultado-treino");
 
   await setReply(page, "start_performance", {
-    ok: { competitive: false, reason: "Esta música não tem referência melódica: não há pontuação, só métricas de treino." },
+    ok: { competitive: false, reason: "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." },
   });
   await setReply(page, "finish_performance", { ok: resultNoReference });
   await nav(page, "Biblioteca");

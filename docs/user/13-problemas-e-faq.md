@@ -43,9 +43,9 @@ A busca procura no título, no artista e no nome do arquivo. Confira se o títul
 2. Confira se o Windows permite o acesso: **Configurações → Privacidade e segurança → Microfone**, com o acesso ao microfone ligado e **Permitir que aplicativos da área de trabalho acessem o microfone** ligado.
 3. Teste o microfone em **Configurações → Sistema → Som**.
 
-### "Não foi possível abrir o microfone…"
+### "O microfone escolhido não foi encontrado. Conecte-o ou escolha outro na tela Microfone."
 
-A mensagem completa é *"Não foi possível abrir o microfone. Conecte-o ou escolha outro na tela Microfone."* O app não conseguiu usar o microfone escolhido ao começar: ele foi desconectado, está em uso por outro programa ou o Windows bloqueou o acesso. Conecte o microfone, escolha-o de novo em **Dispositivo de entrada** na tela **Microfone** e confira a permissão do Windows, como em ["Nenhum microfone encontrado"](#nenhum-microfone-encontrado).
+O microfone escolhido em **Dispositivo de entrada** não está mais no computador: foi desconectado, ou é um fone Bluetooth desligado. Conecte o microfone ou escolha outro em **Dispositivo de entrada** na tela **Microfone**. Se ele estiver conectado e mesmo assim não aparecer, confira a permissão do Windows, como em ["Nenhum microfone encontrado"](#nenhum-microfone-encontrado).
 
 ### "O microfone não enviou áudio durante a calibração. Verifique a conexão e tente de novo."
 
