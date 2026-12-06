@@ -9,6 +9,7 @@ import type {
   AutoReferenceOutcome,
   AutoReferenceProgress,
   GameSession,
+  GuideVocalProgress, // SPEC-020 (Agente 3)
   InstalledSeparationModel,
   InstalledTools,
   InstalledSpeechModel,
@@ -95,6 +96,8 @@ interface Db {
     competitive?: boolean;
     reason?: string | null;
     lyricsReason?: string | null;
+    /** sync_performance got guide = true (SPEC-020 R8). */
+    guided?: boolean;
   } | null;
   nextId: number;
   /** Every reference ever stored (history, R5); `activeRefs` maps song → its active one. */
@@ -257,8 +260,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
     };
 
     // ---------- SPEC-015/016/017 helpers ----------
-    const listeners: Record<string, number[]> = {};
-    const emit = (event: string, payload: unknown = null) => (listeners[event] ?? []).forEach((id) => runCallback(id, { event, id, payload }));
+    /** A Rust-side app.emit: every page (window) of the context hears it (tauri-mock.ts). */
+    const emit = (event: string, payload: unknown = null) => window.__E2E_EMIT__?.(event, payload);
     /** tx + `queue://changed` after the reply, like jobs.rs/queue.rs emitting on every change. */
     const changed = <T,>(fn: (db: Db) => T): T => {
       const out = tx(fn);
@@ -270,6 +273,11 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       if (!load().tools) fail("Instale as ferramentas do YouTube em Ajustes → YouTube.", "tools_not_installed");
     };
     const songs = () => fromSpec<Song[]>("list_songs") ?? [];
+    // SPEC-020 guide vocal (Agente 3): per-song overrides of the spec's guideOffsetMs (null = deleted).
+    const GUIDES = "e2e-fake-guides";
+    const guides = (): Record<string, number | null> => JSON.parse(localStorage.getItem(GUIDES) ?? "{}");
+    const guideOf = (x: Song) => (x.id in guides() ? guides()[x.id] : (x.guideOffsetMs ?? null));
+    const setGuide = (songId: string, offsetMs: number | null) => localStorage.setItem(GUIDES, JSON.stringify({ ...guides(), [songId]: offsetMs }));
     const findJob = (db: Db, id: unknown) => db.jobs.find((j) => j.id === id) ?? fail("Preparo não encontrado.", "not_found");
     /** jobs.rs create_job: one job per video; an existing one is returned (SPEC-016 R1). */
     const upsertJob = (db: Db, url: string, originalUrl: string | null, title?: string): SongJob => {
@@ -287,6 +295,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
     let analyzing = false; // finish_performance is running the lyrics analysis
     let cancelled = false; // abort_performance arrived meanwhile
     const LYRICS_CANCELLED = "A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação."; // live.rs
+    const GUIDE = "Voz guia ligada: esta vez é treino."; // performance.rs REASON_GUIDE
+    const GUIDE_LYRICS = "Com a voz guia ligada, a letra não é analisada."; // performance.rs REASON_GUIDE_LYRICS
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     /** Channel<T>: sends each value in order, with a pause, like a long Rust job reporting progress. Once per channel (index restarts at 0). */
     const progress = async <T,>(channel: unknown, values: T[], stop = () => false) => {
@@ -564,14 +574,19 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           db.active = { roundId: a.roundId, songId: a.songId, ...started };
           return started;
         }),
-      sync_performance: () => null,
+      // SPEC-020 R8: the first guide = true makes the run training and skips the lyrics analysis.
+      sync_performance: ({ guide }) => {
+        if (guide === true) tx((db) => void (db.active && (db.active.guided = true)));
+        return null;
+      },
       // live.rs: during the analysis the run is already taken; abort only cancels the analysis (pitch-only run).
       abort_performance: () => {
         if (analyzing) cancelled = true;
         else tx((db) => void (db.active = null));
       },
       finish_performance: async ({ onLyricsProgress }) => {
-        const mode = load().active?.lyricsMode;
+        const guided = !!load().active?.guided;
+        const mode = guided ? "off" : load().active?.lyricsMode;
         cancelled = false;
         analyzing = true;
         if (mode && mode !== "off") await progress(onLyricsProgress, [0, 0.5, 1], () => cancelled); // R7: analysis at the end
@@ -591,7 +606,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           const roundId = db.active?.roundId;
           const lyricsOf = db.active?.songId ? activeLyrics(db, db.active.songId) : null;
           const started = db.active;
-          const competitive = started?.competitive ?? true;
+          const competitive = (started?.competitive ?? true) && !guided;
           db.active = null;
           const lyrics = mode && mode !== "off" && lyricsOf && !opts.lyricsFailure && !cancelled ? lyricsResult(lyricsOf, mode, pitchScore) : null;
           const final = !lyrics ? pitchScore : lyrics.mode === "combined" ? 0.7 * pitchScore + 30 * lyrics.ratio : pitchScore * lyrics.ratio; // ❓ gate approximated per run
@@ -608,8 +623,8 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           if (q) {
             q.status = "done";
             q.score = score;
-            setTimeout(() => emit("queue://changed"));
           }
+          setTimeout(() => emit("queue://changed")); // live.rs (SPEC-021): after every finish, once stored
           const performanceId = db.nextId++;
           if (lyrics && competitive && started?.songId) {
             const participantName = db.participants.find((p) => s?.rounds.some((x) => x.id === roundId && x.participantId === p.id))?.name ?? "Anônimo";
@@ -618,20 +633,14 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           return {
             performanceId,
             competitive,
-            reason: started?.reason ?? null,
+            reason: started?.reason ?? (guided ? GUIDE : null), // the start reason comes first (live.rs persist)
             result: { score, pitch: pitchScore / 100, rhythm: pitchScore / 100, sustain: pitchScore / 100, coverage: 1, notesTotal: 10, notesHit: 10, algorithmVersion: 1, lyrics },
             exploratory: null,
             personalBest: null,
             songRecord: null,
-            lyricsReason: mode && mode !== "off" && cancelled ? LYRICS_CANCELLED : mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : (started?.lyricsReason ?? null),
+            lyricsReason: guided && started?.lyricsMode && started.lyricsMode !== "off" ? GUIDE_LYRICS : mode && mode !== "off" && cancelled ? LYRICS_CANCELLED : mode && mode !== "off" && opts.lyricsFailure ? opts.lyricsFailure : (started?.lyricsReason ?? null),
           };
         });
-      },
-
-      // ---------- events: listeners are kept so the fake can emit (queue://changed) ----------
-      "plugin:event|listen": ({ event, handler }) => {
-        (listeners[String(event)] ??= []).push(Number(handler));
-        return Number(handler);
       },
 
       // ---------- SPEC-015: YouTube tools and songs from links ----------
@@ -808,6 +817,47 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         return tx((db) => (db.speechModel = { id: knownSpeechModel.id, name: knownSpeechModel.name, acceptedMs: Date.UTC(2026, 11, 5, 12) }));
       },
       remove_speech_model: () => tx((db) => void (db.speechModel = null)),
+
+      // ---------- SPEC-020 guide vocal (Agente 3) ----------
+      // guide.rs stand-in. A song starts with the spec's guideOffsetMs; prepare/delete overrides live under their own key.
+      // prepare_guide_vocal: busy like the AnalysisState slot (cancel_generate_reference frees it: the same `job`);
+      // tools_not_installed without ffmpeg; video_unavailable for a sourceUrl containing "indisponivel"; no_voice when the
+      // next `generated` plan is "noVoice" (as generate_reference).
+      list_songs: () => songs().map((x) => ({ ...x, guideOffsetMs: guideOf(x) })),
+      get_guide_vocal: ({ songId }) => {
+        const x = songs().find((y) => y.id === songId);
+        if (!x || guideOf(x) == null) fail("Esta música não tem voz guia.", "not_found");
+        return new ArrayBuffer(64); // not decodable: the <audio> only logs (the fake checks the wiring, not the sound)
+      },
+      prepare_guide_vocal: async ({ songId, audioToken, onProgress }) => {
+        const x = songs().find((y) => y.id === songId) ?? fail("Música não encontrada.", "not_found");
+        if (!load().tools) fail("Instale as ferramentas do YouTube (o ffmpeg grava a voz guia).", "tools_not_installed");
+        if (x.sourceUrl) {
+          if (audioToken != null) fail("Músicas do YouTube não usam o áudio da WebView.", "audio_token_invalid");
+          if (/indisponivel/.test(x.sourceUrl)) fail("O vídeo de origem não está mais disponível no YouTube.", "video_unavailable");
+        } else needAudio(audioToken, String(songId));
+        if (job) fail("Já existe uma geração em andamento. Aguarde ou cancele.", "busy");
+        const me = (job = { cancelled: false });
+        try {
+          const stages = (x.sourceUrl ? ["download", "decode", "separate", "encode"] : ["separate", "encode"]) as GuideVocalProgress["stage"][];
+          await progress(onProgress, stages.flatMap((stage) => [0, 0.5, 1].map((fraction) => ({ stage, fraction }))), () => me.cancelled);
+          if (me.cancelled) fail("Preparo cancelado.", "cancelled");
+          if (load().generated[0] === "noVoice") {
+            tx((db) => void db.generated.shift());
+            fail("Não encontramos voz nesta música. Nada foi guardado.", "no_voice");
+          }
+          setGuide(String(songId), 0);
+          return { ...x, guideOffsetMs: 0 };
+        } finally {
+          if (job === me) job = null;
+        }
+      },
+      delete_guide_vocal: ({ songId }) => void setGuide(String(songId), null),
+      get_guide_vocal_usage: () => {
+        const count = songs().filter((x) => guideOf(x) != null).length;
+        return { count, bytes: count * 3_145_728 };
+      },
+      delete_all_guide_vocals: () => songs().forEach((x) => setGuide(x.id, null)),
 
       // ---------- SPEC-017: phone access ----------
       get_lan_status: () => load().lan,

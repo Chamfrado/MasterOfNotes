@@ -97,6 +97,8 @@ pub struct Song {
     pub source_url: Option<String>,
     /// Official clip whose voice gave the reference (karaoke videos, SPEC-016 R4).
     pub reference_source_url: Option<String>,
+    /// Video time (ms) of the guide vocal's first sample; None = no guide vocal (SPEC-020).
+    pub guide_offset_ms: Option<i32>,
 }
 
 /// `update_song` patch. `artist: null` clears it; absent keys are left alone.
@@ -426,7 +428,7 @@ fn apply(conn: &mut Connection, found: Vec<Found>) -> AppResult<LibraryChange> {
 const SONG_SELECT: &str =
     "SELECT s.id, s.path, s.file_name, s.title, s.artist, s.extension, s.size_bytes,
     s.duration_ms, s.playable, s.available, COALESCE(r.status, 'none'), s.source_url,
-    s.reference_source_url
+    s.reference_source_url, s.guide_offset_ms
     FROM songs s LEFT JOIN melody_references r ON r.song_id = s.id AND r.active = 1";
 
 fn song_row(r: &rusqlite::Row) -> rusqlite::Result<Song> {
@@ -444,6 +446,7 @@ fn song_row(r: &rusqlite::Row) -> rusqlite::Result<Song> {
         reference_status: r.get(10)?,
         source_url: r.get(11)?,
         reference_source_url: r.get(12)?,
+        guide_offset_ms: r.get(13)?,
     })
 }
 

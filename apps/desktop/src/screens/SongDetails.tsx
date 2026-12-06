@@ -1,6 +1,7 @@
 // SPEC-010 T-010-06: song details. Edit title/artist, file info, playability, reference shortcut, records.
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
+import { GuideVocalCard } from "../components/guide";
 import { RankingTable, ScoreBadge, difficultyLabel, formatMB, formatScore } from "../components/game";
 import { Badge, Button, Card, ErrorState, Input, LoadingState, Select, errorMessage, useToast } from "../components/ui";
 import {
@@ -124,6 +125,7 @@ function Details({ initial, settings }: { initial: Song; settings: AppSettings }
               {song.referenceStatus === "none" ? "Importar referência" : "Abrir referência"}
             </Button>
           </Card>
+          <GuideVocalCard song={song} onSong={setSong} />
           <Records song={song} difficulty={difficulty} />
         </div>
       </div>

@@ -18,7 +18,7 @@
 | **Ciclo v0.3.0 (SPEC-018/019):** `crates/speech/**` | Agente 2 | Reconhecimento de fala (SPEC-019). Também: a etapa `Lyrics` em `prepare.rs` e o comando `generate_lyrics` no `analysis.rs`. |
 | **Ciclo v0.3.0:** `apps/desktop/src-tauri/src/lyrics.rs`, `apps/desktop/src-tauri/src/speech_model.rs` | Agente 1 | Letras (CRUD, LRCLIB, legendas, colar) e instalação do modelo de fala; a etapa `Lyrics` no `jobs.rs`. |
 | **Ciclo v0.3.0:** `crates/scoring-engine/src/lyrics.rs`, `crates/scoring-engine/src/ultrastar.rs`, os campos novos de `ScoreResult`/`Scorer` (modo gate), `apps/desktop/src-tauri/src/performance.rs`, `apps/desktop/src-tauri/src/live.rs` | Agente 4 | Pontuação da letra, buffer de 16 kHz e fluxo do fim. O resto do `scoring-engine` segue com o Agente 2; mudança fora disso, avise-o. Cada agente adiciona só as próprias linhas no `lib.rs`/`Cargo.toml`. |
-| **Ciclo v0.4.0 (SPEC-020/021):** `apps/desktop/src-tauri/src/guide.rs` (novo), `analysis.rs`, `prepare.rs` | Agente 2 | Voz guia: codificar, gravar, ler, apagar, "Preparar voz guia"; medição da sincronia. |
+| **Ciclo v0.4.0 (SPEC-020/021):** `apps/desktop/src-tauri/src/guide.rs` (novo), `analysis.rs`, `prepare.rs` | Agente 2 | Voz guia: codificar, gravar, ler, apagar, "Preparar voz guia"; medição da sincronia. Exceções: `guide_offset_ms` no `Song`/`SONG_SELECT` do `library.rs` e o código `video_unavailable` no `yt_error` do `youtube.rs`. |
 | **Ciclo v0.4.0:** `apps/desktop/src-tauri/src/jobs.rs`, `lib.rs`, `tauri.conf.json`, `capabilities/`, `settings.rs`, `db.rs` (teste da 006), `tv_window.rs` (novo) | Agente 1 | Gancho do guia no job; janela da TV e o ciclo de vida; `settings://changed`. Cada agente adiciona só os próprios comandos no `lib.rs`. |
 | **Ciclo v0.4.0:** `live.rs`, `performance.rs`, `queue.rs`, `lan.rs`, `apps/desktop/src/components/NoteLane.tsx` e `LyricsLine.tsx` (novos), o módulo comum do `rollLayout`, `apps/desktop/e2e/tauri-mock.ts`, `fake-backend.ts` | Agente 4 | Voz guia → treino; eventos `queue://changed` (fim) e `lan://changed`; faixa de notas e linha da letra; fake de 2 janelas. Exceção de dono em `src/components` só para esses arquivos. |
 | **Ciclo v0.4.0:** `apps/desktop/src/**` (o resto), `apps/desktop/tv.html`, `vite.config.ts`, `e2e/*.e2e.ts` novos | Agente 3 | `TvApp`, barra remota, voz guia na UI. |
@@ -313,11 +313,10 @@ pub enum SpeechError { Model(String), Input(String), Cancelled }   // Display pt
 ### 2.11 Voz guia (SPEC-020, ADR-0008) — `guide.rs` (Agente 2)
 ```rust
 // app_data/guides/<song_id>.m4a: AAC mono a 96 kbps, codificado pelo ffmpeg (tools.rs). Gravação atômica (.tmp → rename), depois songs.guide_offset_ms.
-pub fn save(app: &AppHandle, conn: &Connection, song_id: &str, vocals_44k: &[f32], offset_ms: i32) -> AppResult<()>; // offset: tempo do vídeo da amostra 0 (+ compensação do priming do AAC, T-020-02)
-pub fn path(app: &AppHandle, song_id: &str) -> PathBuf;
+pub fn save(app: &AppHandle, song_id: &str, vocals_44k: &[f32], offset_ms: i32) -> AppResult<()>; // sem &Connection: o ffmpeg leva segundos; a trava do banco só no UPDATE final // offset: tempo do vídeo da amostra 0 (sem compensação: o WebView descarta o priming do AAC, medido na T-020-02)
 ```
 - Comandos: `get_guide_vocal(songId) -> tauri::ipc::Response` (bytes), `prepare_guide_vocal(songId, audioToken | null, onProgress)`, `delete_guide_vocal`, `get_guide_vocal_usage`, `delete_all_guide_vocals`. Erros em `ipc.ts`.
-- Ganchos (falha ao gravar = log, nunca derruba a referência ou a letra): `analysis.rs` (`generate_reference`, `generate_lyrics`), `jobs.rs` (os dois caminhos do YouTube; `ClipReference` carrega a voz, com offset = o do clipe).
+- Ganchos (falha ao gravar = log, nunca derruba a referência ou a letra): `analysis.rs` (`generate_reference`, `generate_lyrics`; só músicas da biblioteca sem voz guia, porque o arquivo de uma música do YouTube costuma ser o instrumental), `jobs.rs` (os dois caminhos do YouTube; `ClipReference` carrega a voz, com offset = o do clipe).
 - `sync_performance(.., guide)`: a 1ª chamada com `true` → `competitive = false`, motivo "Voz guia ligada: esta vez é treino." (entre a busca e o áudio faltando), e a análise da letra é pulada.
 
 ## 3. Esquema SQLite (migrações 001 a 006)

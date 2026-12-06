@@ -30,6 +30,7 @@ import {
   type YoutubeResult,
 } from "../lib/ipc";
 import { useNav } from "../nav";
+import { useTv } from "../tv/remote";
 import { useAsync } from "../useAsync";
 import { songMatches } from "./Library";
 
@@ -56,6 +57,7 @@ export function useQueueChanged(cb: () => void) {
 export function Queue({ next }: { next?: boolean }) {
   const { navigate, replace } = useNav();
   const toast = useToast();
+  const tv = useTv();
   const [load, reload] = useAsync(getQueue, []);
   useQueueChanged(reload);
   const [count, setCount] = useState<number | null>(null);
@@ -92,6 +94,7 @@ export function Queue({ next }: { next?: boolean }) {
 
   const sing = async (item: QueueItem) => {
     setCount(null);
+    if (tv.busy) return toast(tv.busy, "error"); // before start_queue_item marks it playing
     try {
       const s = await startQueueItem(item.id);
       navigate({ name: "player", songId: s.songId, round: { sessionId: s.sessionId, roundId: s.roundId, participantId: s.participantId, queue: true } });
@@ -134,11 +137,15 @@ export function Queue({ next }: { next?: boolean }) {
           <h1 className="font-display text-5xl font-bold">Fila</h1>
           <p className="mt-2 text-muted">Cada pessoa põe sua música; a fila prepara as do YouTube enquanto as outras tocam.</p>
         </div>
-        {q && (
-          <Button variant="danger" onClick={() => setConfirmEnd(true)}>
-            Encerrar a noite
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-3">
+          {/* SPEC-021 R1: the TV shortcut, next to the night it shows. */}
+          {!tv.open && <Button onClick={() => tv.openTv().catch((e: unknown) => toast(errorMessage(e), "error"))}>Abrir na TV</Button>}
+          {q && (
+            <Button variant="danger" onClick={() => setConfirmEnd(true)}>
+              Encerrar a noite
+            </Button>
+          )}
+        </div>
       </header>
 
       {count != null && (
@@ -198,7 +205,7 @@ export function Queue({ next }: { next?: boolean }) {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Button variant="primary" disabled={!item.playable || busy} onClick={() => void sing(item)}>
+                        <Button variant="primary" disabled={!item.playable || busy || !!tv.busy} onClick={() => void sing(item)}>
                           Cantar <span className="sr-only">{item.title}, {item.singerName}</span>
                         </Button>
                         {item.job && wantsClip(item.job) && (

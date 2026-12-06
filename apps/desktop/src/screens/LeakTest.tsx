@@ -16,6 +16,7 @@ import {
 } from "../lib/ipc";
 import { leakCheckState, type LeakCheckState } from "../player/leak";
 import { startVideoSync, warn } from "../player/sync";
+import { useTv } from "../tv/remote";
 import { useAsync } from "../useAsync";
 
 export const LEAK_TEST_S = 10;
@@ -41,6 +42,7 @@ type Phase =
 
 /** `onFinished` restarts the mic monitor and reloads settings (Rust saved the new leakCheck). */
 export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFinished: () => void }) {
+  const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
   const [songs] = useAsync(listSongs, []);
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
   const video = useRef<HTMLVideoElement>(null);
@@ -136,9 +138,10 @@ export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFi
           ))}
         {phase.name === "error" && <p className="text-danger">{errorMessage(phase.error)}</p>}
       </div>
-      <Button variant={state === "passed" ? "secondary" : "primary"} className="self-start" disabled={!song || running} onClick={run}>
+      <Button variant={state === "passed" ? "secondary" : "primary"} className="self-start" disabled={!song || running || !!tvBusy} onClick={run}>
         {running ? "Testando…" : state === "none" ? "Fazer teste" : "Testar de novo"}
       </Button>
+      {tvBusy && !running && <p className="text-sm text-warning">{tvBusy}</p>}
       {song && <p className="text-sm text-muted">Música do teste: {song.title}</p>}
     </div>
   );

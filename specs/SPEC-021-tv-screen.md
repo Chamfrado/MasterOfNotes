@@ -10,7 +10,7 @@ Decisão: [ADR-0008](../docs/adr/ADR-0008-guide-vocal-tv-screen.md). Contrato: [
   - `close_tv_window()`; `tv_window_open()` → bool.
 - **R2. Ciclo de vida:**
   - fechar a janela principal fecha a TV;
-  - a TV fechada por qualquer motivo: aborta a execução em andamento (nada gravado) e emite `tv://closed`;
+  - a TV fechada por qualquer motivo: aborta a execução em andamento (nada gravado; se já estava na análise da letra, grava só a afinação, regra do `abort_performance`) e emite `tv://closed`;
   - o notebook volta ao normal e avisa "A tela da TV foi fechada; a música foi interrompida.".
 - **R3. Capability `tv`:** só `core:event:default` e `core:window:allow-set-fullscreen` (Lei 09). Os comandos do app são globais (o Tauri só restringe por janela os comandos de plugin).
 - **R4. A janela da TV é dona da execução:**
@@ -68,13 +68,69 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | todo |
-| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | todo |
-| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | todo |
-| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | todo |
-| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | todo |
+| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | review |
+| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | review |
+| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | review |
+| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | review |
+| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | review |
 | T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | doing |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
+- 2026-12-05, Agente 1: T-021-01 em `review` (em main desde 393eb22).
+  - **`tv_window.rs`:**
+    - `open_tv_window` cria a janela invisível, move para o 1º monitor que não é o principal (em pixels físicos), põe em tela cheia, mostra e devolve o foco ao `main`. O tao sempre ativa uma janela que entra em tela cheia;
+    - um monitor só → `single_monitor`;
+    - já aberta → volta para a frente, e o foco fica no notebook;
+    - `close_tv_window`, `tv_window_open`;
+    - a escolha do monitor é uma função pura, com teste.
+  - **Ciclo de vida:** `main` destruída → a `tv` também; `tv` destruída → `live::abort_performance` + `tv://closed`.
+  - **Capability `tv`:** `core:event:default` + `core:window:allow-set-fullscreen`.
+  - **`settings://changed`:** emitido no `settings::write`, por onde passam todas as gravações.
+  - **Teste real** (build `e2etest` + CDP, DISPLAY5 em −1920), 14/14:
+    - posição e tamanho 1920×1080 na DISPLAY5, tela cheia, `tv.html` carregada;
+    - reabrir não duplica a janela;
+    - `close_tv_window` → `tv://closed` uma vez;
+    - fechar o `main` fecha a TV e encerra o app;
+    - a TV não tomou o teclado.
+    - Não exercitado: "o `main` com foco continua com foco". O app de teste começa sem foco (trava de foreground do Windows), e precisa de clique humano.
+- 2026-12-05 — T-021-02/03/04 (Agente 4), entregues para revisão:
+  - **T-021-02:**
+    - `queue://changed` depois de todo `finish_performance` gravado;
+    - `lan://changed` sai de `lan.rs`: ao ligar (`start_on`) e ao regenerar, com `LanInfo`; ao desligar (`Drop` do servidor), com `null`;
+    - teste: `server_changes_emit_lan_changed`.
+  - **T-021-03:**
+    - `src/player/roll.ts`: `rollLayout`, `rollRange`, `rollY`, `rollX` e as constantes, que saíram do `Reference.tsx`;
+    - `NoteLane`: canvas por rAF; os ticks são lidos de uma ref; a nota cantada é um rastro de 2 s;
+    - `LyricsLine`: a linha atual e a próxima; só re-renderiza quando a linha muda;
+    - sobreposição: `full` mostra as duas, `compact` só a letra, `hidden` nenhuma;
+    - o encaixe no Stage (Player e TV) fica com o Agente 3, combinado com ele, porque ele refatora o `Player.tsx`.
+  - **T-021-04:**
+    - `mockTauri(page, spec, { label })`;
+    - `plugin:event|listen/unlisten/emit/emit_to` no mock, com o filtro de alvo do Tauri: um `listen` sem alvo ouve todo `emit_to`;
+    - as páginas do mesmo contexto trocam eventos por `BroadcastChannel`;
+    - `window.__E2E_EMIT__` = `app.emit` do Rust (o fake usa);
+    - teste: `e2e/two-windows.e2e.ts`.
+- 2026-12-05, Agente 3: T-021-05 em `review` (`agent-3/work`).
+  - **TV** (`tv.html` como entrada do Vite, `src/tv/TvApp.tsx`): sempre com texto grande; `reducedMotion` segue o `settings://changed`.
+    - **Entre músicas:** o próximo da fila. Depois de uma música da fila, a contagem de 10 s e o `startQueueItem` na própria TV. Mais o placar da noite e o QR, que só aparece com o servidor ligado e acompanha o `lan://changed`.
+    - **Cantando:** o `Stage` do Player reaproveitado, sem controles, começando sozinho.
+      - Recebe os comandos por prop e reporta a ~4 Hz (`sendTvStatus`).
+      - Não mexe na tela cheia (é do Rust).
+      - Um `skipLyricsAnalysis` que chega antes do 1º progresso espera por ele (N7).
+    - **Analisando:** igual ao Player.
+    - **Resultado:** 10 s, só para mostrar, com o placar da noite no modo fila.
+    - `exit` descarta; `skip` descarta e marca o item da fila como pulado.
+  - **Player e TV:** `NoteLane` e `LyricsLine` (Agente 4) montados no `Stage`, com a referência e a letra ativa buscadas uma vez. Os ticks chegam à faixa por um ref.
+  - **Notebook** (`src/tv/remote.tsx`):
+    - `TvProvider`/`useTv`.
+    - Todo "Cantar" vira `play` na TV, interceptado no `navigate` do `App` (um só ponto para Biblioteca, Música, Resultado, Fila e Sessões).
+    - Barra fixa, fora do `between`: música, fase e tempo, placar, Pausar/Continuar, volume, voz guia (com a confirmação de treino), Painel, Encerrar, Pular, Sair, "Pular análise da letra". O status fica numa live region.
+    - Ajustes → "Tela da TV" (abrir/fechar; mostra o `single_monitor`) e "Abrir na TV" na Fila.
+    - `tv://closed` → aviso. `audio://error` → aviso também no notebook.
+    - Desativados com o motivo enquanto a TV canta: teste de vazamento, teste de latência, captura cantada, "Cantar" da Fila e "Preparar voz guia".
+  - **"Modo TV"** agora se chama "Texto grande" na interface.
+  - **Testes:**
+    - Vitest: `TvApp.test`, `remote.test`, e a faixa e a letra no `Player.test`;
+    - `e2e/tv.e2e.ts` com 2 janelas (fluxo completo, bloqueios, TV fechada, fila com início automático, QR, um monitor só), com axe.
 - 2026-12-05 — Agente 5 (T-021-06, `agent-5/v040-docs`): rascunho do guia pela spec, com o cap. 19 "Tela da TV" (Windows + P → Estender, latência e vazamento ao trocar a saída de som), FAQ, glossário, "Modo TV" → "Texto grande" (o arquivo `10-ajustes-e-modo-tv.md` mantém o nome, para não quebrar links) e CHANGELOG. Faltam as capturas e a conferência dos rótulos com a UI do Agente 3.

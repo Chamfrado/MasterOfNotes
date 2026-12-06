@@ -5,6 +5,7 @@ import { Button, Progress, errorMessage } from "../components/ui";
 import { abortPerformance, finishPerformance, listSongs, startPerformance, stopMicMonitor, syncPerformance, type LatencyVerdict } from "../lib/ipc";
 import { CLICK_COUNT, clickTrack } from "../player/clickTrack";
 import { SYNC_EVERY_MS, warn } from "../player/sync";
+import { useTv } from "../tv/remote";
 
 type Phase = { name: "idle" } | { name: "running" } | { name: "done"; verdict: LatencyVerdict } | { name: "error"; error: unknown };
 
@@ -13,6 +14,7 @@ const JITTER_REPEAT_MS = 10; // SPEC-006 N4: above this, recommend measuring aga
 
 /** `onFinished` reloads settings (a passed probe updated latencyOffsetMs) and restarts the mic monitor. */
 export function LatencyProbe({ onFinished }: { onFinished: () => void }) {
+  const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
   const audio = useRef<HTMLAudioElement>(null);
   const open = useRef(false);
@@ -105,9 +107,10 @@ export function LatencyProbe({ onFinished }: { onFinished: () => void }) {
           ))}
         {phase.name === "error" && <p className="text-danger">{errorMessage(phase.error)}</p>}
       </div>
-      <Button className="self-start" disabled={running} onClick={run}>
+      <Button className="self-start" disabled={running || !!tvBusy} onClick={run}>
         {running ? "Medindo…" : phase.name === "idle" ? "Medir latência" : "Medir de novo"}
       </Button>
+      {tvBusy && !running && <p className="text-sm text-warning">{tvBusy}</p>}
     </div>
   );
 }

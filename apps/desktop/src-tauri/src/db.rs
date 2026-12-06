@@ -431,6 +431,59 @@ mod tests {
     }
 
     #[test]
+    fn migration_006_keeps_030_data_and_adds_the_guide_offset() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("masterofnotes.db");
+        v013_database(&path);
+        // As 0.3.0 left it (schema v5): lyrics and a lyrics-scored performance too.
+        let v5 = open_with(&path, &MIGRATIONS[..5]).unwrap();
+        v5.execute_batch(
+            r#"
+            INSERT INTO song_lyrics (song_id, source, language, lines_json, status, active, created_ms)
+              VALUES ('a1', 'manual', 'pt', '[{"startMs":0,"endMs":900,"text":"linha"}]', 'validated', 1, 7);
+            UPDATE performances SET lyrics_mode = 'gate', lyrics_id = 1, lyrics_revision = 1,
+              lyrics_algorithm_version = 1 WHERE id = 2;
+            "#,
+        )
+        .unwrap();
+        drop(v5);
+        let before = dump(&Connection::open(&path).unwrap());
+
+        let conn = open_with(&path, &MIGRATIONS[..6]).unwrap();
+        assert_eq!(version(&conn), 6);
+        // Same rows; songs gain guide_offset_ms NULL (no guide vocal yet).
+        let expected: Vec<String> = before
+            .iter()
+            .map(|l| match l.strip_prefix("songs: ") {
+                Some(row) => format!("songs: {}, Null]", &row[..row.len() - 1]),
+                None => l.clone(),
+            })
+            .collect();
+        assert_eq!(dump(&conn), expected);
+        let bak = Connection::open(dir.path().join("masterofnotes.db.bak-v5")).unwrap();
+        assert_eq!((version(&bak), dump(&bak)), (5, before));
+
+        // Offsets are video time: 0, negative (clip starts before the song) and back to NULL.
+        for v in [Some(0), Some(-1500), Some(2750), None] {
+            conn.execute("UPDATE songs SET guide_offset_ms = ?1 WHERE id = 'a1'", [v])
+                .unwrap();
+            let got: Option<i64> = conn
+                .query_row(
+                    "SELECT guide_offset_ms FROM songs WHERE id = 'a1'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(got, v);
+        }
+        drop(conn);
+        // Reopening v6: nothing to do, no new backup.
+        let conn = open(&path).unwrap();
+        assert_eq!(version(&conn), MIGRATIONS.len());
+        assert!(!dir.path().join("masterofnotes.db.bak-v6").exists());
+    }
+
+    #[test]
     fn migration_004_keeps_017_data_and_adds_the_queue() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("masterofnotes.db");

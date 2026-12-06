@@ -933,10 +933,11 @@ pub async fn sync_performance(
     video_time_s: f64,
     playing: bool,
     seeked: bool,
+    guide: bool,
 ) -> AppResult<()> {
     match running(&live).as_ref() {
         Some(r) => {
-            r.perf.sync(video_time_s, playing, seeked);
+            r.perf.sync(video_time_s, playing, seeked, guide);
             Ok(())
         }
         None => Err(not_running()),
@@ -977,6 +978,8 @@ pub async fn finish_performance(
             },
         );
         let outcome = persist(&mut lock(app.state::<AppState>().db()?), &r.ctx, summary)?;
+        // SPEC-021: the queue marks the item done without waiting for the next get_queue.
+        crate::queue::changed(&app);
         log::info!(
             "performance finished: id {:?}, competitive {}",
             outcome.performance_id,
