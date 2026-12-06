@@ -250,6 +250,13 @@ export function Dialog({
   title: string;
   children: ReactNode;
 }) {
+  // MOB-11: a search field eats the first Esc (it clears itself); in a dialog, Esc means "close".
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key === "Escape" && e.target instanceof HTMLInputElement && e.target.type === "search" && e.target.value) {
+      e.preventDefault();
+      ref.current?.close();
+    }
+  };
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -263,12 +270,18 @@ export function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-8 text-fg shadow-card backdrop:bg-bg/80 open:animate-enter"
+      onKeyDown={onKeyDown}
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-fg shadow-card backdrop:bg-bg/80 open:animate-enter sm:p-8"
     >
-      <h2 id={titleId} className="mb-6 font-display text-2xl font-semibold">
+      <h2 id={titleId} className="mb-6 pr-10 font-display text-2xl font-semibold">
         {title}
       </h2>
       {children}
+      {/* MOB-11: a way out at the top, for long dialogs on a narrow phone. Last in the DOM, so the dialog still opens
+          on its own safe answer (the first focusable). */}
+      <Button variant="ghost" aria-label="Fechar" className="absolute top-2 right-2" onClick={() => ref.current?.close()}>
+        ✕
+      </Button>
     </dialog>
   );
 }

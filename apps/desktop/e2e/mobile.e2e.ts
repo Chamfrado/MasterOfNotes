@@ -109,7 +109,7 @@ test("celular: entra pelo QR, vê a fila, adiciona da biblioteca e um karaokê c
   await dialog.getByRole("button", { name: "Usar este clipe: Noite Inventada (Clipe Oficial)" }).click();
   await expect(dialog).toBeHidden();
   expect(api.posts.at(-1)).toEqual({ path: `/api/jobs/${needsClip.id}/original`, body: { url: clip.url } });
-  await expect(page.getByRole("list", { name: /Na fila/ })).toContainText("Na fila de preparo"); // refreshed state
+  await expect(page.getByRole("list", { name: /Na fila/ })).toContainText("Esperando o preparo"); // refreshed state
 
   // Reload: the token survives in the session; the name on the phone.
   await page.reload();

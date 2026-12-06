@@ -92,7 +92,7 @@ test("biblioteca: adicionar do YouTube (com voz e karaokê com clipe), progresso
   await setJob(page, first, { status: "failed", stage: null, message: "Não foi possível baixar o vídeo. Se o YouTube mudou, use Atualizar yt-dlp em Ajustes." });
   await expect(jobs).toContainText("Use Atualizar yt-dlp em Ajustes.", { ignoreCase: true });
   await jobs.getByRole("button", { name: "Tentar de novo: Manhã Inventada" }).click();
-  await expect(jobs).toContainText("Na fila de preparo");
+  await expect(jobs).toContainText("Esperando o preparo");
   await expectAccessible(page, "Biblioteca com preparos");
 
   // A ready YouTube song: badge in the library, source and clip links on its page (opened by the opener).

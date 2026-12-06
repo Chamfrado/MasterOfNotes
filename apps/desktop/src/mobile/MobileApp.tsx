@@ -1,31 +1,46 @@
 // SPEC-017 R4/R7/R8: the phone page. See the queue, search the library or YouTube, add a song for someone, pick an official clip.
 // It cannot remove, reorder, play or change settings (the API does not offer that either).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Card, Dialog, Input, errorMessage } from "../components/ui";
+import { Button, Card, Dialog, Input, ToastProvider, errorMessage, useToast } from "../components/ui";
 import { ClipChooser, JobStatusView, YoutubeFinder, queueItemLabel, wantsClip } from "../components/youtube";
-import type { AddToQueue, SongJob, YoutubeResult } from "../lib/ipc";
-import { api, takeToken, type ApiError, type LibraryHit, type PhoneState } from "./api";
+import type { AddToQueue, QueueState, SongJob, YoutubeResult } from "../lib/ipc";
+import { SCAN_HINT, api, takeToken, type ApiError, type LibraryHit, type PhoneState } from "./api";
 
 /** SPEC-017 R4: the page refreshes the queue every 2 s. */
 export const POLL_MS = 2000;
 const SINGER_KEY = "mon-singer";
 const SINGER_MAX = 40;
 
-type Notice = { tone: "ok" | "error"; text: string } | null;
+const same = (a: string, b: string) => a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
+const queued = (q: QueueState) => q.items.filter((i) => i.status === "queued").sort((a, b) => a.position - b.position);
 
+/** MOB-01/10: answers go to a toast (fixed on screen, announced, gone on its own) instead of the end of the card. */
 export function MobileApp() {
+  return (
+    <ToastProvider>
+      <Phone />
+    </ToastProvider>
+  );
+}
+
+function Phone() {
   const [token] = useState(takeToken);
   const [state, setState] = useState<PhoneState | null>(null);
-  const [fatal, setFatal] = useState<string | null>(null); // offline or bad token: nothing works until it changes
+  const [fatal, setFatal] = useState<{ text: string; offline: boolean } | null>(null); // nothing works until it changes
   const [clipJob, setClipJob] = useState<SongJob | null>(null);
+  const [me, setMe] = useState(() => localStorage.getItem(SINGER_KEY) ?? ""); // MOB-02: the name this phone used
+  const [updatedAt, setUpdatedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   const refresh = useCallback(async () => {
+    setNow(Date.now());
     try {
       setState(await api.state());
+      setUpdatedAt(Date.now());
       setFatal(null);
     } catch (e) {
       const status = (e as ApiError).status;
-      if (status === 0 || status === 401) setFatal(errorMessage(e));
+      if (status === 0 || status === 401) setFatal({ text: errorMessage(e), offline: status === 0 });
     }
   }, []);
   useEffect(() => {
@@ -35,8 +50,12 @@ export function MobileApp() {
     return () => clearInterval(t);
   }, [token, refresh]);
 
-  const lineup = state ? state.items.filter((i) => i.status === "queued").sort((a, b) => a.position - b.position) : [];
+  const lineup = state ? queued(state) : [];
   const playing = state?.items.find((i) => i.status === "playing") ?? null;
+  const mine = me ? lineup.findIndex((i) => same(i.singerName, me)) : -1;
+  const myTurn = !!me && playing != null && same(playing.singerName, me);
+  // MOB-03: offline, the queue on screen is old: say how old and keep the form off.
+  const stale = fatal?.offline && updatedAt > 0 ? Math.max(1, Math.round((now - updatedAt) / 1000)) : null;
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 p-4">
@@ -46,12 +65,25 @@ export function MobileApp() {
       </header>
 
       <div role="alert">
-        {!token && <p className="rounded-md border border-danger/50 px-4 py-3">Escaneie o QR code da Fila no computador, ou da TV, para entrar.</p>}
-        {fatal && <p className="rounded-md border border-danger/50 px-4 py-3">{fatal}</p>}
+        {!token && <p className="rounded-md border border-danger/50 px-4 py-3">{SCAN_HINT}</p>}
+        {fatal && <p className="rounded-md border border-danger/50 px-4 py-3">{fatal.text}</p>}
       </div>
 
       {token && state && (
-        <>
+        <div className={`flex flex-col gap-6 ${stale ? "opacity-60" : ""}`}>
+          {stale && <p className="text-sm">A fila abaixo é de {stale === 1 ? "1 segundo" : `${stale} segundos`} atrás.</p>}
+          {/* MOB-02: where this phone's singer is, at the top (plain text: it changes with the 2 s polling). */}
+          {(myTurn || mine >= 0) && (
+            <Card className="border-accent/50 p-4">
+              <p className="text-lg font-semibold">
+                {myTurn
+                  ? `É a sua vez, ${me}!`
+                  : mine === 0
+                    ? `${me}: a sua música é a próxima.`
+                    : `${me}: a sua próxima música é a ${mine + 1}ª da fila; faltam ${mine} ${mine === 1 ? "música" : "músicas"} antes.`}
+              </p>
+            </Card>
+          )}
           {playing && (
             <Card className="border-accent/50 p-4">
               <h2 className="text-sm font-semibold text-muted">Cantando agora</h2>
@@ -60,10 +92,15 @@ export function MobileApp() {
               </p>
             </Card>
           )}
-          <AddSong
-            youtubeAvailable={state.youtubeAvailable}
-            onAdded={(q) => setState((cur) => (cur ? { ...q, youtubeAvailable: cur.youtubeAvailable } : cur))}
-          />
+          <fieldset disabled={!!fatal} className="contents">
+            <AddSong
+              youtubeAvailable={state.youtubeAvailable}
+              onAdded={(q, name) => {
+                setMe(name);
+                setState((cur) => (cur ? { ...q, youtubeAvailable: cur.youtubeAvailable } : cur));
+              }}
+            />
+          </fieldset>
           <section aria-labelledby="lineup-title" className="flex flex-col gap-3">
             <h2 id="lineup-title" className="font-display text-2xl font-semibold">
               Na fila <span className="text-base font-normal text-muted">({lineup.length})</span>
@@ -76,12 +113,15 @@ export function MobileApp() {
                   <li key={item.id} className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
                     <p>
                       <span className="font-display font-bold text-muted tabular-nums">{i + 1}.</span> <strong>{item.singerName}</strong>
+                      {me && same(item.singerName, me) && <span className="text-accent"> (você)</span>}
                       <span className="text-muted"> canta </span>
                       <span className="break-words">{item.title}</span>
                     </p>
                     <JobStatusView job={item.job?.status === "ready" ? null : item.job} label={queueItemLabel(item)} />
+                    {/* MOB-08: the phone can neither retry nor remove: say who can. */}
+                    {item.job?.status === "failed" && <p className="text-sm">Peça a quem está no computador.</p>}
                     {item.job && wantsClip(item.job) && (
-                      <Button className="self-start" onClick={() => setClipJob(item.job)}>
+                      <Button className="self-start" aria-label={`Escolher clipe oficial: ${item.title}`} onClick={() => setClipJob(item.job)}>
                         Escolher clipe oficial
                       </Button>
                     )}
@@ -91,7 +131,7 @@ export function MobileApp() {
             )}
           </section>
           <PhoneClipDialog job={clipJob} youtubeAvailable={state.youtubeAvailable} onClose={() => setClipJob(null)} onChosen={refresh} />
-        </>
+        </div>
       )}
     </main>
   );
@@ -103,12 +143,12 @@ const noSearch = () =>
     message: "A busca no YouTube não está disponível: as ferramentas não estão instaladas no computador. Cole um link do YouTube ou escolha da biblioteca.",
   });
 
-function AddSong({ youtubeAvailable, onAdded }: { youtubeAvailable: boolean; onAdded: (q: PhoneState) => void }) {
+function AddSong({ youtubeAvailable, onAdded }: { youtubeAvailable: boolean; onAdded: (q: PhoneState, singer: string) => void }) {
+  const toast = useToast();
   const [singer, setSinger] = useState(() => localStorage.getItem(SINGER_KEY) ?? "");
   const [singerTouched, setSingerTouched] = useState(false);
   const [source, setSource] = useState<"library" | "youtube">("library");
   const [karaoke, setKaraoke] = useState<YoutubeResult | null>(null);
-  const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const singerInput = useRef<HTMLInputElement>(null);
 
@@ -122,15 +162,18 @@ function AddSong({ youtubeAvailable, onAdded }: { youtubeAvailable: boolean; onA
       return;
     }
     setBusy(true);
-    setNotice(null);
     try {
       const q = await api.add({ singer: name, ...args });
       localStorage.setItem(SINGER_KEY, name); // remembered on this phone (R4)
-      onAdded(q as PhoneState);
+      onAdded(q as PhoneState, name);
       setKaraoke(null);
-      setNotice({ tone: "ok", text: `Pronto! ${name} entrou na fila.` });
+      // MOB-02: with the position (the newest item of this singer).
+      const line = queued(q);
+      const newest = line.filter((i) => same(i.singerName, name)).sort((a, b) => b.id - a.id)[0];
+      const pos = newest ? line.indexOf(newest) + 1 : 0;
+      toast(pos ? `Pronto! ${name} entrou na fila, na ${pos}ª posição.` : `Pronto! ${name} entrou na fila.`, "success");
     } catch (e) {
-      setNotice({ tone: "error", text: errorMessage(e) });
+      toast(errorMessage(e), "error");
     } finally {
       setBusy(false);
     }
@@ -197,8 +240,6 @@ function AddSong({ youtubeAvailable, onAdded }: { youtubeAvailable: boolean; onA
           </>
         ))}
 
-      <div role="status">{notice?.tone === "ok" && <p className="text-success">{notice.text}</p>}</div>
-      <div role="alert">{notice?.tone === "error" && <p className="text-danger">{notice.text}</p>}</div>
     </Card>
   );
 }
@@ -209,6 +250,7 @@ function LibrarySearch({ busy, onAdd }: { busy: boolean; onAdd: (songId: string)
   const search = async (e: FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
+    (document.activeElement as HTMLElement | null)?.blur(); // MOB-12: close the phone keyboard so the results show
     try {
       setResult({ hits: await api.library(query) });
     } catch (error) {

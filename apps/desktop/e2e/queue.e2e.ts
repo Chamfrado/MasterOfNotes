@@ -53,7 +53,7 @@ test("fila: biblioteca + karaokê com clipe, preparo em andamento → pronto, re
   await page.getByRole("button", { name: "Adicionar: Rua Inventada (Karaokê)" }).click();
   await expect(page.getByLabel("Buscar o clipe oficial ou colar o link")).toHaveValue("Rua Inventada clipe oficial");
   await page.getByRole("button", { name: "Usar este clipe: Rua Inventada (Clipe Oficial)" }).click();
-  await expect(row(page, "Beto")).toContainText("Na fila de preparo");
+  await expect(row(page, "Beto")).toContainText("Esperando o preparo");
   const added = (await ipcCalls(page, "add_to_queue")).map((c) => (c.args as { args: unknown }).args);
   expect(added).toEqual([
     { singer: "Ana", songId: "c3" },
