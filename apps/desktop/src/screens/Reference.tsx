@@ -78,9 +78,13 @@ const WEAK_VOICE_DB = -10; // SPEC-012 R3 display threshold: saved, but the voic
 
 type AlignState = { step: "extracting" | "aligning" } | { step: "proposal"; proposal: AlignProposal; before: number };
 
-function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyReference | null; hasModel: boolean }) {
+function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial: MelodyReference | null; hasModel: boolean }) {
   const toast = useToast();
   const { navigate } = useNav();
+  // T-022-06: saving the notes' delay can move a clip guide vocal too (Rust): reload the song for its new guideOffsetMs.
+  const [song, setSong] = useState(initialSong);
+  const reloadSong = () =>
+    listSongs().then((l) => setSong((s) => l.find((x) => x.id === s.id) ?? s), warn("list_songs"));
   const [ref, setRef] = useState(initial);
   const [offset, setOffset] = useState(initial?.offsetMs ?? 0);
   const [busy, setBusy] = useState(false);
@@ -121,6 +125,25 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
 
   // UX-06: without the model, the panel explains it in place (with "Instalar o modelo") instead of leaving the screen.
   const generate = () => setPanel("generate");
+
+  const saveOffset = (value: number, message: string) =>
+    run(async () => {
+      const r = await setReferenceOffset(ref!.id, value);
+      void reloadSong();
+      return r;
+    }, message);
+  /** UX-05: one click saves a pending delay and validates. */
+  const validate = (r: MelodyReference) =>
+    run(
+      async () => {
+        if (dirty) {
+          await setReferenceOffset(r.id, offset);
+          void reloadSong();
+        }
+        return setReferenceStatus(r.id, "validated");
+      },
+      dirty ? "Atraso salvo e referência validada: as apresentações valem ranking." : "Referência validada: as apresentações valem ranking.",
+    );
 
   /** R5: propose an offset; the preview uses it unsaved, the user applies or discards. */
   const autoAlign = async (r: MelodyReference) => {
@@ -227,7 +250,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
         {!capturing && ref != null && ref.id === alignHintRef && (
           <p className="text-warning">
             Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo.{" "}
-            {canAutoAlign ? "Use Alinhar automaticamente antes de validar." : "Ajuste o offset pelo vídeo antes de validar."}
+            {canAutoAlign ? "Use Alinhar automaticamente antes de validar." : "Ajuste o atraso das notas pelo vídeo antes de validar."}
           </p>
         )}
       </div>
@@ -302,11 +325,10 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
             <div className="flex flex-wrap gap-2">
               <Badge tone={referenceLabel[ref.status].tone}>{referenceLabel[ref.status].text}</Badge>
               <Badge>{sourceLabel[ref.source]}</Badge>
-              <Badge>Revisão {ref.revision}</Badge>
               <Badge>{ref.notes.length} notas</Badge>
             </div>
             <Slider
-              label="Offset das notas"
+              label="Atraso das notas"
               min={-OFFSET_LIMIT_MS}
               max={OFFSET_LIMIT_MS}
               step={10}
@@ -314,7 +336,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
               onChange={setOffset}
               format={signedMs}
             />
-            <div role="group" aria-label="Ajuste fino do offset" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Ajuste fino do atraso" className="flex flex-wrap gap-2">
               {[-100, -10, 10, 100].map((d) => (
                 <Button
                   key={d}
@@ -325,7 +347,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                 </Button>
               ))}
             </div>
-            <p className="text-sm text-muted">Positivo atrasa as notas; negativo adianta. Salvar volta o status para experimental.</p>
+            <p className="text-sm text-muted">Positivo atrasa as notas; negativo adianta. Salvar volta a referência para “a conferir”.</p>
             <div role="status" className="flex flex-col gap-3">
               {align?.step === "extracting" && <Progress label="Extraindo áudio do vídeo" />}
               {alignUnsafe && <p className="text-warning">{ALIGN_UNSAFE}</p>}
@@ -342,7 +364,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                     <Button
                       variant="primary"
                       disabled={busy}
-                      onClick={() => run(() => setReferenceOffset(ref.id, align.proposal.offsetMs), "Offset aplicado. Confira e valide de novo.")}
+                      onClick={() => saveOffset(align.proposal.offsetMs, "Atraso aplicado. Confira e valide de novo.")}
                     >
                       Aplicar
                     </Button>
@@ -363,9 +385,9 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
               <Button
                 variant="primary"
                 disabled={!dirty || busy}
-                onClick={() => run(() => setReferenceOffset(ref.id, offset), "Offset salvo. Confira e valide de novo.")}
+                onClick={() => saveOffset(offset, "Atraso salvo. Confira e valide de novo.")}
               >
-                Salvar offset
+                Salvar atraso
               </Button>
               {dirty && align?.step !== "proposal" && (
                 <Button variant="ghost" onClick={() => setOffset(ref.offsetMs)}>
@@ -381,11 +403,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
             <hr className="border-line" />
             <p className="text-muted">Quando as notas acompanharem a voz do vídeo, valide para liberar o ranking.</p>
             <div className="flex flex-wrap gap-3">
-              <Button
-                variant="primary"
-                disabled={dirty || busy || ref.status === "validated"}
-                onClick={() => run(() => setReferenceStatus(ref.id, "validated"), "Referência validada: partidas valem ranking.")}
-              >
+              <Button variant="primary" disabled={busy || (ref.status === "validated" && !dirty)} onClick={() => validate(ref)}>
                 Validar alinhamento
               </Button>
               <Button
@@ -396,7 +414,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                 Marcar inválida
               </Button>
             </div>
-            {dirty && <p className="text-sm text-warning">Salve o offset antes de validar.</p>}
+            <p className="text-sm text-muted">Marcar inválida: a música volta a não ter nota até você preparar outra referência.</p>
           </Card>
         </div>
       )}
@@ -554,7 +572,7 @@ function AutoGenerate({
         O app separa a voz do vídeo com o modelo instalado e escreve as notas. Pode levar alguns minutos. O resultado pode ter
         erros: confira sobre o vídeo e valide antes de valer ranking.
       </p>
-      {replacing && <p className="text-sm text-warning">A referência atual vai para o histórico; a nova nasce experimental.</p>}
+      {replacing && <p className="text-sm text-warning">A referência atual vai para o histórico; a nova nasce “a conferir”.</p>}
       {/* Leaving the screen cancels the job (no global job, accepted for 0.1.3): say it before and during. */}
       <p className="text-sm text-warning">Fique nesta tela até terminar: se sair, a geração será cancelada.</p>
       <div role="status" className="flex flex-col gap-2">
@@ -718,9 +736,9 @@ function SingCapture({
           <div role="status">{recording && <Badge tone="danger">Gravando notas</Badge>}</div>
         </div>
         <p>Cante a melodia junto com o vídeo; o app grava só as notas, nunca a sua voz. Use fones de ouvido.</p>
-        {replacing && <p className="text-sm text-muted">A referência atual fica no histórico; a nova nasce experimental.</p>}
+        {replacing && <p className="text-sm text-muted">A referência atual fica no histórico; a nova nasce “a conferir”.</p>}
         {recording && <MicMeter frame={frame} />}
-        <GuideVocalControl video={video} song={song} />
+        <GuideVocalControl key={String(song.guideOffsetMs)} video={video} song={song} />
         <div aria-live="polite">
           {tvBusy && (state.step === "intro" || state.step === "failed") && <p className="text-sm text-warning">{tvBusy}</p>}
           {state.step === "saving" && <p className="font-semibold">Salvando as notas…</p>}
@@ -802,7 +820,7 @@ function AlignPreview({ song, notes, offsetMs }: { song: Song; notes: RefNote[];
         />
       </div>
       {/* SPEC-020 R6: hear where the singer comes in. */}
-      <GuideVocalControl video={video} song={song} />
+      <GuideVocalControl key={String(song.guideOffsetMs)} video={video} song={song} />
     </div>
   );
 }

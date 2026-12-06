@@ -224,7 +224,7 @@ const screens: ScreenDef[] = [
     reach: async (p) => {
       await openReference(p);
       await p.getByRole("button", { name: "Gravar cantando" }).click();
-      await expect(p.getByText("A referência atual fica no histórico; a nova nasce experimental.")).toBeVisible();
+      await expect(p.getByText("A referência atual fica no histórico; a nova nasce “a conferir”.")).toBeVisible();
     },
     backTo: libraryVisible,
   },

@@ -34,7 +34,7 @@ export const songMatches = (song: Song, query: string) => {
 export const referenceLabel: Record<ReferenceStatus, { text: string; tone: Tone }> = {
   none: { text: "Sem referência", tone: "neutral" },
   processing: { text: "Processando referência", tone: "info" },
-  experimental: { text: "Referência experimental", tone: "warning" },
+  experimental: { text: "Referência a conferir", tone: "warning" }, // UX-05: the IPC value stays "experimental"
   validated: { text: "Referência validada", tone: "success" },
   invalid: { text: "Referência inválida", tone: "danger" },
 };

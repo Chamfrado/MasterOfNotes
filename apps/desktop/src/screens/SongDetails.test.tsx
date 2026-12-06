@@ -467,6 +467,9 @@ describe("SongDetails → Voz guia (SPEC-020 R3/R4)", () => {
     await act(async () => done(song({ guideOffsetMs: 0 })));
     expect(within(c).getByText("Pronta")).toBeInTheDocument();
     await userEvent.click(within(c).getByRole("button", { name: "Apagar voz guia" }));
+    expect(ipc.deleteGuideVocal).not.toHaveBeenCalled(); // A11Y-403/UX: preparing again takes minutes, so it asks
+    const dialog = screen.getByRole("dialog", { name: "Apagar a voz guia?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Apagar voz guia" }));
     expect(ipc.deleteGuideVocal).toHaveBeenCalledWith("s1");
     expect(await within(c).findByRole("button", { name: "Preparar voz guia" })).toBeInTheDocument();
   });

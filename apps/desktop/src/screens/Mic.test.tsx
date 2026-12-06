@@ -70,6 +70,7 @@ describe("Mic", () => {
   it("drives the meter from monitor frames", async () => {
     renderMic();
     await screen.findByRole("meter");
+    await vi.waitFor(() => expect(ipc.startMicMonitor).toHaveBeenCalled()); // started by an effect
     const onFrame = vi.mocked(ipc.startMicMonitor).mock.calls[0][1];
     act(() => onFrame({ rmsDbfs: -18, f0Hz: 440, confidence: 0.9, voiced: true, clipped: false }));
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "-18");

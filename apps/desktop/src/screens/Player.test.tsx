@@ -121,6 +121,7 @@ describe("Player", () => {
 
   it("stops the run and explains when the mic fails mid-song", async () => {
     const video = await renderToPlaying();
+    await vi.waitFor(() => expect(ipc.onAudioError).toHaveBeenCalled()); // registered by an effect
     const onError = vi.mocked(ipc.onAudioError).mock.calls[0][0];
     act(() => onError({ code: "audio_device", message: "Problema com o microfone: desconectado." }));
     expect(screen.getByText("A partida foi interrompida. Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");

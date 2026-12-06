@@ -2,7 +2,7 @@
 // and Ajustes → "Tela da TV".
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScoreBadge } from "../components/game";
-import { Button, Card, Dialog, errorMessage, useToast } from "../components/ui";
+import { Button, Card, Dialog, errorMessage, focusLost, useToast } from "../components/ui";
 import {
   closeTvWindow,
   listSongs,
@@ -110,6 +110,22 @@ const phaseText: Record<TvStatus["phase"], string> = {
   result: "Resultado",
 };
 
+/** A11Y-401: the bar's real height in --tv-bar (scroll padding and the page's bottom padding), while it is mounted. */
+function useBarHeight() {
+  const observer = useRef<ResizeObserver | null>(null);
+  return useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect();
+    const root = document.documentElement.style;
+    if (!el) return root.removeProperty("--tv-bar");
+    const set = () => root.setProperty("--tv-bar", `${el.offsetHeight}px`);
+    set();
+    if (typeof ResizeObserver === "undefined") return; // jsdom
+    observer.current = new ResizeObserver(set);
+    observer.current.observe(el);
+  }, []);
+}
+
+
 /** R8: fixed at the bottom while the TV is not between songs; the notebook keeps navigating freely. */
 export function RemoteBar() {
   const { open, send } = useTv();
@@ -122,10 +138,38 @@ export function RemoteBar() {
   useEffect(() => {
     if (songId && !songs.some((s) => s.id === songId)) listSongs().then(setSongs, warn("list_songs"));
   }, [songId]);
-  if (!open || !status || (status.phase === "between" && status.countdownS == null)) return null;
+  const measure = useBarHeight();
+
+  // A11Y-402: the focused button went away with a phase change (Encerrar → result, Sair/Pular → no bar): keep the
+  // keyboard on the bar's first remaining button, or on the page when the bar is gone, instead of <body>.
+  const bar = useRef<HTMLElement | null>(null);
+  const focusWasHere = useRef(false);
+  const shown = open && status != null && (status.phase !== "between" || status.countdownS != null);
+  useEffect(() => {
+    if (!focusWasHere.current || !focusLost()) return;
+    const target = shown ? bar.current?.querySelector<HTMLElement>("button, input") : document.querySelector<HTMLElement>("main");
+    target?.focus();
+    if (!shown) focusWasHere.current = false;
+  }, [shown, status?.phase]);
+  const attach = useCallback(
+    (el: HTMLElement | null) => {
+      bar.current = el;
+      measure(el);
+    },
+    [measure],
+  );
+  const track = {
+    ref: attach,
+    onFocus: () => (focusWasHere.current = true),
+    // A focus that moves elsewhere leaves the bar; a removed button gives no target (relatedTarget null) and stays "here".
+    onBlur: (e: React.FocusEvent) => {
+      if (e.relatedTarget && !bar.current?.contains(e.relatedTarget as Node)) focusWasHere.current = false;
+    },
+  };
+  if (!open || !status || !shown) return null;
   if (status.phase === "between")
     return (
-      <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
+      <section {...track} aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
           <div className="min-w-48 flex-1">
             <p role="status" className="font-semibold">
@@ -158,7 +202,7 @@ export function RemoteBar() {
     setDiscard(null);
   };
   return (
-    <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
+    <section {...track} aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
         <div className="min-w-48 flex-1">
           {/* Q4 (Law 16): the live region announces song, phase and training reason only, never the clock. */}

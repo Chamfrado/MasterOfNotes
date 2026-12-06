@@ -213,7 +213,7 @@ test("Gerar: etapas anunciadas sem mover o foco, referência Extraída experimen
     await expect(cancel).toBeFocused(); // progress updates never move the focus
   }
   await expect(page.getByText(/^Referência gerada em .*Pode ter erros: confira sobre o vídeo e valide\.$/)).toBeVisible({ timeout: 15_000 });
-  for (const badge of ["Referência experimental", "Extraída", "Revisão 1", "5 notas"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  for (const badge of ["Referência a conferir", "Extraída", "5 notas"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
   const sent = await uploads(page);
   expect(sent).toEqual([{ bytes: expect.any(Number), songId: "a1" }]);
   expect(sent[0].bytes % 4).toBe(0);
@@ -234,12 +234,12 @@ test("Gerar: sem voz não salva e a referência anterior continua; Cancelar e sa
   const { pageErrors } = await openApp(page, { separationModel: installed, references: [imported], generated: ["noVoice"], generateStepMs: 500 });
   await openReference(page, "Pôr do Sol em Óculos");
   await page.getByRole("button", { name: "Gerar automaticamente" }).click();
-  await expect(generatePanel(page).getByText("A referência atual vai para o histórico; a nova nasce experimental.")).toBeVisible();
+  await expect(generatePanel(page).getByText("A referência atual vai para o histórico; a nova nasce “a conferir”.")).toBeVisible();
   await generatePanel(page).getByRole("button", { name: "Começar" }).click();
   await expect(status(page)).toContainText(NO_VOICE_REASON);
   await expect(generatePanel(page).getByRole("button", { name: "Tentar de novo" })).toBeVisible();
   await generatePanel(page).getByRole("button", { name: "Cancelar" }).click();
-  for (const badge of ["Referência validada", "JSON", "Revisão 2"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  for (const badge of ["Referência validada", "JSON"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
 
   // Cancel in the middle.
   await page.getByRole("button", { name: "Gerar automaticamente" }).click();
@@ -271,7 +271,7 @@ test("Alinhar: proposta com prévia, Descartar não salva, confiança baixa não
     ],
   });
   await openReference(page, "Pôr do Sol em Óculos");
-  const slider = page.getByRole("slider", { name: "Offset das notas" });
+  const slider = page.getByRole("slider", { name: "Atraso das notas" });
   await page.getByRole("button", { name: "Alinhar automaticamente" }).click();
   await expect(page.getByText(/Proposta: \+1200 ms \(confiança 92%\)\. A prévia já usa esse valor\./)).toBeVisible();
   await expect(slider).toHaveValue("1200");
@@ -289,8 +289,8 @@ test("Alinhar: proposta com prévia, Descartar não salva, confiança baixa não
   await page.getByRole("button", { name: "Alinhar automaticamente" }).click();
   await expect(page.getByText(/Proposta: -350 ms \(confiança 75%\)/)).toBeVisible();
   await page.getByRole("button", { name: "Aplicar" }).click();
-  await expect(page.getByText("Offset aplicado. Confira e valide de novo.")).toBeVisible();
-  for (const badge of ["Referência experimental", "MIDI", "Revisão 3"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  await expect(page.getByText("Atraso aplicado. Confira e valide de novo.")).toBeVisible();
+  for (const badge of ["Referência a conferir", "MIDI"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
   await expect(slider).toHaveValue("-350");
   expect(await uploads(page)).toHaveLength(1);
   expect(pageErrors).toEqual([]);

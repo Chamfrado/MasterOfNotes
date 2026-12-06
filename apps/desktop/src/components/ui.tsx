@@ -222,6 +222,15 @@ export function ErrorState({ error, onRetry, title = "Algo deu errado" }: { erro
 
 // ---------- Dialog ----------
 /** Native modal <dialog>: focus trap, Esc and inert background come from the platform. */
+/**
+ * A11Y-402/403: the focused element went away (removed, or left inside a closed dialog) and the browser fell back to
+ * <body>: whoever replaced it may take the keyboard. A user already focused elsewhere is left alone.
+ */
+export function focusLost() {
+  const a = document.activeElement as HTMLElement | null;
+  return !a || a === document.body || !a.isConnected || a.closest("dialog:not([open])") != null;
+}
+
 export function Dialog({
   open,
   onClose,
