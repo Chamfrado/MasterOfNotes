@@ -14,7 +14,7 @@ O player mostra *"Este vídeo não pode ser reproduzido (formato ou codec não s
 
 ### Uma música não aparece na Biblioteca
 
-- O app só lista **MP4, MKV, WEBM, MOV e AVI**. Arquivos de áudio (MP3, WAV…) não entram.
+- O app só lista **MP4, MKV, WEBM, MOV e AVI**. Arquivos de áudio (MP3, WAV…) não entram. Se nenhum vídeo da pasta serve, a Biblioteca diz *"A pasta não tem vídeos compatíveis. Formatos aceitos: MP4, MKV, WEBM, MOV e AVI."*
 - O arquivo está numa **subpasta**? Ligue **Procurar também nas subpastas** em [Ajustes](10-ajustes-e-modo-tv.md) e clique em **Atualizar** na Biblioteca.
 - Você acabou de copiar o arquivo? Clique em **Atualizar**.
 - O arquivo foi tirado da pasta? Músicas que somem da pasta saem da lista, mas o histórico delas fica guardado e volta se o arquivo voltar.
@@ -145,6 +145,10 @@ Marque antes **Li e aceito os termos da fonte; o modelo é de terceiros e o uso 
 
 Leva cerca de 2,5 minutos para uma música de 4 minutos num processador de notebook recente, e mais em computadores mais lentos ou ocupados. Fique na tela da referência até terminar: sair dela cancela a geração. Para desistir, clique em **Cancelar**.
 
+### "Não foi possível tocar o vídeo desta música."
+
+O vídeo não tocou na tela da referência. É o mesmo caso do player: veja [O vídeo não toca](#o-vídeo-não-toca--aparece-formato-incompatível), inclusive o caso do disco externo desconectado.
+
 ### Gerar automaticamente parou com um erro
 
 As mesmas mensagens podem aparecer no preparo das [músicas do YouTube](15-musicas-do-youtube.md) e em **Preparar voz guia**, que também separam a voz.
@@ -156,6 +160,8 @@ As mesmas mensagens podem aparecer no preparo das [músicas do YouTube](15-music
 | *"Não foi possível separar a voz desta música. Tente de novo."* | Tente de novo. Se continuar, prepare a referência de outro jeito: [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou [importe um arquivo (MIDI ou UltraStar)](05-referencia-melodica.md#importar). |
 | *"Não foi possível ler o áudio deste vídeo. Tente de novo; se continuar, converta o vídeo para MP4 (H.264 e AAC)."* | Converta o vídeo e coloque o arquivo convertido na pasta da biblioteca (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)). |
 | *"Música longa demais para a análise automática (máximo 20 minutos)."* | O app só gera a referência de músicas de até 20 minutos. Use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo. |
+| *"Não foi possível ler o áudio deste vídeo. O arquivo pode não ter som ou usar um formato de áudio não suportado."* | O app não conseguiu tirar o áudio do vídeo. Converta para MP4 com vídeo H.264 e áudio AAC (veja [Formatos de vídeo](03-biblioteca.md#formatos-de-vídeo)). |
+| *"Não foi possível ler o vídeo (HTTP …)."* | O arquivo não pôde ser lido. Confira se o disco dele está conectado e clique em **Atualizar** na Biblioteca. |
 | *"O áudio desta música não está mais carregado. Tente de novo."* | Clique em **Gerar automaticamente** de novo, sem sair da tela da referência. |
 | *"Já existe uma referência sendo gerada. Aguarde ou cancele."* | O app gera uma referência por vez. Espere a outra terminar ou cancele-a na tela dela. |
 | *"O disco está cheio. Libere espaço e tente de novo."* | Veja [O disco está cheio](#o-disco-está-cheio-libere-espaço-e-tente-de-novo). |
@@ -166,7 +172,7 @@ O app detectou menos de 3 notas. Confira se o microfone certo está escolhido e 
 
 ### A música não aparece para escolher na Festa, no Duelo ou no Desafio
 
-Esses modos só mostram músicas com **referência validada** e que tocam neste computador. Valide a referência da música. Se a referência de uma música escolhida deixar de estar validada antes de a partida ser criada, aparece *"… ainda não tem referência melódica validada; ela é necessária para pontuação competitiva."*, com o nome da música no começo Valide a referência dela ou escolha outra música. Veja [Modos de jogo](08-modos-de-jogo.md).
+Esses modos só mostram músicas com **referência validada** e que tocam neste computador. Valide a referência da música. Sem nenhuma música assim, a lista diz *"Nenhuma música disponível para este modo."* Se a referência de uma música escolhida deixar de estar validada antes de a partida ser criada, aparece *"… ainda não tem referência melódica validada; ela é necessária para pontuação competitiva."*, com o nome da música no começo Valide a referência dela ou escolha outra música. Veja [Modos de jogo](08-modos-de-jogo.md).
 
 ### Minha nota não aparece no ranking
 
@@ -302,6 +308,10 @@ Confira, nesta ordem:
 
 Abra a **Segurança do Windows**, entre em **Firewall e proteção de rede** e escolha a opção de **permitir um aplicativo pelo firewall**. Libere a edição das configurações, encontre o Master Of Notes na lista e deixe marcada só a coluna de redes **privadas**, desmarcando a de redes **públicas**. Os nomes exatos variam um pouco conforme a versão do Windows.
 
+### O celular mostra "Escaneie o QR code da tela Fila do computador para entrar."
+
+A página foi aberta sem o código de acesso (por exemplo, pelo endereço digitado sem o final, ou por um favorito antigo). Leia o QR code do cartão **Celular** da Fila, ou digite o endereço completo que aparece embaixo dele.
+
 ### "Nenhuma rede local encontrada. Conecte o computador ao mesmo Wi-Fi dos celulares."
 
 O computador não está ligado a nenhuma rede (ou só a um cabo sem rede local). Conecte-o ao Wi-Fi que os celulares vão usar e ligue o acesso pelo celular de novo.
@@ -388,7 +398,11 @@ O reconhecimento da letra na voz falhou (em **Gerar da voz** ou no preparo de um
 
 ### "Instale o modelo de reconhecimento de fala em Ajustes → Pontuação pela letra."
 
-**Gerar da voz** precisa do modelo de fala. Instale-o em [Ajustes → Pontuação pela letra](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala) e tente de novo.
+Na seção Letra, o aviso é *"Instale o modelo de reconhecimento de fala para gerar a letra da voz."*, e o app abre Ajustes. **Gerar da voz** precisa do modelo de fala. Instale-o em [Ajustes → Pontuação pela letra](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala) e tente de novo.
+
+### "Instale um modelo de separação de voz para gerar a letra da voz."
+
+**Gerar da voz** também separa a voz da música antes de reconhecer as palavras. O app abre **Ajustes → Referência automática**: instale o [modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação) e tente de novo.
 
 ### "Não foi possível carregar o modelo de reconhecimento de fala."
 
@@ -415,6 +429,10 @@ Músicas que você já tinha antes desta versão, ou que ainda não passaram por
 ### "O vídeo de origem não está mais disponível no YouTube."
 
 Para preparar a voz guia de uma música do YouTube, o app precisa baixar o vídeo de novo. Se o vídeo saiu do ar, não há como: essa música fica sem voz guia. O vídeo que você já baixou continua tocando normalmente.
+
+### "A voz guia não pôde tocar neste computador."
+
+O arquivo da voz guia não tocou, e a mensagem aparece no lugar do controle **Voz guia**. A música toca normalmente, sem a voz guia. Apague a voz guia na página da música e use **Preparar voz guia** de novo.
 
 ### "Não deu para alinhar o clipe com o vídeo de karaokê: a voz guia não foi gravada."
 
@@ -469,6 +487,10 @@ Você clicou em **Cantar** enquanto a TV toca outra música. A TV canta uma mús
 ### A TV mostra "Aguardando o notebook para começar."
 
 A primeira música da noite começa pelo notebook. Na **Fila**, clique em **Cantar** na música da vez. Depois dela, as próximas começam sozinhas, depois de uma contagem de 10 segundos.
+
+### "A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas."
+
+Uma geração ou preparo pesado (gerar a referência, a letra da voz ou a voz guia) estava rodando no notebook quando a TV começou uma música. O app cancela para não atrapalhar quem canta. Nada se perde: repita quando a TV estiver entre músicas.
 
 ### "A tela da TV foi fechada; a música foi interrompida."
 
