@@ -50,6 +50,15 @@ pub fn run() {
     }
     let updater = updater_pubkey(&context).is_some();
     let mut builder = tauri::Builder::default()
+        // First plugin (the plugin's own rule): a second launch exits here, before setup runs
+        // `resume` (which would delete the running instance's downloads and re-run its job).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+        }))
         .plugin(
             // The plugin's default (40 KB, KeepOne) deletes the whole log at each rotation:
             // a night's history was gone in minutes. Now at most 1 MB + 3 rotated files.
