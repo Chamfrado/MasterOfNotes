@@ -2,6 +2,9 @@
 
 [← Problemas e FAQ](13-problemas-e-faq.md) · [Índice](README.md) · [Próximo: Músicas do YouTube →](15-musicas-do-youtube.md)
 
+<a id="a-conferir"></a>
+**A conferir** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido (selo **Referência a conferir**). Apresentações com ela são treino. Veja [Referência melódica](05-referencia-melodica.md#validar).
+
 **Afinação** — O quanto a nota que você canta é igual à nota da melodia. Vale 65% da nota final. Veja [Como a pontuação funciona](07-pontuacao.md#afinação-e-os-cents).
 
 **Anônimo** — Nome que aparece no ranking quando ninguém escolheu um cantor (ao cantar pela Biblioteca, por exemplo).
@@ -24,7 +27,7 @@
 
 **Dificuldade** — Fácil, Normal ou Difícil: quanto a afinação pode desviar e ainda contar como acerto. O ranking é separado por dificuldade.
 
-**Experimental** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido. Apresentações com ela são treino. Uma letra que não foi colada ou editada por você também nasce experimental, até você validá-la.
+**Experimental** — Letra ainda não conferida por você (selo **Experimental** na seção Letra): uma letra que não foi colada ou editada por você nasce experimental, até você validá-la. Para a referência melódica, o mesmo estado se chama [a conferir](#a-conferir).
 
 **Extraída** — Referência melódica criada com [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo): o app separou a voz do vídeo e anotou as notas. Pode ter erros; revise antes de validar.
 

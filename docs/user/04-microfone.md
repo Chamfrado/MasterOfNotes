@@ -67,6 +67,8 @@ Entre você cantar e o app ouvir, e entre o vídeo tocar e o som sair, existe um
 3. Vão tocar **8 cliques**. **Bata uma palma junto com cada clique**, perto do microfone.
 4. Ao final, o app mostra o atraso medido e salva o ajuste sozinho.
 
+A medição toca os cliques junto com uma música da biblioteca (qualquer uma). Com a biblioteca vazia, o botão fica desativado e aparece *"A medição precisa de uma música na biblioteca (qualquer uma): adicione músicas primeiro."*, com o botão **Abrir biblioteca**.
+
 ![Resultado da medição: Latência medida: 142 ms (variação ±9 ms, 8 de 8 palmas). Ajuste salvo.](media/microfone-latencia-auto.png)
 
 *Valores ilustrativos.*
@@ -81,7 +83,7 @@ Se não der certo, o ajuste anterior é mantido e aparece o motivo:
 | *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a sonda.* | Repita, batendo as palmas no tempo dos cliques. |
 | *Sonda curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
 
-> **Trocou a saída de som?** A latência depende de por onde o som sai. Se você passar a tocar o som pela TV (HDMI), por uma caixa Bluetooth ou de volta pelo notebook, meça de novo. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-o-teste-de-latência).
+> **Trocou a saída de som?** A latência depende de por onde o som sai. Se você passar a tocar o som pela TV (HDMI), por uma caixa Bluetooth ou de volta pelo notebook, meça de novo. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-a-medição-da-latência).
 
 ### Ajustar à mão
 
@@ -95,7 +97,10 @@ Para uma apresentação **valer ranking**, o microfone **não pode captar a mús
 2. Clique em **Fazer teste** (ou **Testar de novo**).
 3. O app toca **10 segundos** de uma música da sua biblioteca, no volume atual. **Fique em silêncio.**
 
-O teste usa uma música que tenha referência melódica (de preferência validada). Se nenhuma tiver, aparece *"Importe uma referência melódica em alguma música da biblioteca para fazer o teste."* Veja [Referência melódica](05-referencia-melodica.md).
+O teste usa uma música que tenha referência melódica (de preferência validada). Se faltar, o app diz o quê e leva até lá:
+
+- biblioteca vazia: *"O teste toca uma música da biblioteca: adicione músicas primeiro."* e o botão **Abrir biblioteca**;
+- nenhuma música com referência: *"O teste toca uma música com referência melódica: prepare a referência de uma música primeiro."* e o botão **Preparar referência**, que abre a Biblioteca para você escolher a música. Veja [Referência melódica](05-referencia-melodica.md).
 
 | Selo | Significa |
 |---|---|

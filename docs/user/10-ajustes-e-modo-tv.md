@@ -18,6 +18,7 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
   - **Seguir o sistema** (padrão): segue a opção de animações do Windows (*Configurações → Acessibilidade → Efeitos visuais → Efeitos de animação*).
   - **Sempre reduzir** ou **Nunca reduzir**: ignora o Windows.
 
+<!-- Recapturar media/modo-tv.png: a tela Início agora tem a Preparação em três passos (T-022-05, UX-01). -->
 ![Tela Início com o Texto grande ligado: menu, título e botões bem maiores.](media/modo-tv.png)
 
 ## Biblioteca
@@ -31,7 +32,14 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 ## Referência automática
 
-Aqui você instala o **modelo de separação** usado por **Gerar automaticamente**. A lista mostra os modelos aceitos, com nome, tamanho, licença, arquivo e SHA-256, e os botões **Abrir página do projeto** (leia antes de baixar) e **Baixar o arquivo do modelo**. O app não baixa o modelo: o download acontece no seu navegador. Depois você marca **Li e aceito os termos da fonte…** e clica em **Escolher arquivo baixado…**. Com o modelo instalado, aparecem a data da instalação e o botão **Remover**. Veja [Instalar o modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), com o aviso sobre a licença.
+Aqui você instala o **modelo de separação** usado por **Gerar automaticamente**. O app não baixa o modelo: o download acontece no seu navegador. A instalação vem em quatro passos numerados:
+
+1. **Leia a página do projeto (créditos e termos).** Mostra o nome, o tamanho e a licença do modelo, os **Detalhes técnicos** (arquivo e SHA-256) e o botão **Abrir página do projeto**.
+2. **Baixe o arquivo do modelo pelo navegador.** Botão **Baixar o arquivo do modelo**.
+3. **Aceite os termos.** Marque **Li e aceito os termos da fonte…**.
+4. **Escolha o arquivo baixado.** Botão **Escolher arquivo baixado…**. Enquanto o app confere o arquivo, aparece **Conferindo o arquivo…**.
+
+Com o modelo instalado, aparecem o nome, a data da instalação e o botão **Remover**. Veja [Instalar o modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), com o aviso sobre a licença.
 
 ## Pontuação pela letra
 

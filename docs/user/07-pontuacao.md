@@ -50,7 +50,7 @@ Para cada nota, o app procura o momento em que você **começou a cantá-la afin
 - **300 ms** ou mais: ritmo zero;
 - entre os dois: parcial.
 
-O ritmo só conta nas notas que você cantou afinado. Entrar na hora certa cantando a nota errada não ganha ponto de ritmo.
+O ritmo só conta nas notas que você cantou afinado. Entrar na hora certa cantando a nota errada não ganha ponto de ritmo. A exceção é cantar a música inteira no mesmo tom errado: veja [Outra tonalidade](#regras-que-muita-gente-pergunta).
 
 Notas muito curtas (menos de 0,12 segundo, comuns em trechos rápidos) aceitam um pequeno atraso extra, de até 30 ms, porque nelas qualquer atraso pesa muito.
 
@@ -67,14 +67,14 @@ Mede quanto de cada nota você **segurou afinado do começo ao fim**. Parar no m
 ## Regras que muita gente pergunta
 
 - **Uma oitava acima ou abaixo vale igual.** Homens, mulheres e crianças cantam a mesma melodia em alturas diferentes. Cantar a nota uma oitava (ou duas) acima ou abaixo conta como afinado, sem bônus nem desconto.
-- **Outra tonalidade não vale.** Se a referência está em um tom e você canta tudo em outro (que não seja oitava), é desafinação.
+- **Outra tonalidade custa na afinação, uma vez só.** Se você canta a música inteira num tom diferente da referência (que não seja oitava), é desafinação, e a afinação cai. Mas o app percebe que você seguiu a melodia no seu tom e mede o ritmo e a sustentação nesse tom, para não cobrar o mesmo erro três vezes. No **Normal**, quem canta bem mas leva a música inteira meio tom acima ou abaixo fica perto de 50. Um tom inteiro de diferença zera a afinação, e a nota fica perto de 0. Isso vale só para um desvio **constante**: errar notas soltas continua tirando ritmo e sustentação dessas notas.
 - **Cantar mais alto não aumenta a nota.** O volume da voz não entra em nenhuma conta. Ele só precisa ser suficiente para o app ouvir você acima do ruído do ambiente (veja [Calibração de ruído](04-microfone.md#3-calibração-de-ruído)).
 - **Trechos sem canto não contam.** Introdução, solos e pausas previstas na melodia não tiram nem dão pontos.
 - **Nota que você não canta conta zero.** Não dá para tirar nota alta cantando só um pedaço da música: cada nota da referência entra na conta, cantada ou não.
 - **Vibrato não é desafinação.** O vibrato é aquela oscilação natural da voz numa nota longa. O app compara a altura média da sua voz ao longo de cada oscilação (cerca de 0,2 segundo), e não cada instante isolado, então um vibrato centrado na nota não tira pontos. Nos testes, um vibrato de até ¾ de semitom para cada lado teve nota praticamente cheia. Enfeites curtos entre notas também são absorvidos. Já cantar a nota toda acima ou abaixo continua contando como desafinação.
 - **Oscilar em volta da nota não é acertá-la.** Um vibrato largo demais (bem mais que meio tom para cada lado), um trinado ou uma voz que treme de um lado para o outro sem parar na nota conta como desafinação.
 - **Gesto de estilo não é erro.** Deixar a voz cair no fim da nota, subir e voltar, ou chegar à nota deslizando de baixo são movimentos únicos de interpretação e tiram poucos pontos. Um enfeite aqui e ali quase não pesa; repetir um gesto grande em todas as notas (por exemplo, deixar a voz cair bastante no fim de cada uma) custa alguns pontos, porque nesses trechos você não está na nota.
-- **A pontuação parcial**, mostrada durante a música, considera só as notas que já terminaram.
+- **A pontuação parcial**, mostrada durante a música, considera só as notas que já terminaram. A nota final pode sair um pouco acima da última parcial. Isso acontece porque, só no fim, o app desconta o pequeno atraso do próprio sistema (até 40 ms) e, se você cantou a música inteira em outro tom, mede o ritmo e a sustentação no seu tom.
 - **Falha no áudio não é silêncio.** Se o computador perder pedacinhos do som do microfone (por exemplo, um cabo USB com mau contato), esses pedaços não contam contra você. Mas se faltar mais de 5% do áudio da música, a apresentação vira treino, porque a nota não seria confiável.
 
 ## Pontuar também pela letra
