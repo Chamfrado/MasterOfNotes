@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use scoring_engine::Note;
 use serde::Serialize;
-use song_analysis::{AnalysisError, KnownModel, NO_VOICE_DB, Separator};
+use song_analysis::{AnalysisError, KnownModel, Separator};
 
 const SAMPLE_RATE: u32 = 44_100;
 
@@ -37,7 +37,7 @@ pub enum Prepared {
         /// (SPEC-018 R4) before dropping it. Never written anywhere.
         vocals: Vec<f32>,
     },
-    /// Voice below [`NO_VOICE_DB`]: a karaoke video (R4).
+    /// Voice below [`song_analysis::NO_VOICE_DB`]: a karaoke video (R4).
     NoVoice { voice_level_db: f32 },
 }
 
@@ -124,11 +124,6 @@ pub(crate) fn separate(
     )
 }
 
-/// NaN never counts as voice (same rule as `analysis::generate_reference`).
-fn has_voice(voice_level_db: f32) -> bool {
-    voice_level_db >= NO_VOICE_DB
-}
-
 fn check(cancel: &AtomicBool) -> Result<(), AnalysisError> {
     if cancel.load(Ordering::SeqCst) {
         return Err(AnalysisError::Cancelled);
@@ -145,7 +140,7 @@ fn from_vocals(
     cancel: &AtomicBool,
 ) -> Result<Prepared, AnalysisError> {
     let voice_level_db = song_analysis::voice_level_db(&vocals, mono);
-    if !has_voice(voice_level_db) {
+    if crate::analysis::no_voice(voice_level_db) {
         return Ok(Prepared::NoVoice { voice_level_db });
     }
     progress(JobStage::Transcribe, 0.0);
@@ -170,7 +165,7 @@ fn clip_from_vocals(
     cancel: &AtomicBool,
 ) -> Result<Option<ClipReference>, AnalysisError> {
     let voice_level_db = song_analysis::voice_level_db(&vocals, clip);
-    if !has_voice(voice_level_db) {
+    if crate::analysis::no_voice(voice_level_db) {
         return Ok(None);
     }
     progress(JobStage::Transcribe, 0.0);
@@ -196,6 +191,7 @@ fn clip_from_vocals(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use song_analysis::NO_VOICE_DB;
     use std::f64::consts::TAU;
 
     const SR: usize = SAMPLE_RATE as usize;
@@ -371,7 +367,6 @@ mod tests {
             matches!(p, Prepared::NoVoice { voice_level_db } if voice_level_db < NO_VOICE_DB),
             "{p:?}"
         );
-        assert!(!has_voice(f32::NAN));
         let r = clip_from_vocals(residue, &acc, &acc, &mut progress, &cancel).unwrap();
         assert_eq!(r, None, "clip without voice");
     }

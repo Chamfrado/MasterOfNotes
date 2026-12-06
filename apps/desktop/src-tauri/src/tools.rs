@@ -431,9 +431,11 @@ fn finish_install(
 }
 
 fn write_setting(conn: &mut Connection, value: Option<&InstalledTools>) -> AppResult<()> {
-    let mut patch = serde_json::Map::new();
-    patch.insert("youtubeTools".into(), serde_json::to_value(value)?);
-    settings::write(conn, patch)?;
+    let value = serde_json::to_value(value)?;
+    settings::write(
+        conn,
+        serde_json::Map::from_iter([("youtubeTools".into(), value)]),
+    )?;
     Ok(())
 }
 
