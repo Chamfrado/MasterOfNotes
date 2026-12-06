@@ -147,7 +147,9 @@ fn yt_error(what: &str, e: ProcError) -> AppError {
         "Sign in to confirm you",
         "Unsupported URL",
     ];
-    if UNAVAILABLE.iter().any(|p| tail.contains(p)) {
+    if crate::tools::out_of_space(tail) {
+        AppError::new("disk_full", crate::error::DISK_FULL)
+    } else if UNAVAILABLE.iter().any(|p| tail.contains(p)) {
         AppError::new(
             "video_unavailable",
             "Este vídeo não está disponível (privado, removido ou com restrição de idade ou região).",
@@ -840,6 +842,20 @@ fn move_into(file: &Path, dest: &Path) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yt_dlp_out_of_space_is_a_full_disk() {
+        let e = yt_error(
+            "download",
+            ProcError::Failed(
+                "ERROR: unable to write data: [Errno 28] No space left on device".into(),
+            ),
+        );
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            ("disk_full", crate::error::DISK_FULL)
+        );
+    }
 
     #[test]
     fn yt_dlp_prints_paths_in_utf8() {

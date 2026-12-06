@@ -296,13 +296,29 @@ pub async fn download_capped(
         log::warn!("download {url} failed: {e}");
         download_failed()
     };
-    let mut resp = client
+    let resp = client
         .get(url)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(net)?;
     let mut file = std::fs::File::create(dest)?;
+    write_capped(resp, url, size, &mut file, progress).await
+}
+
+/// The body into `out`, at most `size` bytes. A write error (disk full) is returned as is;
+/// the caller deletes its staging folder.
+async fn write_capped(
+    mut resp: reqwest::Response,
+    url: &str,
+    size: u64,
+    file: &mut impl Write,
+    progress: &(dyn Fn(f32) + Sync),
+) -> AppResult<()> {
+    let net = |e: reqwest::Error| {
+        log::warn!("download {url} failed: {e}");
+        download_failed()
+    };
     let mut got = 0u64;
     let mut last = -1f32;
     while let Some(chunk) = resp.chunk().await.map_err(net)? {
@@ -802,10 +818,27 @@ const SAMPLE_RATE: usize = 44_100;
 const MAX_FRAMES: usize = 20 * 60 * SAMPLE_RATE;
 const FFMPEG_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
+/// yt-dlp and ffmpeg only say "disk full" in their stderr.
+pub fn out_of_space(tail: &str) -> bool {
+    [
+        "No space left on device",
+        "Errno 28",
+        "There is not enough space on the disk",
+    ]
+    .iter()
+    .any(|p| tail.contains(p))
+}
+
 fn analysis_failed(what: &str, e: &ProcError) -> AppError {
     log::warn!("ffmpeg {what} failed: {e:?}");
     match e {
         ProcError::Cancelled => AppError::new("cancelled", "Operação cancelada."),
+        ProcError::Failed(tail) if out_of_space(tail) => {
+            AppError::new("disk_full", crate::error::DISK_FULL)
+        }
+        ProcError::Io(io) if io.kind() == std::io::ErrorKind::StorageFull => {
+            AppError::new("disk_full", crate::error::DISK_FULL)
+        }
         ProcError::Io(io) if io.kind() == std::io::ErrorKind::FileTooLarge => AppError::new(
             "analysis_failed",
             "A música passa de 20 minutos; o preparo automático aceita até 20.",
@@ -948,6 +981,56 @@ mod tests {
             accepted_ms: 1,
             yt_dlp_sha256: None,
         }
+    }
+
+    #[test]
+    fn a_full_disk_during_a_download_says_so() {
+        struct Full(usize);
+        impl Write for Full {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                if self.0 < b.len() {
+                    return Err(std::io::Error::from(std::io::ErrorKind::StorageFull));
+                }
+                self.0 -= b.len();
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let body = vec![7u8; 64 * 1024];
+        let base = test_http::serve(vec![("/f", body.clone())], 1);
+        let err = tauri::async_runtime::block_on(async {
+            let resp = test_http::client()
+                .get(format!("{base}/f"))
+                .send()
+                .await
+                .unwrap();
+            write_capped(resp, "f", body.len() as u64, &mut Full(1000), &|_| {}).await
+        })
+        .unwrap_err();
+        assert_eq!(
+            (err.code, err.message.as_str()),
+            ("disk_full", crate::error::DISK_FULL)
+        );
+    }
+
+    #[test]
+    fn ffmpeg_out_of_space_is_a_full_disk() {
+        let full = analysis_failed(
+            "remux",
+            &ProcError::Failed("av_interleaved_write_frame(): No space left on device".into()),
+        );
+        assert_eq!(full.code, "disk_full");
+        let windows = analysis_failed(
+            "decode",
+            &ProcError::Failed(
+                "Error writing trailer: There is not enough space on the disk.".into(),
+            ),
+        );
+        assert_eq!(windows.code, "disk_full");
+        let other = analysis_failed("decode", &ProcError::Failed("Invalid data found".into()));
+        assert_eq!(other.code, "analysis_failed");
     }
 
     #[test]
