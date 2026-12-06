@@ -15,7 +15,7 @@ use scoring_engine::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Webview};
 
 use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
@@ -236,10 +236,41 @@ pub struct RunContext {
     pub lyrics: Option<LyricsRun>,
 }
 
-struct Running {
+/// `P` is generic only so the ownership rules can be tested without a microphone.
+struct Running<P = LivePerformance> {
+    /// Label of the webview that started the run (QA Q1): only it may sync, finish or abort.
+    owner: String,
     generation: u64,
-    perf: LivePerformance,
+    perf: P,
     ctx: RunContext,
+}
+
+/// QA Q1, start: a run of another window keeps the microphone (`busy`); a forgotten run of
+/// the same window is handed back to be dropped (replaced).
+fn claim<P>(slot: &mut Option<Running<P>>, owner: &str) -> AppResult<Option<Running<P>>> {
+    match slot {
+        Some(r) if r.owner != owner => Err(AppError::new(
+            "busy",
+            "A outra tela está usando o microfone.",
+        )),
+        _ => Ok(slot.take()),
+    }
+}
+
+/// QA Q1, sync/finish: the caller's own run, or `no_performance`.
+fn mine<'a, P>(slot: &'a Option<Running<P>>, owner: &str) -> AppResult<&'a Running<P>> {
+    slot.as_ref()
+        .filter(|r| r.owner == owner)
+        .ok_or_else(not_running)
+}
+
+/// QA Q1, abort: takes the caller's own run (`None` when the slot is empty); another
+/// window's run stays and the answer is `no_performance`.
+fn abort_mine<P>(slot: &mut Option<Running<P>>, owner: &str) -> AppResult<Option<Running<P>>> {
+    match slot {
+        Some(r) if r.owner != owner => Err(not_running()),
+        _ => Ok(slot.take()),
+    }
 }
 
 /// The single live performance. Drop of `LivePerformance` = abort.
@@ -251,6 +282,10 @@ pub struct LiveState {
     recognizer: Mutex<Option<(String, Box<dyn Transcriber>)>>,
     /// Set by `abort_performance`: cancels a lyrics analysis in progress.
     cancel_lyrics: AtomicBool,
+    /// Owner of the last end-of-song lyrics analysis: only it may cancel it (QA Q1).
+    /// ponytail: one cancel flag for all analyses; two overlapping analyses of different
+    /// windows would share it (the recognizer runs one at a time anyway).
+    lyrics_owner: Mutex<String>,
     /// The singer comes first (T-018-16b): on while the end-of-song analysis wants or holds
     /// the recognizer; a background recognition (queue job) stops when it sees it.
     preempt: AtomicBool,
@@ -891,13 +926,17 @@ fn finish_lyrics(
 #[tauri::command]
 pub async fn start_performance(
     app: AppHandle,
+    webview: Webview,
     args: StartPerformance,
     on_tick: Channel<LiveTick>,
 ) -> AppResult<PerformanceStarted> {
+    let owner = webview.label().to_owned();
     blocking(move || {
         let live = app.state::<LiveState>();
-        // One microphone user at a time: replaces a forgotten run and the meter.
-        running(&live).take();
+        // One microphone user at a time: replaces a forgotten run of this window and the
+        // meter; another window's run is left alone (QA Q1).
+        let forgotten = claim(&mut running(&live), &owner)?;
+        drop(forgotten); // joins the audio thread outside the lock
         app.state::<MicMonitor>().stop();
         // Installed = the setting names a known model and all its files are there.
         let installed = speech_model::installed_dir(&app)?;
@@ -908,11 +947,17 @@ pub async fn start_performance(
             let _ = on_tick.send(t); // UI gone: the run continues until finish/abort
         })?;
         let generation = live.generation.fetch_add(1, Ordering::Relaxed) + 1;
-        *running(&live) = Some(Running {
-            generation,
-            perf,
-            ctx,
-        });
+        {
+            let mut slot = running(&live);
+            // Another window may have started while the microphone was opening.
+            claim(&mut slot, &owner)?;
+            *slot = Some(Running {
+                owner,
+                generation,
+                perf,
+                ctx,
+            });
+        }
         spawn_error_watch(app.clone(), move |app| {
             let live = app.state::<LiveState>();
             let mut slot = running(&live);
@@ -930,28 +975,30 @@ pub async fn start_performance(
 #[tauri::command]
 pub async fn sync_performance(
     live: State<'_, LiveState>,
+    webview: Webview,
     video_time_s: f64,
     playing: bool,
     seeked: bool,
     guide: bool,
 ) -> AppResult<()> {
-    match running(&live).as_ref() {
-        Some(r) => {
-            r.perf.sync(video_time_s, playing, seeked, guide);
-            Ok(())
-        }
-        None => Err(not_running()),
-    }
+    mine(&running(&live), webview.label())?
+        .perf
+        .sync(video_time_s, playing, seeked, guide);
+    Ok(())
 }
 
 /// Takes the run to finish. A lyrics run raises `preempt` first, under the same lock
 /// (QA N6): `lyrics_busy` never reads false between the run leaving `running` and the
 /// end-of-song analysis, so a queue job cannot start recognizing during `perf.finish`.
-fn take_for_finish(live: &LiveState) -> AppResult<(Running, Option<Preempt<'_>>)> {
+fn take_for_finish<'a>(
+    live: &'a LiveState,
+    owner: &str,
+) -> AppResult<(Running, Option<Preempt<'a>>)> {
     let mut slot = running(live);
-    let first = slot
-        .as_ref()
-        .is_some_and(|r| r.ctx.lyrics.is_some())
+    let first = mine(&slot, owner)?
+        .ctx
+        .lyrics
+        .is_some()
         .then(|| Preempt::raise(&live.preempt));
     Ok((slot.take().ok_or_else(not_running)?, first))
 }
@@ -961,11 +1008,14 @@ fn take_for_finish(live: &LiveState) -> AppResult<(Running, Option<Preempt<'_>>)
 #[tauri::command]
 pub async fn finish_performance(
     app: AppHandle,
+    webview: Webview,
     on_lyrics_progress: Channel<f32>,
 ) -> AppResult<PerformanceOutcome> {
+    let owner = webview.label().to_owned();
     blocking(move || {
         let live = app.state::<LiveState>();
-        let (r, _first) = take_for_finish(&live)?;
+        let (r, _first) = take_for_finish(&live, &owner)?;
+        *lock(&live.lyrics_owner) = owner;
         live.cancel_lyrics.store(false, Ordering::Relaxed);
         let mut summary = r.perf.finish();
         finish_lyrics(
@@ -991,13 +1041,22 @@ pub async fn finish_performance(
 }
 
 #[tauri::command]
-pub async fn abort_performance(app: AppHandle) -> AppResult<()> {
+pub async fn abort_performance(app: AppHandle, webview: Webview) -> AppResult<()> {
+    abort_owned_by(app, webview.label().to_owned()).await
+}
+
+/// Aborts `owner`'s run and cancels its lyrics analysis in progress (the run is then saved
+/// as pitch only). Another window's run or analysis is left alone (QA Q1/Q2); with the
+/// slot empty it is a no-op.
+pub async fn abort_owned_by(app: AppHandle, owner: String) -> AppResult<()> {
     // Dropping the capture joins the audio thread (43–500 ms): keep it off the async workers.
     blocking(move || {
         let live = app.state::<LiveState>();
-        // Also cancels a lyrics analysis in progress (the run is then saved as pitch only).
-        live.cancel_lyrics.store(true, Ordering::Relaxed);
-        running(&live).take();
+        if *lock(&live.lyrics_owner) == owner {
+            live.cancel_lyrics.store(true, Ordering::Relaxed);
+        }
+        let mine = abort_mine(&mut running(&live), &owner)?;
+        drop(mine);
         Ok(())
     })
     .await
@@ -2360,5 +2419,57 @@ mod tests {
             matches!(cancelled, Err(TranscribeError::Cancelled)),
             "{cancelled:?}"
         );
+    }
+
+    /// QA Q1/Q2: the run belongs to the window that started it.
+    #[test]
+    fn a_run_is_owned_by_the_window_that_started_it() {
+        let run = |owner: &str, generation| Running {
+            owner: owner.to_owned(),
+            generation,
+            perf: (),
+            ctx: RunContext {
+                song_id: "s1".into(),
+                round_id: Some(1),
+                participant_id: None,
+                reference: None,
+                difficulty: Difficulty::Normal,
+                leak_check: None,
+                latency_probe: false,
+                reference_capture: false,
+                start_reason: None,
+                lyrics: None,
+            },
+        };
+        let mut slot = None;
+        assert!(claim(&mut slot, "tv").expect("free slot").is_none());
+        slot = Some(run("tv", 1));
+        // The notebook starts the latency probe while the TV sings: busy, TV run untouched.
+        let busy = claim(&mut slot, "main").map(|_| ()).unwrap_err();
+        assert_eq!(busy.code, "busy");
+        assert_eq!(slot.as_ref().map(|r| r.generation), Some(1));
+        // The notebook cannot sync, finish or abort the TV run.
+        assert_eq!(
+            mine(&slot, "main").err().map(|e| e.code),
+            Some("no_performance")
+        );
+        assert_eq!(
+            abort_mine(&mut slot, "main").err().map(|e| e.code),
+            Some("no_performance")
+        );
+        assert!(mine(&slot, "tv").is_ok());
+        // Same window: a forgotten run is replaced.
+        assert_eq!(
+            claim(&mut slot, "tv")
+                .expect("own run")
+                .map(|r| r.generation),
+            Some(1)
+        );
+        // Q2: the TV closing aborts only a TV run.
+        slot = Some(run("main", 2));
+        assert!(abort_mine(&mut slot, "tv").is_err());
+        assert_eq!(slot.as_ref().map(|r| r.generation), Some(2));
+        assert!(abort_mine(&mut slot, "main").expect("own").is_some());
+        assert!(abort_mine(&mut slot, "main").expect("empty slot").is_none());
     }
 }

@@ -105,7 +105,8 @@ pub async fn tv_window_open(app: AppHandle) -> bool {
 }
 
 /// R2 lifecycle, from `on_window_event`: closing the main window closes the TV; the TV gone
-/// for any reason aborts the run in progress (nothing saved) and emits `tv://closed`.
+/// for any reason aborts its own run in progress (nothing saved; a run of the main window
+/// is left alone, QA Q2) and emits `tv://closed`.
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if !matches!(event, tauri::WindowEvent::Destroyed) {
         return;
@@ -121,7 +122,7 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         }
         LABEL => {
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = crate::live::abort_performance(app.clone()).await {
+                if let Err(e) = crate::live::abort_owned_by(app.clone(), LABEL.to_owned()).await {
                     log::warn!("tv window closed: abort: {e}");
                 }
                 if let Err(e) = app.emit("tv://closed", ()) {
