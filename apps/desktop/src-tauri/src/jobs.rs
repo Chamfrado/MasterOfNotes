@@ -475,7 +475,7 @@ fn downloads_dir(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("downloads"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// R2: jobs cut by closing the app go back to waiting; every temporary is deleted.

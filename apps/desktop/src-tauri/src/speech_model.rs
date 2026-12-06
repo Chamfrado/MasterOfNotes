@@ -47,7 +47,7 @@ fn speech_root(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("models").join("speech"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// The installed model's folder, when the setting and every file are there. For the

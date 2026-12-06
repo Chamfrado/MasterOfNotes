@@ -1470,7 +1470,7 @@ pub mod cmd {
         let dir = app
             .path()
             .app_data_dir()
-            .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))?
+            .map_err(crate::error::data_dir_err)?
             .join("downloads")
             .join(format!("captions-{}", now_ms()));
         let app2 = app.clone();

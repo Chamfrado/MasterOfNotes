@@ -68,12 +68,7 @@ pub fn run() {
             let db = app
                 .path()
                 .app_data_dir()
-                .map_err(|e| {
-                    error::AppError::new(
-                        "db_open_failed",
-                        format!("Pasta de dados do aplicativo indisponível: {e}"),
-                    )
-                })
+                .map_err(error::data_dir_err)
                 .and_then(|dir| {
                     std::fs::create_dir_all(&dir)?;
                     db::open(&dir.join("masterofnotes.db"))
