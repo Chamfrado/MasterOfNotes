@@ -177,6 +177,151 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    /// Throwaway minisign key for the updater smoke test (never the release key).
+    struct TestKey {
+        id: [u8; 8],
+        signer: Box<dyn rustls::sign::Signer>,
+        public: Vec<u8>,
+    }
+
+    fn b64(bytes: &[u8]) -> String {
+        const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for c in bytes.chunks(3) {
+            let n = (u32::from(c[0]) << 16)
+                | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+                | u32::from(*c.get(2).unwrap_or(&0));
+            for i in 0..4 {
+                out.push(if i <= c.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
+            }
+        }
+        out
+    }
+
+    impl TestKey {
+        fn new() -> Self {
+            let mut seed = [0u8; 32];
+            let mut id = [0u8; 8];
+            getrandom::fill(&mut seed).unwrap();
+            getrandom::fill(&mut id).unwrap();
+            // PKCS#8 v1 of an Ed25519 seed (RFC 8410).
+            let mut der = vec![
+                0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+                0x04, 0x20,
+            ];
+            der.extend_from_slice(&seed);
+            let key = rustls::crypto::ring::sign::any_eddsa_type(&der.into()).unwrap();
+            let spki = key.public_key().unwrap();
+            let public = spki.as_ref()[spki.as_ref().len() - 32..].to_vec();
+            let signer = key
+                .choose_scheme(&[rustls::SignatureScheme::ED25519])
+                .unwrap();
+            Self { id, signer, public }
+        }
+
+        /// The `pubkey` of tauri.conf.json: base64 of a minisign public key file.
+        fn pubkey(&self) -> String {
+            let raw = [b"Ed".as_slice(), &self.id, &self.public].concat();
+            b64(format!(
+                "untrusted comment: minisign public key (test)\n{}\n",
+                b64(&raw)
+            )
+            .as_bytes())
+        }
+
+        /// A minisign signature file (legacy Ed, as minisign-verify accepts) for `version`,
+        /// base64-encoded like the `.sig` the release workflow publishes.
+        fn sign(&self, data: &[u8], version: &str) -> String {
+            let sig = self.signer.sign(data).unwrap();
+            let trusted = format!("timestamp:0\tfile:package\tversion:{version}");
+            let global = self
+                .signer
+                .sign(&[sig.as_slice(), trusted.as_bytes()].concat())
+                .unwrap();
+            let raw = [b"Ed".as_slice(), &self.id, &sig].concat();
+            b64(format!(
+                "untrusted comment: signature (test)\n{}\ntrusted comment: {trusted}\n{}\n",
+                b64(&raw),
+                b64(&global)
+            )
+            .as_bytes())
+        }
+    }
+
+    /// T-022-25 smoke test: the real tauri-plugin-updater runs check → download → signature
+    /// check against a latest.json on 127.0.0.1, with a key made here. Nothing is installed:
+    /// `download` returns the bytes only after the signature passes; `install` is never called.
+    #[test]
+    fn updater_accepts_only_a_package_signed_by_the_app_key() {
+        use tauri_plugin_updater::{Error, UpdaterExt};
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+        let app_key = TestKey::new();
+        let package = b"synthetic installer bytes".to_vec();
+        let mut ctx = tauri::test::mock_context(tauri::test::noop_assets());
+        ctx.config_mut().plugins.0.insert(
+            "updater".into(),
+            serde_json::json!({"pubkey": app_key.pubkey()}),
+        );
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(ctx)
+            .unwrap();
+        // Two servers on 127.0.0.1 per case (the package, then the latest.json that points at
+        // it): check() fetches the manifest, download() the package.
+        let attempt = |signature: String| {
+            let pkg = crate::tools::test_http::serve(vec![("/package", package.clone())], 1);
+            let latest = serde_json::json!({
+                "version": "99.0.0",
+                "pub_date": "2026-12-06T00:00:00Z",
+                "platforms": {"windows-x86_64": {"url": format!("{pkg}/package"), "signature": signature}},
+            });
+            let base = crate::tools::test_http::serve(
+                vec![("/latest.json", latest.to_string().into_bytes())],
+                1,
+            );
+            tauri::async_runtime::block_on(async {
+                let update = app
+                    .updater_builder()
+                    .pubkey(app_key.pubkey())
+                    .endpoints(vec![format!("{base}/latest.json").parse().unwrap()])
+                    .unwrap()
+                    .build()
+                    .unwrap()
+                    .check()
+                    .await
+                    .unwrap()
+                    .expect("99.0.0 is newer than the mock app");
+                update.download(|_, _| {}, || {}).await
+            })
+        };
+
+        // Signed by the app key for this version: accepted, bytes returned (not installed).
+        let good = attempt(app_key.sign(&package, "99.0.0"));
+        assert_eq!(good.as_ref().ok(), Some(&package), "{good:?}");
+        // Right key over other bytes, another key, an older release announced as new: refused.
+        let other_bytes = attempt(app_key.sign(b"another installer", "99.0.0"));
+        assert!(
+            matches!(other_bytes, Err(Error::Minisign(_))),
+            "{other_bytes:?}"
+        );
+        let other_key = attempt(TestKey::new().sign(&package, "99.0.0"));
+        assert!(
+            matches!(other_key, Err(Error::Minisign(_))),
+            "{other_key:?}"
+        );
+        let old_release = attempt(app_key.sign(&package, "98.0.0"));
+        assert!(
+            matches!(old_release, Err(Error::SignedVersionMismatch { .. })),
+            "{old_release:?}"
+        );
+    }
+
     #[test]
     fn updater_needs_a_real_key() {
         let mut ctx: tauri::Context<tauri::test::MockRuntime> =

@@ -201,3 +201,11 @@ Vale para a UI, as mensagens do Rust e o guia:
   - Lote 2: UX-07 a 10 e 12 a 21, A11Y-404/405/406, MSG-40 a 51 com o vocabulário decidido ("apresentação", "medidas do treino", "atraso das notas"), e o `song_file_missing` no erro do vídeo (T-022-14).
   - Lote 3: celular, MOB-01 a 13 (`docs/testing/mobile-review-v0.4.md`). As respostas viram toast; "sua vez" com a posição; texto honesto sem conexão e tempo-limite de 10 s; foco no passo do karaokê; AAA no celular; o diálogo ganha "Fechar" no topo.
   - Sem mudança de Rust nem de contrato. Fica de fora o UX-11 (backlog).
+- 2026-12-06, Agente 1: T-022-25 em `review` (`agent-1/improve-updater`).
+  - **Wake único:** o `queue::wake_jobs` duplicava o `jobs::wake`. Agora o `jobs::wake` é genérico e vira no-op onde não há worker; `queue.rs` e `lan.rs` usam ele.
+  - **Teste de fumaça do updater** (`updater_accepts_only_a_package_signed_by_the_app_key`): o `tauri-plugin-updater` de verdade faz check → download → verificação de assinatura contra um `latest.json` servido em 127.0.0.1. A chave minisign é gerada no teste (Ed25519 pelo provedor `ring` do rustls, sem dependência nova) e descartada com ele. O `download()` só devolve os bytes depois da assinatura; o `install()` nunca é chamado.
+    - Assinado pela chave do app → aceito.
+    - A chave certa sobre outros bytes → `InvalidSignature`.
+    - Outra chave → `UnexpectedKeyId`.
+    - Um pacote de 98.0.0 anunciado como 99.0.0 → `SignedVersionMismatch`.
+    - Limite: o teste assina no formato minisign antigo "Ed" (o plugin aceita os dois); o release usa o pré-hasheado "ED", conferido pelo `verify-release.mjs`.
