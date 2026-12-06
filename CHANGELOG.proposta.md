@@ -21,10 +21,10 @@ O algoritmo 6 ainda depende do OK com voz real (SPEC-006; release-process, passo
   - A mesma voz varia menos de uma apresentação para outra. Nos testes com vozes reais, a variação causada pela sincronia caiu de 4 a 7 pontos para 0 a 1,3.
   - A **voz soprosa** (com muito ar) não é mais lida uma oitava abaixo, e o painel mostra a nota na oitava certa.
   - A nota final pode sair um pouco acima da pontuação parcial mostrada durante a música, porque essa correção é feita no fim.
-  - Quem canta **sempre** um pouco atrasado também ganha um pouco, porque abaixo de 40 ms o app não distingue esse atraso do dele. Para quem entra sempre bem atrasado, a nota sobe uns 6 a 7 pontos.
+  - Quem canta **sempre** um pouco atrasado também ganha um pouco, porque abaixo de 40 ms o app não distingue esse atraso do dele. Quem entra sempre uns 150 ms atrasado sobe uns 6 a 7 pontos.
 - **As notas antigas não mudam.**
   - Nenhuma nota é recalculada ou apagada. As notas antigas ficam no histórico da música (**Suas apresentações**) com o selo **Versão anterior**.
-  - Elas saem do ranking atual: **o ranking de cada música recomeça** com as notas feitas a partir desta versão, que podem sair um pouco maiores, sobretudo em músicas com notas curtas.
+  - Elas saem do ranking atual: **o ranking de cada música recomeça** com as notas feitas a partir desta versão, que, para quem acerta as notas, podem sair um pouco maiores, sobretudo em músicas com notas curtas.
   - Uma partida ou noite de fila começada antes de atualizar e continuada depois mistura notas das duas versões no placar. Um Duelo em que cada lado cantou numa versão fica sem vencedor.
 
 ### Melhorado
