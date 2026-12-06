@@ -45,9 +45,13 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-23 | **Conferência do release por script** (`apps/desktop/src-tauri/scripts/verify-release.mjs`): arquivos, versões, `latest.json`, assinatura minisign real e conteúdo do instalador (7-Zip, sem executar); portão 9 do `release-process.md`. | Agente 1 | done |
 | T-022-24 | **Regressão de ponta a ponta do v6:** áudio sintético pelo caminho do microfone (sem cpal) através da `Session` (âncora, latência, busca de sincronia, tom do cantor), comparado com o `Scorer` direto. | Agente 4 | done |
 | T-022-25 | **Wake único + teste de fumaça do updater** (pacote assinado por chave de teste gerada na hora, servidor em 127.0.0.1, sem instalar): aceita só a assinatura certa, recusa outra chave, outros bytes e versão trocada. | Agente 1 | done |
-| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | todo |
+| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | done |
 | T-022-27 | **Fila do YouTube com rede ruim:** queda, servidor parado e app fechado no meio do download (yt-dlp real contra servidor local); mensagem certa para conexão caída/lenta, sem parcial em `downloads/`, "Tentar de novo" limpo. | Agente 1 | done |
-| T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | todo |
+| T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | done |
+| T-022-29 | **Auditoria do instalador sem instalar** (7-Zip): só app + 2 recursos + plugins do NSIS, nenhum `.pdb`, fixture ou chave; dois itens novos no `verify-release.mjs`. | Agente 1 | done |
+| T-022-30 | **Apagar notas de um trecho** na revisão da referência (notas falsas da separação): marcar início/fim, confirmar a contagem, desfazer até salvar; `set_reference_notes` (contracts §4). UI: Agente 3; Rust: Agente 1. | Agentes 1 e 3 | doing |
+| T-022-31 | **Lacuna do driver no `capture.rs`** (diagnóstico): logar, atrás do `MON_ANCHOR_LOG`, a lacuna por pacote a partir do `InputCallbackInfo::timestamp().capture` do cpal; correção só depois do log real. | Agente 2 | todo |
+| T-022-32 | **Revisão independente de correção** dos lotes 2/3 do A3 e do reflow (bugs reais: estado, efeitos, timers, foco, teclado). | Agente 4 | todo |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -224,3 +228,27 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **App fechado no meio:** o Job Object (`KILL_ON_JOB_CLOSE`) mata o yt-dlp com o app, e o `resume` volta o job para waiting e apaga `downloads/` na abertura (teste `resume_puts_interrupted_jobs_back_and_clears_temporaries`). Não há E2E real desse caso, porque ele precisaria do YouTube.
   - **Mantido:** as 10 tentativas padrão do yt-dlp (resistem a rede instável; o usuário pode cancelar durante os ~4 min de espera).
 - 2026-12-06 — Agente 0: integrados T-022-20 (A2: separação com voz real; notas falsas de instrumento com vibrato são dos pesos do modelo, filtro pela letra medido e recusado; voz guia 0,00 ms) + audit do A2 (−18 linhas), T-022-24 (A4: teste de ponta a ponta do caminho do microfone, com mutações; achado: a âncora por mediana fica atrás com perda de amostras de 2–5%, decisão espera o `MON_ANCHOR_LOG`) e T-022-27 (A1). Gate anterior (8f4bcd6): `pnpm check` exit 0 (vitest 347), Playwright 188 passed, 1 flaky (`lyrics.e2e.ts:173`, passou na repetição), 1 skipped.
+- 2026-12-06 — T-022-26 em review (Agente 3, `agent-3/reflow`).
+  - Varredura de todas as telas do notebook pelo fake (a lista do a11y.e2e + Fila, Detalhes, Ajustes e o Stage cantando), em 1280×720, 1024×640, 640×360 (zoom de 200%) e com Texto grande. Procurei rolagem lateral, controle cortado ou sobreposto, texto vazando de botão e diálogo fora da tela.
+  - Dois achados, corrigidos:
+    - Stage com até 480 px de altura: a letra (`bottom-36`) cobria a faixa de notas e, com Texto grande, também o painel de afinação e o placar. A variante `short` (max-height 480px) sobe a faixa e põe a letra embaixo, só com a linha atual.
+    - Início em 1024×640 com Texto grande: os botões dos passos encolhiam abaixo do rótulo. Agora mantêm o tamanho e quebram para baixo do texto.
+  - Teste: `e2e/reflow.e2e.ts` (Player, Início, Referência cheia e vazia, Resultado e Ajustes). Os dois testes falham sem as correções.
+- 2026-12-06, Agente 2: T-022-28 em `review` (`agent-2/improve-room`). Ruído de ventilador, ar-condicionado 50/60 Hz e fonte (2,2/8 kHz) sintéticos, com e sem sala pequena + mic. de notebook, em 100 cenários (`room_noise_study`, ignorado). Detalhes em `docs/testing/pitch-robustness.md`.
+  - **Falso positivo:** 0% em todos. Com SNR 20 dB, detecção de 99,5–100%. Com SNR 10 dB, o limite é o gate, como já se sabia.
+  - **Erro real:** oitava abaixo em soprosa + sala pequena (4–7%), vibrato + chiado de fonte 2,2 kHz com SNR 10 (19,7%) e aguda + sala + ventilador com SNR 10 (13,7%).
+  - **Correção recusada:** a regra de meio período corrige o sintético, mas sobe 37 quadros de oitava nas a cappellas reais e aumenta os outliers (a1 de 143 para 154). As faixas de CMND dos dois casos se sobrepõem.
+  - **Por que não custa pontos:** a pontuação dobra a oitava. Detector inalterado, golden igual, `ALGORITHM_VERSION` 6.
+  - **Banco:** passou a ter 3 cenários novos com SNR 20 dB (ar-condicionado, fonte, e sala pequena + notebook + ventilador).
+- 2026-12-06, Agente 1: T-022-29 em `review` (`agent-1/improve-installer`). Também: o `jobs.rs` usa o `prepare::mono` do Agente 2.
+  - **Instalador NSIS da v0.4.0 publicada, aberto com o 7-Zip (sem executar):** o `master-of-notes.exe` (ícones, versão e manifest nos recursos; só o nome `master_of_notes.pdb`, sem caminho), o `onnxruntime.dll`, o `THIRD-PARTY-NOTICES.txt` e os plugins do próprio NSIS.
+    - O `NSISdl` é o que baixa o bootstrapper do WebView2; o padrão `downloadBootstrapper` não embute nada.
+    - Licença: o app é proprietário e não tem `licenseFile`, então o instalador não mostra página de licença; os avisos de terceiros vão no `THIRD-PARTY-NOTICES.txt`.
+    - Nenhum `.pdb`, teste, fixture, arquivo da scratchpad ou chave.
+    - O `dist` embutido tem só as três entradas (main, mobile, tv), fontes e chunks, com 799 KB, e nenhum código de teste ou mock.
+    - Nada a cortar na config do bundle.
+  - **Guarda no `verify-release.mjs`:**
+    - lista do que o instalador pode conter (app + 2 recursos + `$PLUGINSDIR`); arquivo novo no bundle precisa entrar nela;
+    - busca de chave privada (bloco PEM, chave secreta minisign/rsign em texto ou base64). Os rótulos PEM soltos do rustls não contam.
+  - **Testes:** v0.4.0 dá 21/21 ✅. Um instalador falso com `.pdb` e uma fixture PEM falha nos dois itens.
+- 2026-12-06 — Agente 0: integrados T-022-26 (A3, reflow/zoom: Stage em janela baixa e Início com Texto grande), T-022-28 (A2: ruído de sala/ventilador; regra de meio período recusada por piorar a voz real), T-022-29 (A1) e o a11y.e2e em paralelo + flake do lyrics:173 (A4). Contrato novo `set_reference_notes` (T-022-30). Gate anterior (1685f97~): `pnpm check` exit 0 (vitest 347), Playwright 189 passed, 1 skipped.

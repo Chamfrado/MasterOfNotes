@@ -168,11 +168,20 @@ export interface FakeOptions {
   lyricsFailure?: string;
   /** Pause between lyrics progress messages: analysis, generation, model download (default 150 ms). */
   lyricsStepMs?: number;
+  /** The lyrics analysis of finish_performance waits, after its progress, for `releaseLyricsAnalysis(page)`. */
+  lyricsHold?: boolean;
 }
 /** What import_ultrastar gives for one file: its P1 notes (and whether it was a duet), or the invalid line. */
 type UltraStarFile = { notes: RefNote[]; duet?: boolean } | { line: number; message: string };
 /** SPEC-013 R3 (MelodyReference.notice, import result only). */
 export const DUET_NOTICE = "Arquivo de dueto: importamos a parte do primeiro cantor.";
+
+type HeldAnalysis = { e2eReleaseLyrics?: () => void };
+/** Ends a lyrics analysis held by `lyricsHold` (waits until it is held). */
+export async function releaseLyricsAnalysis(page: Page) {
+  await page.waitForFunction(() => typeof (window as unknown as HeldAnalysis).e2eReleaseLyrics === "function");
+  await page.evaluate(() => (window as unknown as HeldAnalysis).e2eReleaseLyrics?.());
+}
 
 export async function installFakeBackend(page: Page, scores: number[], options: FakeOptions = {}) {
   const opts = { knownModels: [knownModel], generateStepMs: 150, toolsStepMs: 100, lyricsStepMs: 150, youtube: { results: [], clips: [] }, ...options };
@@ -603,7 +612,10 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         const mode = guided ? "off" : load().active?.lyricsMode;
         cancelled = false;
         analyzing = true;
-        if (mode && mode !== "off") await progress(onLyricsProgress, [0, 0.5, 1], () => cancelled); // R7: analysis at the end
+        if (mode && mode !== "off") {
+          await progress(onLyricsProgress, [0, 0.5, 1], () => cancelled); // R7: analysis at the end
+          if (opts.lyricsHold) await new Promise<void>((resolve) => ((window as unknown as HeldAnalysis).e2eReleaseLyrics = resolve));
+        }
         analyzing = false;
         return tx((db): PerformanceOutcome => {
           const songId = db.active?.captureSongId;

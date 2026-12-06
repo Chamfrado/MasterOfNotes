@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { LyricLine, SongLyrics } from "../src/lib/ipc";
 import { expectAccessible } from "./axe";
-import { installFakeBackend, knownModel, knownSpeechModel } from "./fake-backend";
+import { installFakeBackend, knownModel, knownSpeechModel, releaseLyricsAnalysis } from "./fake-backend";
 import { competitiveSettings, fullSpec, nav, song, songs } from "./fixtures";
 import { ipcCalls, mockTauri, useSyntheticVideo, withIpc } from "./tauri-mock";
 
@@ -172,7 +172,8 @@ test("música do YouTube: legendas do vídeo viram a letra", async ({ page }) =>
 
 test("fila no modo letra: selo no Player, 'Analisando a letra…' com progresso, só então o resultado e 'Voltar para a fila'; ranking pelo modo", async ({ page }) => {
   test.setTimeout(90_000);
-  await installFakeBackend(page, [80], { lyrics: [validated("c3")], lyricsScoring: "combined", speechModel, lyricsStepMs: 1500 });
+  // The analysis is held until the checks below are done: under load they outlasted a timed one.
+  await installFakeBackend(page, [80], { lyrics: [validated("c3")], lyricsScoring: "combined", speechModel, lyricsStepMs: 50, lyricsHold: true });
   const { pageErrors } = await mockTauri(page, fullSpec({ get_settings: { ok: competitiveSettings } }));
   await page.goto("/");
   await useSyntheticVideo(page);
@@ -191,6 +192,7 @@ test("fila no modo letra: selo no Player, 'Analisando a letra…' com progresso,
   await expectAccessible(page, "Analisando a letra");
   await page.keyboard.press("Escape"); // must not leave mid-analysis
   await expect(analyzing).toBeVisible();
+  await releaseLyricsAnalysis(page);
 
   await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
   // Fake recognition: the 2nd line misses its last word → 9 of 10 words; 0.7 × 80 + 30 × 0.9 = 83.

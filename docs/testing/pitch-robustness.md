@@ -266,3 +266,64 @@ Antes de escolher o período, procura um vale ≤ 0,15 abaixo de τ mínimo (um 
   - o teste de vazamento passa;
   - custa no máximo −2,3 pontos cantando, com uma batida por segundo a −10 dBFS de pico.
 - **Anel de 3 kHz tão alto quanto a voz:** custa 1,9 pontos cantando, antes e depois da correção. Os quadros em que o anel domina a voz perdem a altura.
+
+## Ventilador, ar-condicionado, fonte e sala pequena (T-022-28)
+Pergunta: com um notebook numa sala com ventilador ou ar-condicionado ligado, o pitch ao vivo erra?
+
+**Ruídos sintéticos** (`robustness.rs`). O piso é calibrado como no app (p90 de 3 s só de ruído).
+- **Ventilador:** o de T-022-08 (ronco + pá em 90 Hz).
+- **Ar-condicionado 50 e 60 Hz:** banda larga até 1,2 kHz mais o zumbido do compressor (rede e harmônicos 1–4, o 2× mais forte), 6 dB abaixo da banda larga, oscilando ±1 dB a 0,2 Hz.
+- **Fonte/carregador:** chiado de bobina (tom fixo de 2,2 ou 8 kHz, a parte mais forte), 120 Hz da rede e um chiado 20 dB abaixo.
+- **Sala pequena:** reflexões a 3,1 / 5,7 / 8,9 / 12,3 ms (0,5 / 0,4 / 0,3 / 0,25) e cauda RT60 0,25 s, seguida do passa-altas de 200 Hz do mic. de notebook.
+
+**Estudo:** 5 vozes do banco (frase A3, grave E2–A2, aguda C5–C6 infantil, vibrato 6 Hz, soprosa) × 5 ruídos × SNR 20 e 10 dB × seco ou sala pequena + notebook = 100 cenários.
+- Para rodar: `cargo test -p audio-engine --release --test robustness room -- --ignored --nocapture`.
+- O banco passou a ter três desses cenários, com as metas de sempre: ar-condicionado 60 Hz, grave + fonte 2,2 kHz, e aguda em sala pequena + notebook + ventilador, todos com SNR 20 dB.
+
+### Resultado
+| | SNR 20 dB | SNR 10 dB |
+|---|---|---|
+| Falso positivo (voz no silêncio) | 0% nos 50 | 0% nos 50 |
+| Detecção | 99,5–100% | 9–97%: é o gate (piso + 10 dB, ver T-022-08), não o detector |
+| Mediana, seco | ≤ 12 c (o vibrato já dá ~11 c sem ruído) | ≤ 13 c, exceto com fonte 8 kHz: vibrato 20 c, aguda 48 c, soprosa 50 c (a voz mal passa do gate) |
+| Erro de oitava, frase/grave/ar-cond./ventilador | 0% | 0% |
+
+**Onde erra:** sempre leitura uma oitava abaixo.
+| Cenário | Oitava |
+|---|---|
+| Soprosa + sala pequena (com qualquer ruído, SNR 20 ou 10) | 4,1–7,3% |
+| Vibrato + fonte 2,2 kHz, SNR 10, seco / sala | 19,7% / 2,8% |
+| Aguda C5–C6 + sala + ventilador, SNR 10 | 13,7% |
+| Aguda C5–C6 + sala + ar-cond. 60 Hz, SNR 10 | 4,1% |
+
+**Vibrato em sala pequena:** a mediana sobe de ~11 para ~21 c. As reflexões misturam fases diferentes do vibrato no mesmo quadro. É o sinal que chega ao mic., não um erro do detector.
+
+**Causa da oitava abaixo:**
+- No período verdadeiro P, a CMND fica pouco acima do limiar 0,15 (0,155–0,28).
+- Em 2P, ela fica mais funda (0,07–0,18), porque a reflexão de 8,9 ms cai perto de 2P, ou porque 2P fecha um número inteiro de períodos do tom da fonte.
+- O YIN pega o primeiro mergulho abaixo do limiar, que é 2P.
+- A regra de T-022-10 não tem papel aqui: o resultado é idêntico sem ela.
+
+### Correção tentada e recusada
+**Regra testada** em `yin.rs`: depois de escolher τ, aceitar τ/2 se houver lá um mergulho de verdade, com CMND ≤ 0,3 e no máximo 2,5× a de τ.
+- **Corrige o sintético:**
+  - soprosa + sala: 5,5% → 0,9%;
+  - vibrato + fonte: 19,7% → 0%;
+  - "ruído de sala SNR 10" e "vibrato + ruído SNR 10" do banco: 0,5% e 0,7% → 0%.
+- **Estraga voz real:** a1–a4, quadro a quadro. Nenhum quadro de voz é perdido ou ganho, mas 37 quadros sobem uma oitava, e os outliers de oitava aumentam.
+
+| Voz | Outliers antes | Outliers depois |
+|---|---|---|
+| a1 | 143 | 154 |
+| a2 | 156 | 164 |
+| a3 | 4 | 3 |
+| a4 | 189 | 193 |
+
+**Por que não há regra que separe os dois casos:**
+- Nos quadros reais que subiram, a CMND em τ (o período certo) é 0,07–0,28 e a CMND em τ/2 é 1,0–2,5× maior.
+- É a mesma faixa dos quadros sintéticos que a regra corrige (razão de 1,5–2,3).
+- Nem a CMND em 2τ separa os dois.
+
+**Decisão:** manter o detector como está, porque a regra pioraria a voz real.
+- **Na nota:** a pontuação compara alturas dobrando a oitava (`cents` em `scorer.rs`), então a oitava abaixo não custa pontos.
+- **O que se vê:** um salto de oitava na linha de afinação ao vivo, em poucos quadros.
