@@ -92,6 +92,25 @@ test("Player: a voz guia começa em 0; a 1ª subida pede confirmação e a vez v
   expect(pageErrors).toEqual([]);
 });
 
+test("voz guia que não toca (arquivo corrompido): aviso, sem slider, a vez continua valendo (QA Q11)", async ({ page }) => {
+  test.setTimeout(60_000);
+  await installFakeBackend(page, [80]);
+  const { pageErrors } = await mockTauri(page, fullSpec({ list_songs: { ok: list }, get_settings: { ok: competitiveSettings } }));
+  await page.goto("/");
+  await page.evaluate(() => void (window.__E2E_HANDLERS__!.get_guide_vocal = () => new ArrayBuffer(64))); // not decodable
+  await useSyntheticVideo(page, 10_000);
+  await openSong(page, "Lua de Papel");
+  await page.getByRole("button", { name: "Cantar", exact: true }).click();
+  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await expect(page.getByText("A voz guia não pôde tocar neste computador.")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("slider", { name: "Voz guia (G)" })).toHaveCount(0);
+  await page.keyboard.press("g"); // nothing to turn on
+  await expect(page.getByRole("dialog", { name: "Ligar a voz guia?" })).toHaveCount(0);
+  await expect(page.getByText("Treino — fora do ranking")).toHaveCount(0);
+  expect((await ipcCalls(page, "sync_performance")).some((c) => (c.args as { guide?: boolean } | undefined)?.guide === true)).toBe(false);
+  expect(pageErrors).toEqual([]);
+});
+
 test("ajuste da referência: 'Voz guia' a 50% no alinhamento", async ({ page }) => {
   const ref = { id: 5, songId: "g2", source: "midi" as const, status: "experimental" as const, revision: 1, offsetMs: 0, notes: [{ startMs: 500, durMs: 400, midi: 60, lyric: null }] };
   await installFakeBackend(page, [], { references: [ref] });

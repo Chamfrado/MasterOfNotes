@@ -5,6 +5,7 @@ import { ToastProvider } from "../components/ui";
 import * as ipc from "../lib/ipc";
 import { NavContext } from "../nav";
 import { SongDetails, personalBest } from "./SongDetails";
+import { TV_BUSY, TV_STOPPED_JOB, TvProvider } from "../tv/remote";
 
 vi.mock("../lib/ipc", () => ({
   listSongs: vi.fn(),
@@ -25,6 +26,11 @@ vi.mock("../lib/ipc", () => ({
   prepareGuideVocal: vi.fn(),
   deleteGuideVocal: vi.fn(),
   cancelGenerateReference: vi.fn(() => Promise.resolve()),
+  // TvProvider (SPEC-021): the TV's status makes the voice jobs stop (QA Q10)
+  tvWindowOpen: vi.fn(() => Promise.resolve(true)),
+  onTvStatus: vi.fn(),
+  onTvClosed: vi.fn(() => Promise.resolve(() => {})),
+  onAudioError: vi.fn(() => Promise.resolve(() => {})),
 }));
 // The WebView audio decode is covered in songAudio.test; here the token is handed over directly.
 vi.mock("../songAudio", () => ({ withSongAudio: (_song: unknown, fn: (token: string) => Promise<unknown>) => fn("tok-1") }));
@@ -77,13 +83,26 @@ const renderDetails = () =>
   render(
     <NavContext.Provider value={{ route: { name: "song", songId: "s1" }, navigate, replace: vi.fn(), back: vi.fn() }}>
       <ToastProvider>
-        <SongDetails songId="s1" />
+        <TvProvider>
+          <SongDetails songId="s1" />
+        </TvProvider>
       </ToastProvider>
     </NavContext.Provider>,
   );
 
+let tvStatus: (s: ipc.TvStatus) => void = () => {};
+/** The TV starts singing (its first status). */
+const tvSings = () =>
+  act(() =>
+    tvStatus({ phase: "countdown", songId: "s9", timeMs: 0, durationMs: null, score: null, competitive: true, reason: null, videoVolume: 1, guideVolume: 0 }),
+  );
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(ipc.onTvStatus).mockImplementation((cb) => {
+    tvStatus = cb;
+    return Promise.resolve(() => {});
+  });
   vi.mocked(ipc.listSongs).mockResolvedValue([song()]);
   vi.mocked(ipc.getSettings).mockResolvedValue({ difficulty: "hard" } as ipc.AppSettings);
   vi.mocked(ipc.getLeaderboard).mockResolvedValue(rows);
@@ -376,6 +395,30 @@ describe("SongDetails → Letra (SPEC-018 R1)", () => {
     expect(within(card).queryByRole("progressbar", { name: "Geração da letra" })).toBeNull();
   });
 
+  it("Q10: the TV starts singing during Gerar da voz: the job is cancelled, said once, and the button waits", async () => {
+    vi.mocked(ipc.getSettings).mockResolvedValue({
+      difficulty: "hard",
+      speechModel: { id: "fala-base", name: "Fala Base", acceptedMs: 0 },
+      separationModel: { id: "ab12", name: "Separador", acceptedMs: 0 },
+    } as ipc.AppSettings);
+    let reject: (e: unknown) => void = () => {};
+    vi.mocked(ipc.generateLyrics).mockImplementation(() => new Promise((_r, j) => (reject = j)));
+    vi.mocked(ipc.cancelGenerateReference).mockImplementation(() => {
+      reject({ code: "cancelled", message: "Cancelado." }); // Rust rejects the running job with `cancelled`
+      return Promise.resolve();
+    });
+    const card = await section();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    await userEvent.click(within(card).getByRole("button", { name: "Gerar da voz" }));
+    tvSings();
+    expect(ipc.cancelGenerateReference).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(TV_STOPPED_JOB)).toBeInTheDocument();
+    await vi.waitFor(() => expect(within(card).queryByRole("progressbar", { name: "Geração da letra" })).toBeNull());
+    expect(screen.queryByText("Cancelado.")).toBeNull(); // no second toast for the same stop
+    expect(within(card).getByRole("button", { name: "Gerar da voz" })).toBeDisabled();
+    expect(within(card).getByText(TV_BUSY)).toBeInTheDocument();
+  });
+
   it("Colar/Editar: one text line per sung line, with the language", async () => {
     vi.mocked(ipc.getLyrics).mockResolvedValue([lyrics()]);
     vi.mocked(ipc.saveLyrics).mockResolvedValue(lyrics({ source: "manual" }));
@@ -451,5 +494,30 @@ describe("SongDetails → Voz guia (SPEC-020 R3/R4)", () => {
     await userEvent.click(within(c).getByRole("button", { name: "Tentar de novo" }));
     expect(await within(c).findByText("Não há voz nesta música. Nada foi guardado.")).toBeInTheDocument();
     expect(within(c).queryByRole("button", { name: "Instalar as ferramentas" })).toBeNull();
+  });
+
+  it("clip_mismatch (karaoke + clip that does not align): Rust's message, no install button", async () => {
+    const message = "O clipe não combina com o karaokê desta música. Nada foi guardado.";
+    vi.mocked(ipc.prepareGuideVocal).mockRejectedValueOnce({ code: "clip_mismatch", message });
+    const c = await card();
+    await userEvent.click(within(c).getByRole("button", { name: "Preparar voz guia" }));
+    expect(await within(c).findByText(message)).toBeInTheDocument();
+    expect(within(c).queryByRole("button", { name: "Instalar as ferramentas" })).toBeNull();
+    expect(within(c).getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+  });
+
+  it("Q10: the TV starts singing during Preparar: the job is cancelled with the reason, and stays off until the TV is free", async () => {
+    vi.mocked(ipc.prepareGuideVocal).mockImplementation(() => new Promise(() => {}));
+    const c = await card();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    await userEvent.click(within(c).getByRole("button", { name: "Preparar voz guia" }));
+    expect(within(c).getByRole("progressbar", { name: "Preparo da voz guia" })).toBeInTheDocument();
+    tvSings();
+    expect(ipc.cancelGenerateReference).toHaveBeenCalledTimes(1);
+    expect(within(c).getByText(TV_STOPPED_JOB)).toBeInTheDocument();
+    expect(within(c).queryByRole("progressbar", { name: "Preparo da voz guia" })).toBeNull();
+    expect(within(c).getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
+    act(() => tvStatus({ phase: "between", songId: null, timeMs: 0, durationMs: null, score: null, competitive: true, reason: null, videoVolume: 1, guideVolume: 0 }));
+    expect(within(c).getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
   });
 });

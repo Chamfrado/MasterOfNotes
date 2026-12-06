@@ -6,6 +6,7 @@ const audio = (over: Partial<GuideAudio> = {}): GuideAudio => {
     currentTime: 0,
     paused: true,
     duration: 180,
+    playbackRate: 1,
     play: vi.fn(() => {
       a.paused = false;
       return Promise.resolve();
@@ -56,5 +57,21 @@ describe("syncGuide (SPEC-020 R5)", () => {
     const a = audio({ error: { code: 4 } });
     syncGuide(a, 10, true, 0);
     expect(a.play).not.toHaveBeenCalled();
+  });
+
+  it("Q6: follows the video's speed (0.5× in the reference adjustment), back to 1× with it", () => {
+    const a = audio({ currentTime: 10, paused: false });
+    syncGuide(a, 10, true, 0, 0.5);
+    expect(a.playbackRate).toBe(0.5);
+    syncGuide(a, 10, true, 0, 1);
+    expect(a.playbackRate).toBe(1);
+  });
+
+  it("Q11: a rejected play() goes to the caller (which stops) instead of the generic retry", async () => {
+    const failure = new DOMException("no supported source", "NotSupportedError");
+    const a = audio({ play: vi.fn(() => Promise.reject(failure)) });
+    const onPlayError = vi.fn();
+    syncGuide(a, 10, true, 0, 1, onPlayError);
+    await vi.waitFor(() => expect(onPlayError).toHaveBeenCalledWith(failure));
   });
 });

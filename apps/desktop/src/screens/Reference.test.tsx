@@ -5,6 +5,7 @@ import { ToastProvider } from "../components/ui";
 import * as ipc from "../lib/ipc";
 import { NavContext } from "../nav";
 import { Reference } from "./Reference";
+import { TV_BUSY, TV_STOPPED_JOB, TvProvider } from "../tv/remote";
 
 const replace = vi.fn();
 const navigate = vi.fn();
@@ -26,6 +27,11 @@ vi.mock("../lib/ipc", () => ({
   getGuideVocal: vi.fn(() => Promise.resolve(new ArrayBuffer(8))),
   prepareGuideVocal: vi.fn(),
   videoSrc: () => "asset://v.mp4",
+  // TvProvider (SPEC-021): the TV's status stops the voice jobs (QA Q10)
+  tvWindowOpen: vi.fn(() => Promise.resolve(true)),
+  onTvStatus: vi.fn(),
+  onTvClosed: vi.fn(() => Promise.resolve(() => {})),
+  onAudioError: vi.fn(() => Promise.resolve(() => {})),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { open } from "@tauri-apps/plugin-dialog";
@@ -53,13 +59,20 @@ const renderRef = () =>
   render(
     <NavContext.Provider value={{ route: { name: "reference", songId: "s1" }, navigate, replace, back: vi.fn() }}>
       <ToastProvider>
-        <Reference songId="s1" />
+        <TvProvider>
+          <Reference songId="s1" />
+        </TvProvider>
       </ToastProvider>
     </NavContext.Provider>,
   );
 
+let tvStatus: (s: ipc.TvStatus) => void = () => {};
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(ipc.onTvStatus).mockImplementation((cb) => {
+    tvStatus = cb;
+    return Promise.resolve(() => {});
+  });
   vi.mocked(ipc.listSongs).mockResolvedValue([song]);
   vi.mocked(ipc.getSettings).mockResolvedValue({ separationModel: null } as ipc.AppSettings);
   vi.mocked(ipc.cancelGenerateReference).mockResolvedValue();
@@ -390,6 +403,23 @@ describe("Gerar automaticamente (SPEC-012 R2-R4)", () => {
     expect(ipc.cancelGenerateReference).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Geração cancelada.")).toBeInTheDocument();
     expect(screen.getByText("Referência validada")).toBeInTheDocument();
+    await end();
+  });
+
+  it("Q10: the TV starts singing mid-generation: the Rust job is cancelled with the reason, and Começar waits for the TV", async () => {
+    withModel();
+    vi.mocked(ipc.getReference).mockResolvedValue(null);
+    const end = cancellableJob();
+    renderRef();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole("button", { name: "Gerar automaticamente" }));
+    await userEvent.click(screen.getByRole("button", { name: "Começar" }));
+    await screen.findByRole("button", { name: "Cancelar" });
+    act(() => tvStatus({ phase: "countdown", songId: "s9", timeMs: 0, durationMs: null, score: null, competitive: true, reason: null, videoVolume: 1, guideVolume: 0 }));
+    expect(ipc.cancelGenerateReference).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(TV_STOPPED_JOB)).toBeInTheDocument();
+    expect(screen.getByText(TV_BUSY)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
     await end();
   });
 
