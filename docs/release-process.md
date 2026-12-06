@@ -10,6 +10,7 @@ Dono: coordenador (Agente 0). Vale para toda versão publicada.
 - 2026-11-23: o proprietário aprovou publicar a 0.1.7 (aviso de voz fraca salvo, `cargo deny` no CI, `cookie`/`url` atualizados, limpezas), com os mesmos portões.
 - 2026-12-05: o proprietário pediu e autorizou a 0.2.0 (músicas do YouTube, fila com preparo automático, acesso pelo celular na rede local), com release no fim do ciclo, com os mesmos portões.
 - 2026-12-05: o proprietário aprovou o plano da 0.3.0 (pontuação pela letra, opcional), que inclui publicar no fim do ciclo, com os mesmos portões.
+- 2026-12-05: o proprietário aprovou o plano da 0.4.0 (voz guia + tela da TV), que inclui publicar no fim do ciclo, com os mesmos portões. Publicada em 2026-12-06.
 
 ## Portões (todos obrigatórios)
 1. **Escopo fechado:** tarefas da versão em `done` nas specs; nada pela metade em `main`.

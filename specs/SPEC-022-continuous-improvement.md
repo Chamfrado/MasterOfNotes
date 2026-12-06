@@ -33,6 +33,11 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | todo |
 | T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | todo |
 | T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | todo |
+| T-022-15 | **README e primeira página do guia** para quem chega pelo GitHub (proposta em `README.proposta.md`; o coordenador integra). | Agente 5 | review |
+| T-022-16 | **Roteiro de teste com voz para o proprietário** (~20 min): exercícios com o esperado, tabela a preencher, comparação com `scoring-review-v6.md`. | Agente 5 | todo |
+| T-022-17 | **Rascunho do CHANGELOG da v0.4.1** (proposta; o coordenador integra), em linguagem de usuário, com o efeito do algoritmo 6 nas notas. | Agente 5 | todo |
+| T-022-18 | **Componentes acoplados à afinação:** hoje ritmo e sustentação só contam quadros afinados, e meio tom constante cai para ~31 no Normal. Estudar crédito parcial perto do tom, sem a trapaça ganhar (sondas `e1_*`); implementar só se houver um ponto claro. | Agente 4 | todo |
+| T-022-19 | **Página do celular:** UX e acessibilidade em viewport de celular (QR → nome → buscar/adicionar → fila → erros), alvos de toque, teclado virtual, contraste. Relatório para o Agente 3. | Agente 5 | todo |
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | todo |
 
 ## STATUS

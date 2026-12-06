@@ -52,12 +52,12 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-020-01 | `guide.rs` (codificar, gravar atômico, ler bytes, apagar, uso) + ganchos em `analysis.rs`/`prepare.rs` + `prepare_guide_vocal` | Agente 2 | review |
-| T-020-02 | Medição da sincronia do AAC + compensação do priming | Agente 2 | review |
-| T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | review |
-| T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | review |
-| T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | review |
-| T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | review |
+| T-020-01 | `guide.rs` (codificar, gravar atômico, ler bytes, apagar, uso) + ganchos em `analysis.rs`/`prepare.rs` + `prepare_guide_vocal` | Agente 2 | done |
+| T-020-02 | Medição da sincronia do AAC + compensação do priming | Agente 2 | done |
+| T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | done |
+| T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | done |
+| T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | done |
+| T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | done |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
@@ -118,3 +118,4 @@ Critérios:
   - **Q11:** uma voz guia que não toca (`play()` rejeitado, fora `AbortError`, ou `error` no `<audio>`) para de vez: sem novas tentativas, sem slider, com o aviso "A voz guia não pôde tocar neste computador.", e nunca vira treino (nem pela barra remota).
   - **`clip_mismatch`:** o cartão mostra a mensagem do Rust sem o botão de instalar (caso no Vitest).
   - **Q10:** o preparo é cancelado quando a TV começa a cantar (ver SPEC-021).
+- 2026-12-06 — Coordenador: integrado e **publicado na v0.4.0** (tag 45970a2). Todas as tarefas `done`.
