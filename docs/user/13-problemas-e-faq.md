@@ -92,7 +92,7 @@ O áudio do vídeo não tem a melodia da música (é um karaokê ou um instrumen
 
 ### Não acho o botão Alinhar automaticamente
 
-Ele não aparece nas músicas do YouTube: as notas delas já vêm no tempo do vídeo. Para um ajuste fino, use o controle **Offset das notas** e clique em **Salvar offset**.
+Ele não aparece nas músicas do YouTube: as notas delas já vêm no tempo do vídeo. Para um ajuste fino, use o controle **Atraso das notas** e clique em **Salvar atraso**.
 
 ### O UltraStar é de dueto. Dá para cantar as duas partes?
 
@@ -155,7 +155,7 @@ Não. O volume não entra na conta.
 
 ### Saí do player no meio da música. A nota foi salva?
 
-Não. Sair (**Esc** ou **Sair**) descarta a apresentação. Numa partida, a rodada continua pendente.
+Não. Por isso, depois da contagem, o app pergunta antes: **Sair sem salvar?** (veja [Sair no meio da música](06-cantar.md#sair-no-meio-da-música)). **Continuar cantando** volta para a música; **Sair sem salvar** descarta a apresentação. Numa partida, a rodada continua pendente. Na tela da TV, para guardar a nota antes do fim, use **Terminar e ver a nota** na [barra de controle](19-tela-da-tv.md#controlar-pelo-notebook).
 
 ## Referência melódica
 
@@ -242,7 +242,7 @@ Os vídeos do YouTube ficam na pasta da biblioteca, na subpasta `YouTube`, em at
 
 ### Minha nota apareceu no placar da noite, mas não no ranking
 
-O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) conta toda apresentação com nota, inclusive as de treino. O ranking oficial da música só conta as que valem ranking: com a [referência validada](05-referencia-melodica.md#validar) e o [teste de vazamento](04-microfone.md#teste-de-vazamento) aprovado. As músicas recém-baixadas do YouTube têm referência **experimental** até alguém revisar e validar.
+O [placar da noite](16-fila-e-celular.md#placar-da-noite-e-ranking-oficial) conta toda apresentação com nota, inclusive as de treino. O ranking oficial da música só conta as que valem ranking: com a [referência validada](05-referencia-melodica.md#validar) e o [teste de vazamento](04-microfone.md#teste-de-vazamento) aprovado. As músicas recém-baixadas do YouTube têm referência **a conferir** até alguém revisar e validar.
 
 ### O celular não abre a página da fila
 
@@ -383,7 +383,7 @@ Enquanto a TV toca uma música, o app desativa o que disputaria o microfone ou o
 
 ### "A TV está cantando agora: espere a música acabar ou encerre pela barra da TV."
 
-Você clicou em **Cantar** enquanto a TV toca outra música. A TV canta uma música por vez. Espere acabar ou use **Encerrar** ou **Sair** na [barra de controle](19-tela-da-tv.md#controlar-pelo-notebook) e clique em **Cantar** de novo.
+Você clicou em **Cantar** enquanto a TV toca outra música. A TV canta uma música por vez. Espere acabar ou use **Terminar e ver a nota** ou **Sair (sem nota)** na [barra de controle](19-tela-da-tv.md#controlar-pelo-notebook) e clique em **Cantar** de novo.
 
 ### A TV mostra "Aguardando o notebook para começar."
 

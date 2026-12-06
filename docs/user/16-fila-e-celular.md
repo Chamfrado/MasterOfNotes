@@ -79,7 +79,7 @@ O placar da noite e o [ranking](09-ranking-e-historico.md) da música **são coi
 
 Exemplo *(nomes e notas inventados)*: a Ana cantou duas vezes (60 e 80, uma delas como treino) e o Beto uma vez (70). O placar da noite mostra **Ana 80 (2 músicas)** e **Beto 70 (1 música)**. No ranking oficial da música, só entra a apresentação da Ana que valia ranking.
 
-Por isso, uma música baixada do YouTube que ainda está com a referência **experimental** pontua no placar da noite, mas não no ranking oficial. Para ela valer ranking, revise e valide a referência.
+Por isso, uma música baixada do YouTube que ainda está com a referência **a conferir** pontua no placar da noite, mas não no ranking oficial. Para ela valer ranking, revise e valide a referência.
 
 ### Encerrar a noite
 

@@ -71,7 +71,7 @@ O app baixa o vídeo (no máximo em 1080p, num formato que o Windows toca) e ver
 ### Vídeo com a voz do cantor (videoclipe, show)
 
 1. O app **separa a voz** do resto da música, com o modelo de separação.
-2. A voz vira a **referência melódica** da música, com os selos **Extraída** e **Referência experimental**, como em [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo).
+2. A voz vira a **referência melódica** da música, com os selos **Extraída** e **Referência a conferir**, como em [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo).
 3. O vídeo que vai para a biblioteca fica **sem a voz**: vira um karaokê. Assim, a voz do cantor não sai pelas caixas de som e não atrapalha a sua nota. O vídeo original com voz **não é guardado**.
 
 Se a voz do vídeo estiver fraca, vale o mesmo aviso da referência gerada: *"A voz deste vídeo está fraca: a referência pode ter ficado incompleta. Revise as notas com atenção antes de validar."*
@@ -87,7 +87,7 @@ Um karaokê não tem voz para o app ouvir, então ele precisa de outro vídeo da
 3. Clique em **Escolher clipe oficial** (na seção **Do YouTube** da Biblioteca, na [Fila](16-fila-e-celular.md) ou no celular). Abre a janela **Escolha o videoclipe oficial**, já com sugestões: o app busca pelo nome da música mais "clipe oficial". Você também pode buscar outro nome ou colar um link no campo **Buscar o clipe oficial ou colar o link**.
 4. Clique em **Usar este clipe** no clipe certo. Aparece *"Clipe escolhido. A referência vai ser preparada."* Para decidir depois, clique em **Agora não**.
 5. O app baixa **só o áudio** do clipe, separa a voz, anota as notas e **encaixa o tempo delas no karaokê**. O áudio do clipe é apagado no fim.
-6. Se o clipe e o karaokê combinam, a música ganha a referência (**Extraída**, **Referência experimental**). A [página da música](03-biblioteca.md#tela-da-música-detalhes) passa a mostrar também a linha **Clipe da referência**.
+6. Se o clipe e o karaokê combinam, a música ganha a referência (**Extraída**, **Referência a conferir**). A [página da música](03-biblioteca.md#tela-da-música-detalhes) passa a mostrar também a linha **Clipe da referência**.
 
 O clipe só pode ser escolhido (ou trocado) enquanto a música espera o preparo, está **Precisa do clipe oficial** ou ficou **Sem referência**. Numa música **Pronta**, o app recusa: *"Esta música já está pronta; o clipe não pode ser trocado."* Numa música que **Falhou**, use **Tentar de novo** antes: *"O preparo desta música falhou. Use "Tentar de novo" antes de trocar o clipe."*
 
