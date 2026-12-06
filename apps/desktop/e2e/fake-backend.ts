@@ -466,6 +466,21 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           if (o !== r.offsetMs) Object.assign(r, { offsetMs: o, revision: r.revision + 1, status: "experimental" }); // R4
           return r;
         }),
+      // SPEC-022 T-022-30 (Agente 3): a manual edit of the notes. Same checks as parse_reference_json (duration > 0, MIDI 24–108,
+      // sorted by start) plus at least 3 notes; same effect as an offset change (revision + 1, back to experimental).
+      set_reference_notes: ({ referenceId, notes }) =>
+        tx((db) => {
+          const r = db.references.find((x) => x.id === referenceId) ?? fail("Referência não encontrada.", "not_found");
+          const list = [...((notes as RefNote[] | undefined) ?? [])];
+          if (list.length < 3) fail("A referência precisa de pelo menos 3 notas.", "invalid_reference");
+          list.forEach((n, i) => {
+            if (!(n.durMs > 0)) fail(`nota nº ${i + 1}: a duração deve ser maior que zero`, "invalid_reference");
+            if (!(n.midi >= 24 && n.midi <= 108)) fail(`nota nº ${i + 1}: altura MIDI ${n.midi} fora da faixa 24–108`, "invalid_reference");
+          });
+          list.sort((a, b) => a.startMs - b.startMs);
+          Object.assign(r, { notes: list, revision: r.revision + 1, status: "experimental" });
+          return r;
+        }),
 
       // ---------- SPEC-012: separation model, song audio, automatic reference and alignment ----------
       get_settings: () => ({ ...fromSpec<AppSettings>("get_settings"), separationModel: load().separationModel, youtubeTools: load().tools, ...lyricsSettings(load()) }),

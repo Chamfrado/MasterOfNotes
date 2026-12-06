@@ -3,7 +3,7 @@
 // T-012-04 (SPEC-012): or generate it from the video's own voice (third-party model), and auto-align the offset.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { MicMeter, formatMB } from "../components/game";
+import { MicMeter, formatMB, plural } from "../components/game";
 import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, Slider, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
   abortPerformance,
@@ -17,6 +17,7 @@ import {
   listKnownSeparationModels,
   listMidiTracks,
   listSongs,
+  setReferenceNotes,
   setReferenceOffset,
   setReferenceStatus,
   startPerformance,
@@ -32,7 +33,9 @@ import {
 } from "../lib/ipc";
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
-import { ROLL_AFTER_MS, ROLL_BEFORE_MS, rollLayout } from "../player/roll";
+import { ROLL_AFTER_MS, ROLL_BEFORE_MS, rollLayout, rollX } from "../player/roll";
+import { MIN_REFERENCE_NOTES, deleteStretch, notesInStretch, type Stretch } from "../player/stretch";
+import { clock } from "./Player";
 import { startVideoSync, warn } from "../player/sync";
 import { GuideVocalControl } from "../components/guide";
 import { TV_STOPPED_JOB, useTv } from "../tv/remote";
@@ -87,6 +90,9 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
     listSongs().then((l) => setSong((s) => l.find((x) => x.id === s.id) ?? s), warn("list_songs"));
   const [ref, setRef] = useState(initial);
   const [offset, setOffset] = useState(initial?.offsetMs ?? 0);
+  // T-022-30: notes with stretches deleted, not saved yet (null = none); `undo` holds the earlier lists.
+  const [edited, setEdited] = useState<RefNote[] | null>(null);
+  const [undo, setUndo] = useState<RefNote[][]>([]);
   const [busy, setBusy] = useState(false);
   const [tracks, setTracks] = useState<{ path: string; list: MidiTrackInfo[] } | null>(null);
   const [panel, setPanel] = useState<"sing" | "generate" | null>(null);
@@ -98,6 +104,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
   const canAutoAlign = !song.sourceUrl;
   const capturing = panel != null;
   const dirty = ref != null && offset !== ref.offsetMs;
+  const tooFew = edited != null && edited.length < MIN_REFERENCE_NOTES;
 
   const run = async (fn: () => Promise<MelodyReference>, done: string) => {
     setBusy(true);
@@ -105,6 +112,8 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
       const r = await fn();
       setRef(r);
       setOffset(r.offsetMs);
+      setEdited(null); // saved (or replaced): nothing pending
+      setUndo([]);
       setAlign(null); // a pending proposal no longer applies to the changed reference
       setAlignUnsafe(false);
       toast(done, "success");
@@ -118,6 +127,8 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
   const done = (r: MelodyReference, message: string) => {
     setRef(r);
     setOffset(r.offsetMs);
+    setEdited(null);
+    setUndo([]);
     setAlign(null);
     setPanel(null);
     toast(message, "success");
@@ -136,14 +147,47 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
   const validate = (r: MelodyReference) =>
     run(
       async () => {
-        if (dirty) {
-          await setReferenceOffset(r.id, offset);
-          void reloadSong();
+        let saved = false;
+        try {
+          if (edited) {
+            await setReferenceNotes(r.id, edited); // T-022-30: the deleted stretches go first
+            saved = true;
+          }
+          if (dirty) {
+            await setReferenceOffset(r.id, offset);
+            saved = true;
+            void reloadSong();
+          }
+          return await setReferenceStatus(r.id, "validated");
+        } catch (e) {
+          // Failed midway (T-022-32 review): what was saved is in the database; show that, not the state before.
+          if (saved) {
+            const fresh = await getReference(r.songId).catch(() => null);
+            if (fresh) {
+              setRef(fresh);
+              setOffset(fresh.offsetMs);
+              setEdited(null);
+              setUndo([]);
+            }
+          }
+          throw e;
         }
-        return setReferenceStatus(r.id, "validated");
       },
-      dirty ? "Atraso salvo e referência validada: as apresentações valem ranking." : "Referência validada: as apresentações valem ranking.",
+      `${dirty && edited ? "Atraso e notas salvos" : dirty ? "Atraso salvo" : edited ? "Notas salvas" : "Referência validada"}${dirty || edited ? " e referência validada" : ""}: as apresentações valem ranking.`,
     );
+
+  /** T-022-30: delete the notes of a stretch (video time, with the delay shown); undoable until saved. */
+  const removeStretch = (stretch: Stretch) => {
+    if (!ref) return;
+    const current = edited ?? ref.notes;
+    setUndo((u) => [...u, current]);
+    setEdited(deleteStretch(current, offset, stretch));
+  };
+  const undoStretch = () => {
+    const previous = undo[undo.length - 1];
+    setUndo((u) => u.slice(0, -1));
+    setEdited(undo.length <= 1 ? null : previous);
+  };
 
   /** R5: propose an offset; the preview uses it unsaved, the user applies or discards. */
   const autoAlign = async (r: MelodyReference) => {
@@ -320,12 +364,12 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
         </Card>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-          <AlignPreview song={song} notes={ref.notes} offsetMs={offset} />
+          <AlignPreview song={song} notes={edited ?? ref.notes} offsetMs={offset} onDeleteStretch={busy ? undefined : removeStretch} />
           <Card className="flex flex-col gap-5">
             <div className="flex flex-wrap gap-2">
               <Badge tone={referenceLabel[ref.status].tone}>{referenceLabel[ref.status].text}</Badge>
               <Badge>{sourceLabel[ref.source]}</Badge>
-              <Badge>{ref.notes.length} notas</Badge>
+              <Badge>{plural(ref.notes.length, "nota", "notas")}</Badge>
             </div>
             <Slider
               label="Atraso das notas"
@@ -403,10 +447,34 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
                 <p className="text-sm text-muted">Músicas do YouTube já vêm alinhadas ao vídeo. Para um ajuste fino, use o atraso das notas.</p>
               )}
             </div>
+            {/* T-022-30: deleted stretches wait here until saved (or undone). */}
+            <div role="status" className="flex flex-col gap-3">
+              {edited && (
+                <div className="flex flex-col gap-3 rounded-md bg-surface-2 px-4 py-3">
+                  <p>
+                    {plural(ref.notes.length - edited.length, "nota apagada", "notas apagadas")}, ainda não
+                    salvas. Sobram {edited.length}.
+                  </p>
+                  {tooFew && (
+                    <p className="text-sm text-warning">
+                      A referência precisa de pelo menos {MIN_REFERENCE_NOTES} notas: desfaça para poder salvar.
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-3">
+                    <Button variant="primary" disabled={busy || tooFew} onClick={() => run(() => setReferenceNotes(ref.id, edited), "Notas salvas. Confira e valide de novo.")}>
+                      Salvar notas
+                    </Button>
+                    <Button variant="ghost" disabled={busy} onClick={undoStretch}>
+                      Desfazer
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
             <hr className="border-line" />
             <p className="text-muted">Quando as notas acompanharem a voz do vídeo, valide para liberar o ranking.</p>
             <div className="flex flex-wrap gap-3">
-              <Button variant="primary" disabled={busy || (ref.status === "validated" && !dirty)} onClick={() => validate(ref)}>
+              <Button variant="primary" disabled={busy || tooFew || (ref.status === "validated" && !dirty && !edited)} onClick={() => validate(ref)}>
                 Validar alinhamento
               </Button>
               <Button
@@ -435,7 +503,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
                 }}
               >
                 <span>{t.name ?? `Trilha ${t.index + 1}`}</span>
-                <span className="text-muted">{t.noteCount} notas</span>
+                <span className="text-muted">{plural(t.noteCount, "nota", "notas")}</span>
               </Button>
             </li>
           ))}
@@ -777,11 +845,31 @@ function SingCapture({
 }
 
 /** Video with the reference notes drawn over it (R3). Uses video.currentTime (media clock) for the playhead. */
-function AlignPreview({ song, notes, offsetMs }: { song: Song; notes: RefNote[]; offsetMs: number }) {
+function AlignPreview({
+  song,
+  notes,
+  offsetMs,
+  onDeleteStretch,
+}: {
+  song: Song;
+  notes: RefNote[];
+  offsetMs: number;
+  /** T-022-30: delete the notes of a marked stretch (absent = editing is off, e.g. while saving). */
+  onDeleteStretch?: (stretch: Stretch) => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const offsetRef = useRef(offsetMs);
   offsetRef.current = offsetMs;
+  // T-022-30: the stretch is marked on the video's clock (buttons: works by keyboard), in ms.
+  const [marks, setMarks] = useState<{ from: number | null; to: number | null }>({ from: null, to: null });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const marksRef = useRef(marks);
+  marksRef.current = marks;
+  const mark = (which: "from" | "to") => setMarks((m) => ({ ...m, [which]: Math.round((video.current?.currentTime ?? 0) * 1000) }));
+  const stretch = marks.from != null && marks.to != null ? { fromMs: marks.from, toMs: marks.to } : null;
+  const inStretch = stretch ? notesInStretch(notes, offsetMs, stretch).size : 0;
+  const span = stretch ? `${clock(Math.min(stretch.fromMs, stretch.toMs) / 1000)} e ${clock(Math.max(stretch.fromMs, stretch.toMs) / 1000)}` : "";
 
   useEffect(() => {
     const c = canvas.current;
@@ -796,6 +884,15 @@ function AlignPreview({ song, notes, offsetMs }: { song: Song; notes: RefNote[];
       const h = (c.height = c.clientHeight * devicePixelRatio);
       ctx.clearRect(0, 0, w, h);
       const now = (video.current?.currentTime ?? 0) * 1000;
+      // T-022-30: the marked stretch, shaded (a lone mark is a thin line).
+      const { from, to } = marksRef.current;
+      if (from != null) {
+        const [a, b] = [rollX(Math.min(from, to ?? from), now) * w, rollX(Math.max(from, to ?? from), now) * w];
+        ctx.fillStyle = focus;
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(a, 0, Math.max(2, b - a), h);
+        ctx.globalAlpha = 1;
+      }
       for (const b of rollLayout(notes, offsetRef.current, now)) {
         ctx.fillStyle = b.active ? focus : accent;
         ctx.globalAlpha = b.active ? 1 : 0.75;
@@ -824,6 +921,49 @@ function AlignPreview({ song, notes, offsetMs }: { song: Song; notes: RefNote[];
       </div>
       {/* SPEC-020 R6: hear where the singer comes in. */}
       <GuideVocalControl key={String(song.guideOffsetMs)} video={video} song={song} />
+      {onDeleteStretch && (
+        <section aria-labelledby="stretch-title" className="flex flex-col gap-3 rounded-md bg-surface-2 px-4 py-3">
+          <h3 id="stretch-title" className="font-semibold">
+            Apagar notas de um trecho
+          </h3>
+          <p className="text-sm text-muted">
+            Para tirar notas falsas (um instrumento confundido com a voz): no vídeo, marque o início e o fim do trecho e apague as notas dele.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => mark("from")}>Marcar início</Button>
+            <Button onClick={() => mark("to")}>Marcar fim</Button>
+            <span role="status" className="text-sm tabular-nums">
+              {marks.from == null && marks.to == null
+                ? "Nenhum trecho marcado."
+                : `Início ${marks.from == null ? "—" : clock(marks.from / 1000)} · fim ${marks.to == null ? "—" : clock(marks.to / 1000)}`}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="danger" disabled={!stretch || inStretch === 0} onClick={() => setConfirmDelete(true)}>
+              Apagar notas deste trecho
+            </Button>
+            {stretch && inStretch === 0 && <span className="text-sm text-muted">Nenhuma nota neste trecho.</span>}
+          </div>
+        </section>
+      )}
+      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title={`Apagar ${plural(inStretch, "nota", "notas")} entre ${span}?`}>
+        <p className="mb-6 text-muted">Dá para desfazer até salvar. O atraso das notas, a letra e a voz guia não mudam.</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (stretch) onDeleteStretch?.(stretch);
+              setConfirmDelete(false);
+              setMarks({ from: null, to: null });
+            }}
+          >
+            Apagar
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

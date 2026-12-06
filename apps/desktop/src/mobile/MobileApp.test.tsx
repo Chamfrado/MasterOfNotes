@@ -85,7 +85,7 @@ describe("MobileApp", () => {
     expect(await screen.findByText("Pronto! Bia entrou na fila, na 2ª posição.")).toBeInTheDocument();
     // MOB-02: this phone's singer is marked and told how far away the turn is.
     expect(within(screen.getByRole("list", { name: /Na fila/ })).getByText("(você)")).toBeInTheDocument();
-    expect(screen.getByText("Bia: a sua próxima música é a 2ª da fila; faltam 1 música antes.")).toBeInTheDocument();
+    expect(screen.getByText("Bia: a sua próxima música é a 2ª da fila; falta 1 música antes.")).toBeInTheDocument();
     // MOB-12: on a touch screen the search field lets go of the focus (the phone keyboard closes so the results show).
     expect(screen.getByLabelText("Buscar na biblioteca")).not.toHaveFocus();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");

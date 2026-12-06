@@ -4,6 +4,7 @@ import { getSettings, listSongs, updateSettings, type AppSettings, type Song } f
 import { useNav } from "../nav";
 import { leakCheckState } from "../player/leak";
 import { useAsync } from "../useAsync";
+import { plural } from "../components/game";
 
 export function Home() {
   const { navigate } = useNav();
@@ -78,7 +79,7 @@ function Setup({ settings, songs }: { settings: AppSettings; songs: Song[] | nul
         n={2}
         done={validated > 0}
         title="Uma música com referência"
-        doneText={validated === 1 ? "1 música com referência conferida." : `${validated} músicas com referência conferida.`}
+        doneText={`${plural(validated, "música", "músicas")} com referência conferida.`}
         todoText={
           toCheck
             ? `A referência de “${toCheck.title}” falta conferir: veja se as notas batem com a voz e valide.`

@@ -1,6 +1,6 @@
 // SPEC-008: a running or finished session. Rust owns rounds/standings; the UI only reads and drives them.
 import { Fragment, useState } from "react";
-import { ScoreBadge, StandingsTable, formatScore, modeLabel, partyWinner, roundsLeft, sessionStatusLabel } from "../components/game";
+import { ScoreBadge, StandingsTable, formatScore, modeLabel, partyWinner, plural, roundsLeft, sessionStatusLabel } from "../components/game";
 import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, errorMessage, useToast, type Tone } from "../components/ui";
 import {
   completeSession,
@@ -206,7 +206,7 @@ function PartyBoard({ s, names }: { s: GameSession; names: Map<number, string> }
           <p className="text-muted">Vencedor da festa</p>
           <p className="font-display text-5xl font-bold">{names.get(winner.participantId)}</p>
           <ScoreBadge score={winner.average} />
-          <p className="text-sm text-muted">média de {winner.rounds} rodadas</p>
+          <p className="text-sm text-muted">média de {plural(winner.rounds, "rodada", "rodadas")}</p>
         </Card>
       )}
       <h2 id="standings-title" className="font-display text-2xl font-semibold">
@@ -216,7 +216,7 @@ function PartyBoard({ s, names }: { s: GameSession; names: Map<number, string> }
         Classificação pela média.{" "}
         {(s.config.minRounds ?? 1) === 1
           ? "Para entrar, é preciso pelo menos 1 rodada."
-          : `Para entrar, são necessárias pelo menos ${s.config.minRounds} rodadas.`}
+          : `Para entrar, são necessárias pelo menos ${plural(s.config.minRounds ?? 1, "rodada", "rodadas")}.`}
       </p>
       <StandingsTable caption="Ranking da festa" standings={s.standings} names={names} minRounds={s.config.minRounds} />
     </section>
@@ -287,7 +287,7 @@ function ChallengeBoard({ s }: { s: GameSession }) {
       </div>
       <Progress label="Progresso do desafio" value={c.played} max={Math.max(1, c.total)} />
       <p aria-live="polite" className={c.state === "success" ? "text-success" : c.state === "failure" ? "text-danger" : "text-muted"}>
-        {c.state === "running" && `${c.played} de ${c.total} músicas cantadas.`}
+        {c.state === "running" && `${c.played} de ${plural(c.total, "música cantada", "músicas cantadas")}.`}
         {c.state === "success" && "Desafio cumprido!"}
         {c.state === "failure" && "Desafio não cumprido desta vez."}
       </p>

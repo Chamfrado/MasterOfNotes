@@ -23,6 +23,7 @@ import {
 import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
 import { ClipDialog, YoutubeMissing, useQueueChanged } from "./Queue";
+import { plural } from "../components/game";
 
 /** Case- and accent-insensitive key: "Canção" → "cancao". */
 export const searchKey = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -46,7 +47,7 @@ export const formatDuration = (ms: number | null) => {
 };
 
 const summaryText = (s: ScanSummary) =>
-  `${s.found} ${s.found === 1 ? "música encontrada" : "músicas encontradas"} (${s.added} novas, ${s.removed} removidas)`;
+  `${plural(s.found, "música encontrada", "músicas encontradas")} (${plural(s.added, "nova", "novas")}, ${plural(s.removed, "removida", "removidas")})`;
 
 export function Library() {
   const toast = useToast();
@@ -171,7 +172,7 @@ export function Library() {
             </div>
           </div>
           <p aria-live="polite" className="text-sm text-muted">
-            {visible.length === total ? `${total} músicas` : `${visible.length} de ${total} músicas`}
+            {visible.length === total ? plural(total, "música", "músicas") : `${visible.length} de ${plural(total, "música", "músicas")}`}
           </p>
           {visible.length === 0 ? (
             <p className="py-12 text-center text-muted">Nada encontrado para “{query}”.</p>

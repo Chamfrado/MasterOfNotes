@@ -2,7 +2,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { difficultyOptions, formatMB } from "../components/game";
+import { difficultyOptions, formatMB, plural } from "../components/game";
 import { lyricsModeText } from "../components/lyrics";
 import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, BROWSER_FAILED, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
@@ -235,7 +235,7 @@ function GuideVocals() {
       {load.status === "error" && <ErrorState title="Não foi possível ler o espaço usado" error={load.error} onRetry={reload} />}
       {usage && (
         <p className="font-semibold">
-          {usage.count === 0 ? "Nenhuma voz guia guardada." : `${usage.count} ${usage.count === 1 ? "música" : "músicas"}, ${formatMB(usage.bytes)}.`}
+          {usage.count === 0 ? "Nenhuma voz guia guardada." : `${plural(usage.count, "música", "músicas")}, ${formatMB(usage.bytes)}.`}
         </p>
       )}
       {usage && usage.count > 0 && (
