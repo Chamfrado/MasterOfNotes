@@ -108,3 +108,161 @@ Quatro acapellas CC (a1–a4, 44,1 kHz), mantidas só em `C:/tmp` e nunca commit
 - **Grave soprosa em microfone de notebook:** a fundamental foi cortada e os harmônicos ficaram sob o ruído de aspiração. A confiança fica abaixo de 0,6, então a resposta é "sem altura confiável", sem erro de oitava.
 - **Vibrato:** a mediana de 9–12 cents vem da janela de 42,7 ms, que tira a média de ~1/4 do ciclo. Fica bem abaixo da tolerância da pontuação.
 - O banco não substitui vozes reais. Acapellas CC ficam só locais (`C:/tmp`) e não foram usadas nesta medição.
+
+## Margem do gate (T-022-08)
+**Pergunta:** baixar a margem do gate (SPEC-004 R4: `voiced` = RMS ≥ piso calibrado + margem; hoje +10 dB) recupera a voz em sala barulhenta sem pagar com falsos positivos nem enfraquecer o teste de vazamento?
+
+**Como foi medido:**
+- O piso vem sempre da calibração do app (`calibrate_noise`: p90 do RMS em 3 s só de ruído).
+- **Testes:**
+  - `gate_margin_study` e `gate_margin_real_voices` (`crates/audio-engine/tests/robustness.rs`, ignorados; o segundo precisa das acapellas CC locais);
+  - `crates/scoring-engine/tests/gate_study.rs`, que vai até a pontuação.
+- Margens: +4, +6, +8 e +10 dB.
+
+### Voz com ruído de sala (sintética: detectado / erro de oitava)
+| Cenário | +4 dB | +6 dB | +8 dB | +10 dB |
+|---|---|---|---|---|
+| SNR 20 e 15 dB (frase A3, grave E2–A2, vibrato 6 Hz) | 100% / 0% | 100% / 0% | 100% / 0% | 100% / 0% |
+| frase A3, SNR 10 dB | 100% / 0% | 100% / 0% | 100% / 0% | 31% / 0% |
+| grave E2–A2, SNR 10 dB | 100% / 0% | 100% / 0% | 100% / 0% | 37% / 0% |
+| vibrato 6 Hz, SNR 10 dB | 100% / 0% | 100% / 0% | 100% / 0% | 41% / 0% |
+| frase A3, SNR 6 dB | 100% / 2,3% | 66% / 2,8% | 0% | 0% |
+| grave E2–A2, SNR 6 dB | 100% / 0% | 71% / 0% | 0% | 0% |
+| vibrato 6 Hz, SNR 6 dB | 99% / 0% | 59% / 0% | 0% | 0% |
+
+### Vozes reais com ruído de sala
+São 4 acapellas CC, locais, com o ruído rosa somado. O SNR é contra a mediana do canto. Cada célula mostra os quadros com voz em relação à acapella limpa com a margem de +10 dB.
+
+| Acapella | +4 dB | +6 dB | +8 dB | +10 dB |
+|---|---|---|---|---|
+| a1, SNR 20 dB | 95% | 93% | 90% | 87% |
+| a2, SNR 20 dB | 97% | 96% | 94% | 91% |
+| a3, SNR 20 dB | 95% | 94% | 92% | 90% |
+| a4, SNR 20 dB | 97% | 95% | 94% | 91% |
+| a1, SNR 10 dB | 80% | 71% | 60% | 48% |
+| a2, SNR 10 dB | 84% | 75% | 61% | 45% |
+| a3, SNR 10 dB | 83% | 74% | 62% | 47% |
+| a4, SNR 10 dB | 86% | 79% | 65% | 49% |
+
+### Falsos positivos: só ruído (quadros com voz)
+| Ruído | +4 dB | +6 dB | +8 dB | +10 dB |
+|---|---|---|---|---|
+| Chiado do microfone de notebook (−65 dBFS), calibrado nele | 0% | 0% | 0% | 0% |
+| Ruído de sala (−45 dBFS), calibrado nele | 0% | 0% | 0% | 0% |
+| Ventilador com zumbido de 90 Hz (−45 dBFS), calibrado nele | 0% | 0% | 0% | 0% |
+| Teclado (cliques de −30 dBFS de pico; piso de −60 dBFS) | 34,7% | 32,5% | 29,0% | 27,1% |
+| Conversa ao fundo, piso + 3 dB | 61,2% | 0% | 0% | 0% |
+| Conversa ao fundo, piso + 6 dB | 70,8% | 64,2% | 2,1% | 0% |
+| Conversa ao fundo, piso + 9 dB | 74,0% | 73,5% | 67,2% | 22,2% |
+| Conversa ao fundo, piso + 12 dB | 75,4% | 75,4% | 74,9% | 71,5% |
+| Música vazando, piso + 3 dB | 0% | 0% | 0% | 0% |
+| Música vazando, piso + 6 dB | 19,7% | 19,7% | 1,6% | 0% |
+| Música vazando, piso + 9 dB | 35,4% | 35,4% | 35,4% | 24,5% |
+| Música vazando, piso + 12 dB | 43,6% | 43,6% | 43,6% | 43,6% |
+
+### Teste de vazamento e murmúrio (até a pontuação, Normal)
+O teste de vazamento roda com o cantor calado, e a música do vídeo (acompanhamento mais a voz original na melodia de referência) vaza para o microfone. Ele reprova quando `pitch` > 0,05. O teste `a_smaller_margin_never_passes_a_leak_that_fails_today` garante a regra: um vazamento que reprova a +10 dB reprova em toda margem menor.
+
+| Vazamento | +4 dB | +6 dB | +8 dB | +10 dB |
+|---|---|---|---|---|
+| piso + 3 dB | 0,07 (reprova) | 0,00 (passa) | 0,00 (passa) | 0,00 (passa) |
+| piso + 6 dB | 0,82 (reprova) | 0,82 (reprova) | 0,06 (reprova) | 0,00 (passa) |
+| piso + 9 dB | 0,75 (reprova) | 0,75 (reprova) | 0,75 (reprova) | 0,56 (reprova) |
+| piso + 12 a 20 dB | 0,67–0,68 (reprova) | 0,67–0,68 (reprova) | 0,67–0,68 (reprova) | 0,67–0,68 (reprova) |
+
+A tabela do murmúrio mostra a nota de um murmúrio baixo na melodia certa, com só a fundamental e o 2º harmônico.
+
+| Murmúrio | +4 dB | +6 dB | +8 dB | +10 dB |
+|---|---|---|---|---|
+| piso + 3 dB | 63 | 0 | 0 | 0 |
+| piso + 6 dB | 97 | 97 | 0 | 0 |
+| piso + 9 dB | 100 | 100 | 100 | 98 |
+| piso + 12 dB | 100 | 100 | 100 | 100 |
+
+### Conclusão: manter +10 dB
+Nenhuma margem é claramente melhor.
+- **O que se ganha:** só a voz que fica a menos de ~10 dB do piso calibrado. De +10 para +8 dB, a voz a SNR 10 dB vai de 31–41% para 100% (sintética), e de 45–49% para 60–65% (real).
+- **O que se paga, na mesma faixa de 8–10 dB acima do piso:**
+  - **Conversa ao fundo:** passa a valer como canto. A piso + 9 dB, ela vai de 22% para 67% dos quadros.
+  - **Música vazando:** idem, de 24,5% para 35,4% dos quadros.
+  - **Teste de vazamento:** fica mais rígido. Um vazamento a piso + 6 dB, que hoje passa, reprova a +8 dB. O teste nunca fica mais fraco, mas configurações aprovadas hoje teriam de abaixar o volume.
+  - **Murmúrio baixo:** começa a pontuar. A regra "volume ≠ qualidade" aceitaria isso, mas é o mesmo nível da conversa ao fundo.
+- **A faixa de ganho é rara:** cantando a ~−20 dBFS sobre um piso típico de −55 a −65 dBFS, o SNR passa de 30 dB. Um piso acima de −40 dBFS já recebe o aviso `noisy` da calibração.
+
+Se um dia a sala barulhenta virar prioridade, a alternativa medida para estudar é uma margem adaptativa. A calibração já mede a voz no passo 2 (`check_voice`); a margem poderia descer até +8 dB quando o p90 da voz ficar perto do gate. Isso exige uma decisão de spec (SPEC-004 R4) e não foi implementado.
+
+### Achado à parte: cliques de teclado
+Cliques com um "anel" de 3 kHz saíam como voz em 27–35% dos quadros, em qualquer margem. Medido e corrigido na T-022-10 (seção seguinte).
+
+## Transientes (T-022-10)
+**Pergunta:** ruídos curtos (teclado, palmas, plosivas, batida na mesa) viram voz? Se viram, quanto isso pesa na nota, no `leak_suspected` e no teste de vazamento?
+
+**Como foi medido:** `cargo test -p scoring-engine --release --test gate_study transients -- --ignored --nocapture`.
+- **Pipeline real:** `analyze_buffer` (piso calibrado de chiado a −60 dBFS, gate +10 dB) → `Scorer` (Normal).
+- **Transientes sintéticos**, com pico de −30, −20 e −10 dBFS:
+  - teclado com anel (2, 3, 4 e 6 kHz, 20 ms de decaimento) e sem anel (só o estalo), 6 por segundo;
+  - palma (três micro-estalos em 8 ms e cauda de ruído), 2 por segundo;
+  - plosiva "p/b" no microfone (pulso de pressão de 20 ms, ~25 Hz, e aspiração);
+  - batida na mesa (impulso por modos inarmônicos de 190, 430, 780 e 1350 Hz), 1 por segundo.
+- **Colunas:**
+  - **leak_suspected:** usa a fração de voz. Como os transientes estão espalhados no tempo, a fração fora das notas é a geral; o limite do indicador é 20%.
+  - **Teste de vazamento:** cantor calado; reprova se `pitch` > 0,05. Foi medido contra a melodia de dó maior da regressão e contra uma referência com as 12 classes de altura (pior caso).
+  - **Cantando:** voz sintética perfeita a −20 dBFS com o transiente por cima. Sem transiente, a nota é 100.
+- **Gravações reais de teclado:** não havia nenhuma CC local, então não foram medidas (❓).
+
+### Antes (pico de −20 dBFS; −30 e −10 dBFS dão o mesmo quadro)
+| Transiente | Voz (% dos quadros) | f0 lido | leak_suspected | Calado: nota (C maior / cromática) | Teste de vazamento | Cantando |
+|---|---|---|---|---|---|---|
+| teclado, anel de 2/3/4/6 kHz | 36,3–36,6% (−30 dBFS: 26%; −10 dBFS: 40%) | ~1000 Hz | sim | 1,6 / 4,8–4,9 | **reprova (falso)** a −20 e −10 dBFS | 98,1–98,2 |
+| teclado sem anel | 0% | — | não | 0 / 0 | passa | 100 |
+| palma | 0% | — | não | 0 / 0 | passa | 100 (99,8 a −10 dBFS) |
+| plosiva p/b | 0% | — | não | 0 / 0 | passa | 100 |
+| batida na mesa | 10,3% (−30: 5,8%; −10: 14,5%) | ~197 Hz | não | 1,6 / 0,5 | passa | 99,2 (97,7 a −10 dBFS) |
+
+**Causa (teclado com anel):** a busca da CMND começava em τ mínimo (1/1100 s). O período curto do anel (16 amostras a 3 kHz) não era visto, e o primeiro múltiplo dentro da faixa (48 amostras) era lido como ~1000 Hz, com confiança alta. Os anéis de 2, 3, 4 e 6 kHz caem todos em 48 amostras a 48 kHz.
+
+**Efeito relevante:**
+- `leak_suspected` acende só com a digitação, em qualquer nível.
+- O teste de vazamento reprova falsamente quando a música tem notas perto de si (~1000 Hz ≈ B5).
+
+Palmas, plosivas e estalos sem anel já não viravam voz: são ruído, sem vale na CMND.
+
+### Correção (yin.rs)
+Antes de escolher o período, procura um vale ≤ 0,15 abaixo de τ mínimo (um período claro acima de 1100 Hz).
+- **Vale quase tão fundo quanto o mínimo da faixa** (≤ 1,5×, o mesmo fator da T-022-01) **ou perfeito** (≤ 0,01, um tom limpo): esse é o período. Fica fora da faixa, então o quadro sai **sem voz**.
+- **Vale bem mais raso:** é um harmônico forte de um período da faixa, e as frações desse período também afundam. O período passa a ser o primeiro vale da faixa claramente mais fundo que ele (CMND do vale ÷ 1,5).
+
+**Achado na voz real:** a primeira versão (sem voz sempre que houvesse um vale curto) apagava 19 quadros de uma a cappella. A inspeção mostrou que esses quadros já estavam errados antes.
+- **O sinal:** a voz canta um lá (A4, ~438 Hz) com o 3º harmônico dominante. A CMND tem vales de ~0,1 em 1/3 e 2/3 do período e ~0,002 no período.
+- **O erro antigo:** o limiar fixo pegava o vale de 2/3 e lia ~658 Hz, uma quinta acima, no meio de uma subida 385 → 443 Hz.
+- **Com a regra final:** os 19 quadros passam a 427–441 Hz, e o contorno fica contínuo.
+- **Teste:** `a_dominant_third_harmonic_is_not_read_a_fifth_up` reproduz o caso de forma sintética.
+
+### Depois (mesmos cenários)
+| Transiente | Voz (% dos quadros) | leak_suspected | Calado: nota (C maior / cromática) | Teste de vazamento | Cantando |
+|---|---|---|---|---|---|
+| teclado, anel de 2/3/4/6 kHz | 0,9–2,0% | não | 0–0,2 / 0–0,3 | passa | 100 (3 kHz a −20/−10 dBFS: 98,1, como antes) |
+| teclado sem anel, palma, plosiva | 0% | não | 0 / 0 | passa | igual |
+| batida na mesa | igual (5,8–14,5%, ~195 Hz) | não | igual | passa | igual |
+
+**Sem regressão:**
+- **Banco de vozes:** idêntico, linha a linha, incluindo vibratos, portamento e aguda C5–C6.
+- **A cappellas reais (a1–a4, só locais), quadro a quadro, antes × depois:**
+  - nenhum quadro de voz perdido ou ganho;
+  - em a2, a3 e a4, nenhum quadro muda mais de 50 cents;
+  - a1 tem só os 19 quadros corrigidos acima;
+  - os outliers de oitava não mudam.
+- **Regressão da pontuação:** os 33 golden ficam iguais, então `ALGORITHM_VERSION` continua 6.
+- **Tabelas do gate (T-022-08):** iguais.
+
+**Testes que falham sem a correção:**
+- `tone_above_range_has_no_pitch`: tons de 1,5 a 6 kHz não têm altura. Substitui `tone_above_range_is_read_as_its_in_range_subharmonic`, que aceitava a leitura no sub-harmônico como limitação inofensiva; a justificativa está no próprio teste.
+- `a_dominant_third_harmonic_is_not_read_a_fifth_up`.
+- `typing_is_not_a_voice` (gate_study): menos de 5% de voz e teste de vazamento aprovado.
+
+### O que fica (efeito pequeno, não corrigido)
+- **Batida na mesa:** 6–15% dos quadros viram voz na frequência do modo dominante (~195 Hz). É periodicidade de verdade, que o YIN não tem como separar de uma voz curta. Para separar, seria preciso exigir uma duração mínima de voz (o eco de uma batida dura 40–150 ms), mudando o onset e a pontuação. O efeito medido é pequeno, então não vale:
+  - fica abaixo do limite do `leak_suspected`;
+  - o teste de vazamento passa;
+  - custa no máximo −2,3 pontos cantando, com uma batida por segundo a −10 dBFS de pico.
+- **Anel de 3 kHz tão alto quanto a voz:** custa 1,9 pontos cantando, antes e depois da correção. Os quadros em que o anel domina a voz perdem a altura.

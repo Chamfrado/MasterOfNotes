@@ -52,10 +52,10 @@ async function openSongReference(page: import("@playwright/test").Page, pick: st
 
 test("UI: importar UltraStar → selo UltraStar + sugestão de alinhar, que some ao Alinhar automaticamente", async ({ page }) => {
   const { pageErrors } = await openSongReference(page, "basic.txt");
-  await page.getByRole("button", { name: "Importar referência" }).click();
+  await page.getByRole("button", { name: "Importar arquivo" }).click();
   const [dialog] = await ipcCalls(page, "plugin:dialog|open");
   expect(JSON.stringify(dialog.args)).toContain('"extensions":["mid","midi","json","txt"]');
-  for (const badge of ["UltraStar", "Referência experimental", "3 notas"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  for (const badge of ["UltraStar", "Referência a conferir", "3 notas"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
   const hint = page.getByRole("status").filter({ hasText: "Arquivos UltraStar costumam seguir" });
   await expect(hint).toHaveText(ALIGN_HINT);
   expect(await ipcCalls(page, "list_midi_tracks")).toEqual([]); // .txt: no track choice
@@ -67,7 +67,7 @@ test("UI: importar UltraStar → selo UltraStar + sugestão de alinhar, que some
 
 test("UI: dueto UltraStar mostra o aviso; linha inválida mostra o erro com o número da linha e nada muda", async ({ page }) => {
   const { pageErrors } = await openSongReference(page, "duet.txt");
-  await page.getByRole("button", { name: "Importar referência" }).click();
+  await page.getByRole("button", { name: "Importar arquivo" }).click();
   await expect(page.getByText(DUET_NOTICE)).toBeVisible();
   await expect(page.getByText("2 notas", { exact: true })).toBeVisible();
 

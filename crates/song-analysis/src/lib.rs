@@ -77,8 +77,15 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {
+    /// ONNX Runtime is missing or fails to load: the app's install is broken.
+    #[error("Falha no ONNX Runtime: {0}")]
+    Runtime(String),
+    /// The model file can't be opened, is unknown, or answers in an unexpected shape.
     #[error("Falha no modelo de separação: {0}")]
     Model(String),
+    /// The model failed while running (worth a retry).
+    #[error("Falha ao separar a voz: {0}")]
+    Inference(String),
     #[error("{0}")]
     Input(String),
     #[error("Operação cancelada.")]

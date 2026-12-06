@@ -16,6 +16,7 @@ import {
 } from "../lib/ipc";
 import { leakCheckState, type LeakCheckState } from "../player/leak";
 import { startVideoSync, warn } from "../player/sync";
+import { useNav } from "../nav";
 import { useTv } from "../tv/remote";
 import { useAsync } from "../useAsync";
 
@@ -43,6 +44,7 @@ type Phase =
 /** `onFinished` restarts the mic monitor and reloads settings (Rust saved the new leakCheck). */
 export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFinished: () => void }) {
   const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
+  const { navigate } = useNav();
   const [songs] = useAsync(listSongs, []);
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
   const video = useRef<HTMLVideoElement>(null);
@@ -113,8 +115,18 @@ export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFi
         Para valer ranking, o microfone não pode captar a música. Tocamos {LEAK_TEST_S} segundos no volume atual (
         {Math.round(settings.videoVolume * 100)}%): fique em silêncio.
       </p>
+      {/* UX-01: say what is missing and offer the way there. */}
       {songs.status === "ready" && !song && (
-        <p className="text-warning">Importe uma referência melódica em alguma música da biblioteca para fazer o teste.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-warning">
+            {songs.data.length === 0
+              ? "O teste toca uma música da biblioteca: adicione músicas primeiro."
+              : "O teste toca uma música com referência melódica: prepare a referência de uma música primeiro."}
+          </p>
+          <Button variant="secondary" onClick={() => navigate({ name: "library" })}>
+            {songs.data.length === 0 ? "Abrir biblioteca" : "Preparar referência"}
+          </Button>
+        </div>
       )}
       {songs.status === "error" && <p className="text-danger">{errorMessage(songs.error)}</p>}
       {song && (

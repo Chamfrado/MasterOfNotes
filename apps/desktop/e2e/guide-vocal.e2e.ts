@@ -45,6 +45,31 @@ test("página da música: preparar (com progresso) e apagar; Ajustes mostra o to
   expect(pageErrors).toEqual([]);
 });
 
+test("A11Y-403: pelo teclado, o foco segue o cartão da voz guia; Apagar pede confirmação", async ({ page }) => {
+  test.setTimeout(60_000);
+  await installFakeBackend(page, [], { tools: installedTools });
+  const { pageErrors } = await mockTauri(page, fullSpec({ list_songs: { ok: list } }));
+  await page.goto("/");
+  await useSyntheticVideo(page, 1500, true);
+  await openSong(page, "Varanda Azul");
+  const card = page.getByRole("region", { name: "Voz guia" });
+  await card.getByRole("button", { name: "Preparar voz guia" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(card.getByText("Pronta")).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole("button", { name: "Apagar voz guia" })).toBeFocused(); // "Cancelar" became this button
+
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Apagar a voz guia?" });
+  await expect(dialog.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await expectAccessible(page, "Apagar a voz guia?");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter"); // "Apagar voz guia" in the dialog
+  await expect(card.getByText("Sem voz guia")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Preparar voz guia" })).toBeFocused();
+  expect((await ipcCalls(page, "delete_guide_vocal")).length).toBe(1);
+  expect(pageErrors).toEqual([]);
+});
+
 test("música do YouTube sem as ferramentas: oferece instalar", async ({ page }) => {
   await installFakeBackend(page, []);
   const { pageErrors } = await mockTauri(page, fullSpec({ list_songs: { ok: list } }));

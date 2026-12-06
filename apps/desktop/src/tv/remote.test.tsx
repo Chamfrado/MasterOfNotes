@@ -81,12 +81,10 @@ describe("TV remote (SPEC-021 R8)", () => {
     expect(screen.getByRole("button", { name: "Fechar a tela da TV" })).toBeInTheDocument(); // a status = the TV is open
 
     await userEvent.click(within(bar).getByRole("button", { name: "Pausar" }));
-    await userEvent.click(within(bar).getByRole("button", { name: "Encerrar" }));
-    await userEvent.click(within(bar).getByRole("button", { name: "Pular" }));
+    await userEvent.click(within(bar).getByRole("button", { name: "Terminar e ver a nota" })); // UX-03: the label says what happens
     await userEvent.click(within(bar).getByRole("button", { name: "Painel" }));
-    await userEvent.click(within(bar).getByRole("button", { name: "Sair" }));
     fireEvent.change(within(bar).getByRole("slider", { name: "Volume" }), { target: { value: "0.5" } });
-    expect(sent()).toEqual([{ type: "pause" }, { type: "end" }, { type: "skip" }, { type: "overlay" }, { type: "exit" }, { type: "volume", video: 0.5 }]);
+    expect(sent()).toEqual([{ type: "pause" }, { type: "end" }, { type: "overlay" }, { type: "volume", video: 0.5 }]);
 
     act(() => status({ ...playing, phase: "paused" }));
     await userEvent.click(within(bar).getByRole("button", { name: "Continuar" }));
@@ -188,5 +186,26 @@ describe("TV remote (SPEC-021 R8)", () => {
     fireEvent.change(volume, { target: { value: "0.4" } }); // faster than the status: steps from the dragged value
     expect(sent().slice(-2)).toEqual([{ type: "volume", video: 0.45 }, { type: "volume", video: 0.4 }]);
     expect(volume).toHaveValue("0.4");
+  });
+
+  it("UX-03: 'Pular (sem nota)' and 'Sair (sem nota)' mid-song pause and ask first; 'Continuar cantando' resumes", async () => {
+    renderRemote();
+    await vi.waitFor(() => expect(ipc.onTvStatus).toHaveBeenCalled());
+    act(() => status(playing));
+    const bar = await screen.findByRole("region", { name: "Controle da TV" });
+    await userEvent.click(within(bar).getByRole("button", { name: "Pular (sem nota)" }));
+    let dialog = screen.getByRole("dialog", { name: "Pular sem salvar?" });
+    expect(sent()).toEqual([{ type: "pause" }]); // nothing discarded yet
+    await userEvent.click(within(dialog).getByRole("button", { name: "Continuar cantando" }));
+    expect(sent()).toEqual([{ type: "pause" }, { type: "resume" }]);
+
+    await userEvent.click(within(bar).getByRole("button", { name: "Sair (sem nota)" }));
+    dialog = screen.getByRole("dialog", { name: "Sair sem salvar?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sair sem salvar" }));
+    expect(sent().slice(-2)).toEqual([{ type: "pause" }, { type: "exit" }]);
+
+    act(() => status({ ...playing, phase: "result", score: 72 })); // after the song, nothing to lose: no question
+    await userEvent.click(within(bar).getByRole("button", { name: "Sair" }));
+    expect(sent()[sent().length - 1]).toEqual({ type: "exit" });
   });
 });

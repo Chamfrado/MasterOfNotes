@@ -305,46 +305,62 @@ function AutoReference({
           {known.status === "loading" && <LoadingState label="Carregando modelos…" />}
           {known.status === "error" && <ErrorState title="Não foi possível listar os modelos" error={known.error} onRetry={reload} />}
           {known.status === "ready" && (
-            <ul className="flex flex-col gap-3">
-              {known.data.map((m) => (
-                <li key={m.id} className="flex flex-col gap-2 rounded-md bg-surface-2 px-4 py-3">
-                  <p className="font-semibold">
-                    {m.name} <span className="font-normal text-muted">· {formatMB(m.sizeBytes)}</span>
-                  </p>
-                  <p className="text-sm">Licença: {m.license}</p>
-                  <p className="text-sm break-all text-muted">
-                    Arquivo {m.fileName} · SHA-256 {m.id}
-                  </p>
-                  <p className="text-sm">Leia a página do projeto antes de baixar.</p>
-                  {/* Order matters: credits/terms first, then the file (the browser downloads it, never the app). */}
-                  <div className="flex flex-wrap gap-3">
-                    <Button onClick={() => openUrl(m.pageUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
+            // UX-06: four numbered steps in order; the file name and the hash only for whoever wants them.
+            <ol className="flex flex-col gap-4">
+              <li className="flex flex-col gap-2">
+                <p className="font-semibold">1. Leia a página do projeto (créditos e termos).</p>
+                {known.data.map((m) => (
+                  <div key={m.id} className="flex flex-col gap-2 rounded-md bg-surface-2 px-4 py-3">
+                    <p className="font-semibold">
+                      {m.name} <span className="font-normal text-muted">· {formatMB(m.sizeBytes)}</span>
+                    </p>
+                    <p className="text-sm">Licença: {m.license}</p>
+                    <details className="text-sm text-muted">
+                      <summary className="min-h-12 cursor-pointer content-center">Detalhes técnicos</summary>
+                      <p className="break-all">
+                        Arquivo {m.fileName} · SHA-256 {m.id}
+                      </p>
+                    </details>
+                    <Button className="self-start" onClick={() => openUrl(m.pageUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
                       Abrir página do projeto
                     </Button>
-                    <Button onClick={() => openUrl(m.sourceUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
-                      Baixar o arquivo do modelo
-                    </Button>
                   </div>
-                </li>
-              ))}
-            </ul>
+                ))}
+              </li>
+              <li className="flex flex-col items-start gap-2">
+                <p className="font-semibold">2. Baixe o arquivo do modelo pelo navegador.</p>
+                {/* Order matters: credits/terms first, then the file (the browser downloads it, never the app). */}
+                {known.data.map((m) => (
+                  <Button key={m.id} onClick={() => openUrl(m.sourceUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
+                    {known.data.length > 1 ? `Baixar ${m.name}` : "Baixar o arquivo do modelo"}
+                  </Button>
+                ))}
+                <p className="text-sm text-muted">
+                  O modelo é de terceiros: o download acontece no seu navegador. O app nunca baixa nem envia o modelo e só aceita
+                  os arquivos listados acima.
+                </p>
+              </li>
+              <li className="flex flex-col gap-2">
+                <p className="font-semibold">3. Aceite os termos.</p>
+                <label className="flex min-h-12 cursor-pointer items-start gap-4">
+                  <input
+                    type="checkbox"
+                    checked={accepted}
+                    onChange={(e) => setAccepted(e.currentTarget.checked)}
+                    className="mt-1 size-6 shrink-0 accent-(--color-accent)"
+                  />
+                  <span>Li e aceito os termos da fonte; o modelo é de terceiros e o uso é de minha responsabilidade.</span>
+                </label>
+              </li>
+              <li className="flex flex-col items-start gap-2">
+                <p className="font-semibold">4. Escolha o arquivo baixado.</p>
+                <Button variant="primary" disabled={!accepted || busy} onClick={install}>
+                  {busy ? "Conferindo o arquivo…" : "Escolher arquivo baixado…"}
+                </Button>
+                {!accepted && <p className="text-sm text-muted">Marque o aceite no passo 3 para escolher o arquivo.</p>}
+              </li>
+            </ol>
           )}
-          <p className="text-sm text-muted">
-            O modelo é de terceiros: o download acontece no seu navegador. O app nunca baixa nem envia o modelo e só aceita
-            os arquivos listados acima.
-          </p>
-          <label className="flex min-h-12 cursor-pointer items-start gap-4">
-            <input
-              type="checkbox"
-              checked={accepted}
-              onChange={(e) => setAccepted(e.currentTarget.checked)}
-              className="mt-1 size-6 shrink-0 accent-(--color-accent)"
-            />
-            <span>Li e aceito os termos da fonte; o modelo é de terceiros e o uso é de minha responsabilidade.</span>
-          </label>
-          <Button className="self-start" variant="primary" disabled={!accepted || busy} onClick={install}>
-            {busy ? "Conferindo o arquivo…" : "Escolher arquivo baixado…"}
-          </Button>
         </>
       )}
     </Card>

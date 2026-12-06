@@ -166,7 +166,7 @@ function Shell() {
             onNavigate={(key) => setStack([{ name: "home" }, ...(key === "home" ? [] : [{ name: key }])])}
           />
         )}
-        <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : `mx-auto max-w-7xl p-8 outline-none ${tv.bar ? "pb-40" : ""}`}>
+        <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : `mx-auto max-w-7xl p-8 outline-none ${tv.bar ? "pb-[calc(var(--tv-bar,10rem)+2rem)]" : ""}`}>
           <Screen route={route} />
         </main>
         {!inPlayer && <RemoteBar />}

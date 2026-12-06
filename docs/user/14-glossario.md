@@ -6,6 +6,12 @@
 
 **Anônimo** — Nome que aparece no ranking quando ninguém escolheu um cantor (ao cantar pela Biblioteca, por exemplo).
 
+<a id="apresentação"></a>
+**Apresentação** — Uma vez em que alguém canta uma música no player, do começo até o fim ou até sair. Cada apresentação ganha uma nota e entra no histórico, valendo ranking ou como treino. Não confundir com [partida](#partida).
+
+<a id="atraso-das-notas"></a>
+**Atraso das notas** — Deslocamento, em milissegundos, que alinha a referência melódica com o vídeo. Positivo atrasa as notas; negativo adianta. Também chamado de *offset*. Veja [Referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo).
+
 **Calibração de ruído** — Medida de 3 segundos do barulho do ambiente, feita em silêncio, para separar a sua voz do fundo. Veja [Microfone](04-microfone.md#3-calibração-de-ruído).
 
 **Cantada** — Referência melódica criada com [Gravar cantando](05-referencia-melodica.md#gravar-cantando): alguém cantou a melodia e o app anotou as notas. A voz não é gravada.
@@ -18,7 +24,7 @@
 
 **Dificuldade** — Fácil, Normal ou Difícil: quanto a afinação pode desviar e ainda contar como acerto. O ranking é separado por dificuldade.
 
-**Experimental** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido. Partidas com ela são treino. Uma letra que não foi colada ou editada por você também nasce experimental, até você validá-la.
+**Experimental** — Referência melódica importada, gravada cantando ou gerada do vídeo, mas com alinhamento ainda não conferido. Apresentações com ela são treino. Uma letra que não foi colada ou editada por você também nasce experimental, até você validá-la.
 
 **Extraída** — Referência melódica criada com [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo): o app separou a voz do vídeo e anotou as notas. Pode ter erros; revise antes de validar.
 
@@ -29,6 +35,8 @@
 **Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). O app compensa com o **Ajuste de latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
 
 **LRCLIB** — Banco de letras de música gratuito e comunitário na internet, com o tempo de cada linha. O app busca nele só se você ligar **Buscar letras na internet**, e manda só o título, o artista e a duração. Veja [Buscar letra](17-pontuacao-pela-letra.md#buscar-letra-lrclib).
+
+**Medidas do treino** — O que o Resultado mostra quando a música não tem referência melódica: o tempo cantando e a estabilidade da afinação. Não há nota, e nada entra no ranking. Veja [Cantar](06-cantar.md#resultado).
 
 **MIDI** — Formato de arquivo que descreve música como notas (qual nota, quando, quanto tempo), sem som gravado. Usado para importar a referência melódica.
 
@@ -47,15 +55,18 @@
 |---|---|---|---|---|---|---|---|
 | Nota | Dó | Ré | Mi | Fá | Sol | Lá | Si |
 
-**Offset** — Deslocamento, em milissegundos, que alinha a referência melódica com o vídeo. Positivo atrasa as notas; negativo adianta. Veja [Referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo).
+**Offset** — O mesmo que [atraso das notas](#atraso-das-notas).
 
 **Oitava** — A mesma nota, mais aguda ou mais grave (o Dó seguinte é uma oitava acima). Cantar uma oitava acima ou abaixo vale igual na pontuação.
+
+<a id="partida"></a>
+**Partida** — Um jogo de Festa, Duelo, Desafio ou Solo, com cantores, músicas e rodadas. Cada rodada é uma [apresentação](#apresentação). Veja [Modos de jogo](08-modos-de-jogo.md).
 
 **Placar da noite** — Na [fila](16-fila-e-celular.md), a melhor nota de cada pessoa naquela noite, contando também as apresentações de treino. Não é o ranking oficial, que só conta apresentações com a referência validada.
 
 **Referência melódica** — A lista das notas que devem ser cantadas na música, com início e duração. Sem ela não há pontuação. Veja [Referência melódica](05-referencia-melodica.md).
 
-**Revisão** — Número que aumenta cada vez que o offset de uma referência é salvo.
+**Revisão** — Número que aumenta cada vez que o atraso das notas de uma referência é salvo.
 
 **Ritmo** — O quanto você começou cada nota na hora certa. Vale 20% da nota final.
 
@@ -81,7 +92,7 @@
 
 **Versão anterior** — Selo das notas feitas com outra referência, outra revisão, outra versão do cálculo ou, no modo letra, outra versão da letra. Ficam no histórico, fora do ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
 
-**Voz guia** — A voz do cantor original, separada da música e guardada no computador, para ouvir junto com o vídeo. Ligada ao cantar, faz a partida virar treino. Veja [Voz guia](18-voz-guia.md).
+**Voz guia** — A voz do cantor original, separada da música e guardada no computador, para ouvir junto com o vídeo. Ligada ao cantar, faz a apresentação virar treino. Veja [Voz guia](18-voz-guia.md).
 
 **yt-dlp** — Ferramenta gratuita, de outros autores, que busca e baixa vídeos do YouTube. O app a baixa do site oficial, só se você aceitar. Quando o YouTube muda e ela para de funcionar, use **Atualizar yt-dlp**. Veja [Músicas do YouTube](15-musicas-do-youtube.md).
 

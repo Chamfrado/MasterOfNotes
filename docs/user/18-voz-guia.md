@@ -44,9 +44,9 @@ Preparar a voz guia pesa no computador. Por isso, não dá para preparar enquant
 
 Na [tela da referência](05-referencia-melodica.md#alinhar-com-o-vídeo), o controle **Voz guia** aparece embaixo do vídeo, no alinhamento e na [gravação cantada](05-referencia-melodica.md#gravar-cantando). Ele vai de 0 a 100% e começa em 50%. Mexer nele aqui não muda nada no player.
 
-![Tela da referência da Música de teste: o vídeo com as notas desenhadas por cima e, logo abaixo, o controle Voz guia em 50%; à direita, o offset das notas.](media/voz-guia-referencia.png)
+![Tela da referência da Música de teste: o vídeo com as notas desenhadas por cima e, logo abaixo, o controle Voz guia em 50%; à direita, o atraso das notas.](media/voz-guia-referencia.png)
 
-Com a voz do cantor tocando por cima do vídeo, fica fácil ver se as notas desenhadas entram junto com ela. Isso ajuda a acertar o offset num vídeo de karaokê, que não tem voz.
+Com a voz do cantor tocando por cima do vídeo, fica fácil ver se as notas desenhadas entram junto com ela. Isso ajuda a acertar o atraso das notas num vídeo de karaokê, que não tem voz.
 
 ## Ouvir ao cantar
 
@@ -55,7 +55,7 @@ No player, o controle **Voz guia (G)** fica ao lado do **Volume**, na barra de c
 - **começa sempre em 0**, em cada música, e não fica salvo;
 - a tecla **G** liga (50%) e desliga (0).
 
-**Com a voz guia, a partida vira treino.** Ouvir o cantor original enquanto canta ajuda demais para valer ranking. Numa partida que vale ranking, a primeira vez que você sobe o controle aparece a pergunta **Ligar a voz guia?**: *"Com a voz guia, esta vez vira treino e não entra no ranking."* **Continuar valendo** deixa a voz guia desligada. Com **Ligar e virar treino**, a partida passa a ser treino, com o motivo *"Voz guia ligada: esta vez é treino."* Baixar o volume de volta para 0 não desfaz isso.
+**Com a voz guia, a apresentação vira treino.** Ouvir o cantor original enquanto canta ajuda demais para valer ranking. Numa apresentação que vale ranking, a primeira vez que você sobe o controle aparece a pergunta **Ligar a voz guia?**: *"Com a voz guia, esta vez vira treino e não entra no ranking."* **Continuar valendo** deixa a voz guia desligada. Com **Ligar e virar treino**, a apresentação passa a ser treino, com o motivo *"Voz guia ligada: esta vez é treino."* Baixar o volume de volta para 0 não desfaz isso.
 
 ![Player com a janela "Ligar a voz guia?": "Com a voz guia, esta vez vira treino e não entra no ranking.", com os botões Continuar valendo e Ligar e virar treino.](media/voz-guia-confirmar.png)
 

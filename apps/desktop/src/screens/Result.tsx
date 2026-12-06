@@ -17,7 +17,7 @@ interface TrainingAction {
  * Seek, audio dropouts or too little played have no shortcut: singing again is the fix.
  */
 export function trainingAction(song: Pick<Song, "id" | "referenceStatus">, settings: Pick<AppSettings, "leakCheck" | "inputDeviceId" | "videoVolume">): TrainingAction | null {
-  if (song.referenceStatus === "none") return { label: "Importar referência", to: { name: "reference", songId: song.id } };
+  if (song.referenceStatus === "none" || song.referenceStatus === "invalid") return { label: "Preparar referência", to: { name: "reference", songId: song.id } }; // UX-04
   if (song.referenceStatus !== "validated") return { label: "Abrir referência", to: { name: "reference", songId: song.id } };
   if (leakCheckState(settings) !== "passed") return { label: "Fazer teste de vazamento", to: { name: "mic" } };
   return null;

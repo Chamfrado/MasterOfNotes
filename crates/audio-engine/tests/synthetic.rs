@@ -99,13 +99,43 @@ fn tone_below_range_has_no_pitch() {
 }
 
 #[test]
-fn tone_above_range_is_read_as_its_in_range_subharmonic() {
-    // Known YIN limitation (measured): lags shorter than 1/1100 s are not searched,
-    // so a 2 kHz tone is read at 2 periods = 1000 Hz. Harmless for scoring — the
-    // octave fold of SPEC-006 maps it to the same pitch class — and nobody sings
-    // at 2 kHz in a karaoke. Never reported outside 70–1100 Hz.
-    let frames = analyze(&sine(2000.0, 0.3, 1.0, SR));
-    assert!(fraction(&frames, |f| within(f, 1000.0, 0.01)) >= 0.95);
+fn tone_above_range_has_no_pitch() {
+    // T-022-10 (was `..._is_read_as_its_in_range_subharmonic`): searching lags only from
+    // 1/1100 s read a 2 kHz tone at 2 periods = 1000 Hz. Thought harmless (nobody sings
+    // at 2 kHz), but the ring of a key click is such a tone: typing turned 26–40% of the
+    // frames into voice at ~1000 Hz, raised `leak_suspected` and failed the leak check
+    // (docs/testing/pitch-robustness.md, "Transientes"). A clear period above the range
+    // is now no pitch, at every multiple that lands in range.
+    for hz in [1500.0, 2000.0, 3000.0, 4000.0, 6000.0] {
+        let frames = analyze(&sine(hz, 0.3, 1.0, SR));
+        assert!(
+            frames.iter().all(|f| f.f0_hz.is_none() && !f.voiced),
+            "{hz} Hz"
+        );
+    }
+}
+
+#[test]
+fn a_dominant_third_harmonic_is_not_read_a_fifth_up() {
+    // T-022-10, from a real a cappella (A4 ≈ 438 Hz, 19 frames read at ~658 Hz): the 3rd
+    // harmonic dominates, so the CMND also dips (~0.1) at 1/3 and 2/3 of the period; the
+    // 2/3 dip is in range and first under the threshold, which read 3/2 × f0.
+    for f0 in [400.0, 438.0, 500.0] {
+        let n = SR as usize;
+        let s: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / SR as f64;
+                [0.15, 0.1, 1.0, 0.1]
+                    .iter()
+                    .enumerate()
+                    .map(|(k, a)| a * (TAU * f0 * (k + 1) as f64 * t).sin())
+                    .sum::<f64>() as f32
+                    * 0.3
+            })
+            .collect();
+        let ok = fraction(&analyze(&s), |f| within(f, f0 as f32, 0.01));
+        assert!(ok >= 0.95, "{f0} Hz ok fraction = {ok}");
+    }
 }
 
 #[test]

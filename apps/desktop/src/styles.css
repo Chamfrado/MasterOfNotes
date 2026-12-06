@@ -59,6 +59,8 @@
 /* 10-foot scale: the whole rem grid grows with the viewport (notebook ≈ 17px, 1080p TV ≈ 21px, 4K capped). */
 html {
   font-size: clamp(16px, 0.55vw + 10px, 28px);
+  /* A11Y-401: a focused element scrolls clear of the fixed TV bar (its height, set while it is open). */
+  scroll-padding-bottom: var(--tv-bar, 0px);
 }
 /* Modo TV (A11Y-03): ~3 m away, smallest text (text-sm) ≥ 24 px at 1080p. */
 html[data-tv="on"] {

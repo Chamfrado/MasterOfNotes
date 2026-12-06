@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
@@ -26,6 +26,7 @@ vi.mock("../lib/ipc", () => ({
   autoAlignReference: vi.fn(),
   getGuideVocal: vi.fn(() => Promise.resolve(new ArrayBuffer(8))),
   prepareGuideVocal: vi.fn(),
+  listKnownSeparationModels: vi.fn(() => Promise.resolve([{ id: "ab12", name: "Separador Exemplo", sizeBytes: 52_428_800 }])),
   videoSrc: () => "asset://v.mp4",
   // TvProvider (SPEC-021): the TV's status stops the voice jobs (QA Q10)
   tvWindowOpen: vi.fn(() => Promise.resolve(true)),
@@ -85,9 +86,9 @@ describe("Reference", () => {
     vi.mocked(ipc.importReference).mockResolvedValue(ref({ source: "json" }));
     renderRef();
     expect(await screen.findByText("Sem referência")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Importar referência" }));
+    await userEvent.click(screen.getByRole("button", { name: "Importar arquivo" }));
     expect(ipc.importReference).toHaveBeenCalledWith("s1", "C:/r/aquarela.json", null);
-    expect(await screen.findByText("Referência experimental")).toBeInTheDocument();
+    expect(await screen.findByText("Referência a conferir")).toBeInTheDocument();
   });
 
   it("imports an UltraStar .txt: badge, duet notice and the auto-align suggestion until used (SPEC-013)", async () => {
@@ -98,7 +99,7 @@ describe("Reference", () => {
     );
     vi.mocked(ipc.autoAlignReference).mockResolvedValue({ offsetMs: 0, confidence: 0.9 });
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(open).toHaveBeenCalledWith(
       expect.objectContaining({ filters: [{ name: "MIDI, JSON ou UltraStar (.txt)", extensions: ["mid", "midi", "json", "txt"] }] }),
     );
@@ -122,7 +123,7 @@ describe("Reference", () => {
     ]);
     vi.mocked(ipc.importReference).mockResolvedValue(ref());
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(screen.getByRole("dialog", { name: "Qual trilha é a voz?" })).toBeInTheDocument();
     expect(screen.queryByText("Tempo")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Vocal/ }));
@@ -135,7 +136,7 @@ describe("Reference", () => {
     vi.mocked(ipc.listMidiTracks).mockResolvedValue([{ index: 3, name: null, noteCount: 40 }]);
     vi.mocked(ipc.importReference).mockResolvedValue(ref());
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(ipc.importReference).toHaveBeenCalledWith("s1", "C:/r/solo.mid", 3);
   });
 
@@ -144,34 +145,37 @@ describe("Reference", () => {
     vi.mocked(open).mockResolvedValue("C:/r/bad.json");
     vi.mocked(ipc.importReference).mockRejectedValue({ code: "invalid_reference", message: "A referência não tem notas." });
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Importar referência" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
     expect(await screen.findByText("A referência não tem notas.")).toBeInTheDocument();
     expect(screen.getByText("Sem referência")).toBeInTheDocument();
   });
 
-  it("requires saving the offset before validating, then validates", async () => {
+  it("UX-05: 'Validar alinhamento' saves a pending delay and validates in one click; the song is reloaded (T-022-06)", async () => {
     vi.mocked(ipc.getReference).mockResolvedValue(ref());
     vi.mocked(ipc.setReferenceOffset).mockResolvedValue(ref({ offsetMs: 110, revision: 2 }));
     vi.mocked(ipc.setReferenceStatus).mockResolvedValue(ref({ offsetMs: 110, revision: 2, status: "validated" }));
     renderRef();
     const validate = await screen.findByRole("button", { name: "Validar alinhamento" });
-    expect(validate).toBeEnabled();
+    expect(screen.getByText("Referência a conferir")).toBeInTheDocument();
+    expect(screen.queryByText(/Revisão/)).toBeNull(); // no use to the person
     await userEvent.click(screen.getByRole("button", { name: "+100 ms" }));
     await userEvent.click(screen.getByRole("button", { name: "+10 ms" }));
-    expect(screen.getByRole("slider", { name: "Offset das notas" })).toHaveAttribute("aria-valuetext", "+110 ms");
-    expect(validate).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Salvar offset" }));
+    expect(screen.getByRole("slider", { name: "Atraso das notas" })).toHaveAttribute("aria-valuetext", "+110 ms");
+    expect(validate).toBeEnabled(); // no "save first" step
+    const loads = vi.mocked(ipc.listSongs).mock.calls.length;
+    await userEvent.click(validate);
     expect(ipc.setReferenceOffset).toHaveBeenCalledWith(9, 110);
-    expect(await screen.findByText("Revisão 2")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Validar alinhamento" }));
-    expect(ipc.setReferenceStatus).toHaveBeenCalledWith(9, "validated");
+    await vi.waitFor(() => expect(ipc.setReferenceStatus).toHaveBeenCalledWith(9, "validated"));
     expect(await screen.findByText("Referência validada")).toBeInTheDocument();
+    expect(await screen.findByText("Atraso salvo e referência validada: as apresentações valem ranking.")).toBeInTheDocument();
+    expect(vi.mocked(ipc.listSongs).mock.calls.length).toBeGreaterThan(loads); // new guideOffsetMs for the guide vocal
+    expect(screen.getByText(/Marcar inválida: a música volta a não ter nota/)).toBeInTheDocument();
   });
 
   it("clamps the offset slider to ±10 s", async () => {
     vi.mocked(ipc.getReference).mockResolvedValue(ref({ offsetMs: 9_950 }));
     renderRef();
-    const slider = await screen.findByRole("slider", { name: "Offset das notas" });
+    const slider = await screen.findByRole("slider", { name: "Atraso das notas" });
     expect(slider).toHaveAttribute("min", "-10000");
     expect(slider).toHaveAttribute("max", "10000");
     await userEvent.click(screen.getByRole("button", { name: "+100 ms" }));
@@ -240,9 +244,9 @@ describe("Gravar cantando (R8)", () => {
     await vi.waitFor(() => expect(ipc.finishPerformance).toHaveBeenCalled());
     expect(ipc.syncPerformance).toHaveBeenLastCalledWith(expect.any(Number), false, false);
     expect(await screen.findByText("Cantada")).toBeInTheDocument();
-    expect(screen.getByText("Referência experimental")).toBeInTheDocument();
+    expect(screen.getByText("Referência a conferir")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Validar alinhamento" })).toBeEnabled();
-    expect(screen.getByRole("slider", { name: "Offset das notas" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Atraso das notas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Gravar de novo" })).toBeInTheDocument();
     expect(ipc.abortPerformance).not.toHaveBeenCalled();
   });
@@ -278,12 +282,39 @@ describe("Gerar automaticamente (SPEC-012 R2-R4)", () => {
   const withModel = () =>
     vi.mocked(ipc.getSettings).mockResolvedValue({ separationModel: { id: "m", name: "X", acceptedMs: 0 } } as ipc.AppSettings);
 
-  it("without a model, sends the user to Ajustes -> Referencia automatica", async () => {
+  it("UX-06: without a model, says what is missing in place (size, once) and 'Instalar o modelo' opens Ajustes there", async () => {
     vi.mocked(ipc.getReference).mockResolvedValue(null);
     renderRef();
-    await userEvent.click(await screen.findByRole("button", { name: "Gerar automaticamente" }));
+    expect(await screen.findByText("Para gerar, o app precisa de um modelo de separação de voz (50 MB, uma vez só).")).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled(); // nothing jumps to another screen
+    await userEvent.click(screen.getByRole("button", { name: "Instalar o modelo" }));
     expect(navigate).toHaveBeenCalledWith({ name: "settings", section: "autoReference" });
     expect(ipc.generateReference).not.toHaveBeenCalled();
+  });
+
+  it("UX-06: with a reference and no model, 'Gerar automaticamente' opens the same card instead of leaving", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ status: "validated" }));
+    renderRef();
+    await userEvent.click(await screen.findByRole("button", { name: "Gerar automaticamente" }));
+    expect(await screen.findByRole("button", { name: "Instalar o modelo" })).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("button", { name: "Instalar o modelo" })).toBeNull();
+  });
+
+  it("UX-04: no reference → three choices, the automatic one first and recommended; no file format jargon", async () => {
+    withModel();
+    vi.mocked(ipc.getReference).mockResolvedValue(null);
+    renderRef();
+    await screen.findByText("Sem referência");
+    const choices = screen.getAllByRole("listitem");
+    expect(choices.map((c) => within(c).getAllByRole("button")[0].textContent)).toEqual(["Gerar automaticamente", "Gravar cantando", "Importar arquivo"]);
+    expect(within(choices[0]).getByText("Recomendado")).toBeInTheDocument();
+    expect(screen.queryByText(/mon-melody/)).toBeNull();
+    // The choices come first in the Tab order: no header "Cantar" before them.
+    expect(screen.queryByRole("button", { name: "Cantar" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cantar sem nota (treino)" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "player", songId: "s1" });
   });
 
   it("warns about the current reference, shows progress per stage, then the extracted notes as experimental", async () => {
@@ -297,7 +328,7 @@ describe("Gerar automaticamente (SPEC-012 R2-R4)", () => {
     });
     renderRef();
     await userEvent.click(await screen.findByRole("button", { name: "Gerar automaticamente" }));
-    expect(screen.getByText("A referência atual vai para o histórico; a nova nasce experimental.")).toBeInTheDocument();
+    expect(screen.getByText("A referência atual vai para o histórico; a nova nasce “a conferir”.")).toBeInTheDocument();
     expect(screen.getByText("Fique nesta tela até terminar: se sair, a geração será cancelada.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Começar" }));
     expect(ipc.generateReference).toHaveBeenCalledWith("s1", "tok", expect.any(Function));
@@ -310,7 +341,7 @@ describe("Gerar automaticamente (SPEC-012 R2-R4)", () => {
       finish({ reference: ref({ id: 20, source: "extracted", status: "experimental" }), reason: null, voiceLevelDb: -8, elapsedMs: 151_000 }),
     );
     expect(await screen.findByText("Extraída")).toBeInTheDocument();
-    expect(screen.getByText("Referência experimental")).toBeInTheDocument();
+    expect(screen.getByText("Referência a conferir")).toBeInTheDocument();
     expect(screen.getByText(/Referência gerada em 2:31/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Validar alinhamento" })).toBeEnabled();
   });
@@ -449,12 +480,12 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Alinhar automaticamente" }));
     expect(ipc.autoAlignReference).toHaveBeenCalledWith(9, "tok");
     expect(await screen.findByText(/confiança 82%/)).toHaveTextContent("Proposta: +1300 ms (confiança 82%)");
-    expect(screen.getByRole("slider", { name: "Offset das notas" })).toHaveAttribute("aria-valuetext", "+1300 ms");
+    expect(screen.getByRole("slider", { name: "Atraso das notas" })).toHaveAttribute("aria-valuetext", "+1300 ms");
     expect(ipc.setReferenceOffset).not.toHaveBeenCalled();
     expect(screen.queryByText(/Confiança baixa/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     expect(ipc.setReferenceOffset).toHaveBeenCalledWith(9, 1300);
-    expect(await screen.findByText("Revisão 2")).toBeInTheDocument();
+    expect(await screen.findByText("Atraso aplicado. Confira e valide de novo.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aplicar" })).not.toBeInTheDocument();
   });
 
@@ -465,7 +496,7 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Alinhar automaticamente" }));
     expect(await screen.findByText(/confiança 70%/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Descartar" }));
-    expect(screen.getByRole("slider", { name: "Offset das notas" })).toHaveAttribute("aria-valuetext", "+100 ms");
+    expect(screen.getByRole("slider", { name: "Atraso das notas" })).toHaveAttribute("aria-valuetext", "+100 ms");
     expect(ipc.setReferenceOffset).not.toHaveBeenCalled();
   });
 
@@ -480,7 +511,7 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     expect(
       await screen.findByText("Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("slider", { name: "Offset das notas" })).toHaveAttribute("aria-valuetext", "0 ms");
+    expect(screen.getByRole("slider", { name: "Atraso das notas" })).toHaveAttribute("aria-valuetext", "0 ms");
     expect(screen.queryByText(/Proposta:/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aplicar" })).not.toBeInTheDocument();
     expect(screen.queryByText(/já confere/)).not.toBeInTheDocument();
@@ -492,8 +523,8 @@ describe("Alinhar automaticamente (SPEC-012 R5)", () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([{ ...song, sourceUrl: "https://www.youtube.com/watch?v=karaokekara" }]);
     vi.mocked(ipc.getReference).mockResolvedValue(ref({ offsetMs: 0 }));
     renderRef();
-    expect(await screen.findByRole("slider", { name: "Offset das notas" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Ajuste fino do offset" })).toBeInTheDocument();
+    expect(await screen.findByRole("slider", { name: "Atraso das notas" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Ajuste fino do atraso" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Alinhar automaticamente" })).not.toBeInTheDocument();
   });
 

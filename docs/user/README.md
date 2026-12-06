@@ -1,6 +1,6 @@
 # Guia do usuário — Master Of Notes
 
-O Master Of Notes é um karaokê para Windows que dá nota à sua voz comparando o que você canta com a melodia da música, nota por nota. Funciona sem internet e sem conta. Você usa os seus próprios vídeos de karaokê e, se quiser, pode baixar músicas do YouTube (por sua conta e responsabilidade) montar uma fila de karaokê em que os convidados pedem músicas pelo celular e ligar a pontuação pela letra, que confere também se você cantou as palavras certas.
+O Master Of Notes é um karaokê para Windows que dá nota à sua voz, comparando nota por nota o que você canta com a melodia da música. Você usa os seus vídeos de karaokê ou músicas do YouTube, canta sozinho ou na festa (com fila pelo celular, duelo e placar), na tela do notebook ou da TV. Não tem conta nem nuvem: funciona offline, e a internet só é usada quando você pede.
 
 > **Sobre as imagens deste guia:** todas as músicas, artistas e cantores que aparecem são **exemplos inventados**. As notas e pontuações nas imagens são **ilustrativas**: foram montadas para mostrar a tela, não vêm de alguém cantando.
 
@@ -11,9 +11,19 @@ Se é a primeira vez, siga nesta ordem:
 1. [Instalar o app](01-instalacao.md)
 2. [Abrir pela primeira vez](02-primeira-execucao.md)
 3. [Montar a biblioteca de músicas](03-biblioteca.md)
-4. [Configurar o microfone](04-microfone.md)
-5. [Importar a referência melódica](05-referencia-melodica.md)
+4. [Dar a uma música a referência melódica](05-referencia-melodica.md): gerar a partir do vídeo, importar um arquivo (MIDI ou UltraStar) ou gravar cantando, e depois validar o alinhamento
+5. [Preparar o microfone](04-microfone.md): calibrar e fazer o teste de vazamento
 6. [Cantar](06-cantar.md)
+
+Só quer cantar agora? Os passos 1, 2, 3 e 6 bastam: sem a referência validada e o teste de vazamento, a apresentação vale como [treino](06-cantar.md#valendo-ranking-ou-treino), fora do ranking.
+
+## O que o app não faz
+
+- Não pede conta nem cadastro, e não manda nada para a nuvem: tudo fica no seu computador ([Privacidade](12-privacidade.md)).
+- Não precisa de internet para cantar e pontuar.
+- Não grava a sua voz.
+- Não vem com músicas, vídeos, letras nem referências.
+- Não roda no macOS, no Linux nem no celular (o celular só pede músicas na [fila](16-fila-e-celular.md)).
 
 ## Sumário
 
@@ -72,7 +82,7 @@ Se é a primeira vez, siga nesta ordem:
 - Cantar uma oitava acima ou abaixo vale igual
 - Por que cantar mais alto não aumenta a nota
 - Notas que você não canta contam zero
-- Música sem referência: só métricas exploratórias, fora do ranking
+- Música sem referência: só as medidas do treino, fora do ranking
 
 ### 8. [Modos de jogo](08-modos-de-jogo.md)
 - A tela **Jogar** e os **Participantes**
@@ -107,7 +117,7 @@ Se é a primeira vez, siga nesta ordem:
 ### 13. [Solução de problemas e perguntas frequentes](13-problemas-e-faq.md)
 - O vídeo não toca; a música não aparece; o microfone não é encontrado
 - **Voz detectada** não acende; a nota parece atrasada; o teste de vazamento reprova
-- A partida virou treino; a música não aparece na Festa, no Duelo ou no Desafio
+- A apresentação virou treino; a música não aparece na Festa, no Duelo ou no Desafio
 - YouTube parou de baixar (**Atualizar yt-dlp**), música "Sem referência", karaokê em outro tom, disco cheio
 - O celular não abre a página (mesmo Wi-Fi, Firewall do Windows, rede privada)
 - A letra não contou na nota, o app reconheceu errado, como editar a letra, o LRCLIB fora do ar
@@ -115,7 +125,7 @@ Se é a primeira vez, siga nesta ordem:
 - Mensagens de erro mais comuns e o que fazer
 
 ### 14. [Glossário](14-glossario.md)
-Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRCLIB, modelo de fala, modo letra, offset, oitava, placar da noite, referência melódica, ritmo, sustentação, tela da TV, texto grande, treino, trilha MIDI, vazamento, versão anterior, voz guia, yt-dlp.
+Afinação, apresentação, atraso das notas, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRCLIB, medidas do treino, modelo de fala, modo letra, offset, oitava, partida, placar da noite, referência melódica, ritmo, sustentação, tela da TV, texto grande, treino, trilha MIDI, vazamento, versão anterior, voz guia, yt-dlp.
 
 ### 15. [Músicas do YouTube](15-musicas-do-youtube.md)
 - **Aviso de responsabilidade**: os termos do YouTube proíbem baixar vídeos, e baixar pode violar direitos autorais
@@ -134,7 +144,7 @@ Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRC
 ### 17. [Pontuação pela letra](17-pontuacao-pela-letra.md)
 - Os dois modos: **Afinação só vale com a letra certa** e **Nota combinada** (70% afinação + 30% letra)
 - O que é preciso: letra ativa, modelo de fala instalado e teste de vazamento aprovado; letra validada para valer ranking
-- Instalar o modelo de fala (**Ajustes → Pontuação da letra**)
+- Instalar o modelo de fala (**Ajustes → Pontuação pela letra**)
 - A seção **Letra** da música: **Buscar letra** (LRCLIB), **Música errada?**, **Legendas do YouTube**, **Gerar da voz** (músicas da biblioteca), **Colar letra** / **Editar**, **Adiantar** / **Atrasar**, **Validar letra**, **Outras versões**, e o aviso **Confira o tempo da letra**
 - A análise no fim da música, o Resultado linha por linha e o ranking separado por modo
 - Privacidade: a voz fica só na memória até o fim da música; só título, artista e duração vão para o LRCLIB
@@ -142,7 +152,7 @@ Afinação, cents, clipe oficial, cobertura, ffmpeg, latência, letra ativa, LRC
 ### 18. [Voz guia](18-voz-guia.md)
 - A voz do cantor original por cima do vídeo, com volume ajustável, na tela da referência e no player
 - De onde vem (preparo do YouTube, **Gerar automaticamente**, **Gerar da voz**) e **Preparar voz guia** nas músicas antigas
-- No player começa em 0 e a tecla **G** liga e desliga; com a voz guia, a partida vira treino e a letra não é analisada
+- No player começa em 0 e a tecla **G** liga e desliga; com a voz guia, a apresentação vira treino e a letra não é analisada
 - Cerca de 3 MB por música; apagar uma ou todas
 
 ### 19. [Tela da TV](19-tela-da-tv.md)

@@ -22,18 +22,23 @@ Vale para a UI, as mensagens do Rust e o guia:
 |---|---|---|---|
 | T-022-01 | **Voz: robustez do detector de afinação.** Banco de vozes sintéticas: vibrato (5–7 Hz, ±50–100 cents), soprosa/ruído, graves masculinos (E2–A2), agudos e infantis (C5–C6), portamento, consoantes e respiração, mais ruído de sala e eco. Medir acerto em cents, erro de oitava e atraso, e corrigir o que errar. Resultado em `docs/testing/performance.md` ou num doc novo do agente. | Agente 2 | review |
 | T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | review |
-| T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | todo |
-| T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | todo |
+| T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | review |
+| T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | review |
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA. Inclui: recarregar o `Song` depois de aplicar o offset da referência, para a voz guia tocar com o `guideOffsetMs` novo (consequência do T-022-06). | Agente 3 | todo |
 | T-022-07 | **Acessibilidade das telas novas da v0.4.0** (TV, barra remota, cartões da voz guia): axe, teclado, foco, live regions, Texto grande. Relatório para o Agente 3. | Agente 5 | todo |
 | T-022-08 | **Margem do gate (SPEC-004 R4).** Detecção em voz × falsos positivos com ruído, para +4/+6/+8/+10 dB, sem enfraquecer o teste de vazamento. Implementar só se houver uma margem claramente melhor; senão, documentar a curva. | Agente 2 | todo |
 | T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | review |
 | T-022-10 | **Transientes** (teclado, palmas, plosivas, batidas): quantos quadros viram voz e o efeito na nota e no vazamento. Corrigir pela causa só se relevante e sem regressão no banco de vozes. | Agente 2 | todo |
 | T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | review |
-| T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | todo |
-| T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | todo |
+| T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | review |
+| T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | review |
 | T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | todo |
-| T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | todo |
+| T-022-15 | **README e primeira página do guia** para quem chega pelo GitHub (proposta em `README.proposta.md`; o coordenador integra). | Agente 5 | review |
+| T-022-16 | **Roteiro de teste com voz para o proprietário** (~20 min): exercícios com o esperado, tabela a preencher, comparação com `scoring-review-v6.md`. | Agente 5 | todo |
+| T-022-17 | **Rascunho do CHANGELOG da v0.4.1** (proposta; o coordenador integra), em linguagem de usuário, com o efeito do algoritmo 6 nas notas. | Agente 5 | todo |
+| T-022-18 | **Componentes acoplados à afinação:** hoje ritmo e sustentação só contam quadros afinados, e meio tom constante cai para ~31 no Normal. Estudar crédito parcial perto do tom, sem a trapaça ganhar (sondas `e1_*`); implementar só se houver um ponto claro. | Agente 4 | todo |
+| T-022-19 | **Página do celular:** UX e acessibilidade em viewport de celular (QR → nome → buscar/adicionar → fila → erros), alvos de toque, teclado virtual, contraste. Relatório para o Agente 3. | Agente 5 | todo |
+| T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | review |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -52,10 +57,11 @@ Vale para a UI, as mensagens do Rust e o guia:
     | Erro de oitava, muito soprosa (HNR 3 dB) | 56,7% | 0% |
     | Erro de oitava, ruído SNR 10 dB | 1,0% | 0,5% |
     | Saltos de oitava em 4 acapellas CC locais | 579 | 492 (−15%) |
-
     Os outros cenários não mudam.
   - **Pontuação:** `ALGORITHM_VERSION` 5 → 6. O golden `e1_trill_100` vai de 26,5 para 27,1; os outros 13 não mudam.
   - **Limite registrado:** com SNR de 10 dB, quem corta é o gate (piso + 10 dB, SPEC-004 R4), não o detector.
+- 2026-12-06 — T-022-06 em review (Agente 2, agent-2/improve-guide-offset @ 38c1c19).
+
 - 2026-12-06 — T-022-02 em review (Agente 4, `agent-4/improve-scoring`; contém `agent-2/improve-pitch` @ c9810d1). Relatório: [scoring-review-v6.md](../docs/testing/evidence/scoring-review-v6.md).
   - **Sondas** (9): latência ±40 ms, vibrato largo, notas curtas, sustentação, respirações, oitava, +30 c, escala por nível e custo do `finish`.
   - **ALTO, corrigido:** o desvio de sincronia da execução (até 40 ms, constante) custava até 27 pontos ao cantor perfeito em notas de 120–200 ms, e era a maior fonte de variação da mesma voz entre execuções. Agora o `finish` usa o melhor deslocamento em bloco de até ±40 ms (`SYNC_TOLERANCE_MS`, ligado ao `RESYNC_MS`). Resultado: perfeito 100 em qualquer desvio, e o profissional na frase varia 1,4 pontos em vez de 7,2.
@@ -80,3 +86,50 @@ Vale para a UI, as mensagens do Rust e o guia:
     - separar o `SYNC_TOLERANCE_MS` (15–20 ms) do `RESYNC_MS` (40 ms);
     - confirmar no app real e com as acapellas;
     - isso pede `ALGORITHM_VERSION` 7, então fica fora deste ciclo.
+- 2026-12-06 — T-022-14, parte do Agente 4 (`agent-4/improve-messages`): MSG-30, 31 e 32 corrigidas.
+  - **MSG-30:** a falha do microfone vai para o log com o texto do driver. A tela mostra o texto do app com a saída: ao abrir, "Conecte-o ou escolha outro na tela Microfone"; no meio da música, "Confira o cabo e se o Windows libera o microfone…".
+  - **MSG-31 e MSG-32:** os textos apontam para a tela Microfone, e "(ou use fones)" saiu.
+  - **Falta no guia (Agente 5):** `docs/user/06-cantar.md`, `13-problemas-e-faq.md`, `17-pontuacao-pela-letra.md` e `e2e/docs/capture.docs.ts` ainda citam os textos antigos.
+- 2026-12-06, Agente 1: T-022-03 em `review` (`agent-1/improve-hardening`).
+  - **Comandos por janela (Lei 09, QA Q16):** o `build.rs` lê o `generate_handler!` (a única lista), declara o `AppManifest` e gera o conjunto `main-window` (todos os comandos, gitignored). O `capabilities/tv.json` libera os 15 comandos que o `TvApp` + `Stage` chamam (levantados pelo bundle tree-shaken de `src/tv/main.tsx`). Da TV, o `update_settings` só aceita `videoVolume` e `feedbackOverlay`. E2E real (build `e2etest`, DISPLAY5): 19/19. O fluxo da TV continua funcionando (play, `tv://status`, end, execução gravada); os 8 comandos proibidos são recusados; a `main` mantém tudo. No build sem a mudança, a TV executava `delete_all_guide_vocals` e `rescan_library`. Comando novo que a TV precise: uma linha `allow-<nome>` no `tv.json`.
+  - **Caça a bugs (3 revisões só de leitura, cada achado conferido no código):**
+    - yt-dlp imprimia o caminho no código de página ANSI: num perfil com acento (`C:\Users\João`), todo download do YouTube falhava no fim. Reproduzido offline com o yt-dlp 2026.10.26 (byte `E3` sem a correção, `C3 A3` com `--encoding utf-8`). Corrigido, com teste.
+    - Um job cortado depois de gravar a referência (app fechado durante a letra ou a voz guia) voltava a separar o instrumental da própria música: "Este vídeo é de karaokê" numa música pronta, ou referência e voz guia ruins. Sem clipe para alinhar, a referência ativa agora fica. Teste.
+    - "Remover" deixava `tools.new`/`tools.old` (~140 MB) e pastas antigas do modelo de fala (~232 MB). Agora apaga as sobras. Testes.
+  - **Segunda rodada (pedido do coordenador):**
+    - 26590b3: o `add_to_library` move o vídeo sem a trava do banco. A consulta e a gravação continuam com a trava; a cópia entre volumes e o hash ficam fora dela. Teste determinístico com o mover injetado (`the_database_is_free_while_the_file_moves`): outro thread consegue a trava durante o move. Sem a correção, o teste falha.
+    - 80b90bd: "Tentar de novo" numa música do caminho com voz (tem voz guia, a biblioteca guarda o instrumental), sem clipe, não separa mais o instrumental. O job termina `needs_original` com uma mensagem que explica e pede o videoclipe. Se a voz guia foi apagada, volta ao comportamento antigo. Teste: `retry_of_an_instrumental_asks_for_the_clip`.
+  - **Baixos, registrados sem ação:**
+    - `update_yt_dlp` deixa versão e hash antigos se o `--version` falhar logo depois da troca do exe;
+    - uma remoção parcial (arquivo preso) é relatada como "em uso, tente de novo", e tentar de novo resolve;
+    - há uma janela de milissegundos em que um clipe escolhido logo que o worker pega o job é ignorado (o job termina `needs_original`, e escolher de novo resolve).
+- 2026-12-06, Agente 1: T-022-13 e a parte do Agente 1 na T-022-14 em `review` (`agent-1/improve-resilience`). Cada cenário teve um teste que reproduz; a correção veio só onde faltava.
+  - **Banco danificado:** arquivo com lixo ou truncado → `db_corrupt`, com o caminho, "nada foi apagado", como restaurar a cópia `.bak-vN` mais nova (quando existe) e como começar do zero. O arquivo nunca é tocado (`quick_check` na abertura). E2E real (build `e2etest`, banco com lixo): o app abre, a Início mostra a explicação, e o arquivo continua igual.
+    - Um `-wal` órfão ou com lixo é ignorado pelo SQLite; ficou um teste de regressão.
+    - Uma migração que falha no meio desfaz só a versão que falhou e diz onde está a cópia.
+    - Restaurar pelo próprio app (botão) fica como proposta, porque precisa de UI.
+  - **Ajuste ilegível:** não há `settings.json`, os ajustes são linhas no SQLite. Uma linha que não é JSON, ou que tem outro tipo (gravada por uma versão nova), fazia todos os ajustes falharem. Agora essa chave volta ao padrão (com log), e a linha fica como está.
+  - **Disco cheio:** `io::Error` StorageFull (Windows 112/39), `SQLITE_FULL` e o stderr do yt-dlp/ffmpeg ("No space left on device", "Errno 28", "There is not enough space on the disk") viram `disk_full` "O disco está cheio. Libere espaço e tente de novo."
+    - O SQLite desfaz a instrução (teste com `max_page_count`).
+    - O download usa um writer injetado (`write_capped`), testado com ENOSPC; quem chama apaga o staging.
+    - A voz guia é do Agente 2 (`a_failed_encode_writes_nothing` já existe).
+    - O log é do plugin (❓: não testado com disco cheio).
+  - **Disco externo desconectado:** o vídeo falha, e o Player (notebook ou TV) mandava `playable = "no"`. A música ganhava "Formato incompatível", com o "Cantar" desligado, mesmo depois de o disco voltar. O `update_song` agora recusa com `song_file_missing` ("conecte o disco e tente de novo"). A mensagem de pasta não encontrada também diz o que fazer.
+  - **Log:** não crescia para sempre, mas o padrão do plugin (40 KB, KeepOne) apagava o arquivo inteiro a cada rotação. Agora são 1 MB + 3 arquivos datados.
+  - **Mensagens (T-022-14):**
+    - MSG-01/03/10: `io::Error` por tipo, sem o texto do Windows; uma função para a pasta de dados (`error::data_dir_err`); os erros internos terminam com o que fazer.
+    - MSG-02: microfone por tipo, sem o texto do cpal (vale também para o `performance.rs`, MSG-30).
+    - MSG-04 a 11: textos ajustados.
+- 2026-12-06 — T-022-04 em review (Agente 5, `agent-5/improve-ux`).
+  - Relatório em `docs/testing/ux-review-v0.4.md`: 21 atritos (6 P1, 6 P2, 9 P3), nenhum que bloqueie. Os P1 tratam de preparação, referência, sair sem salvar e instalação do modelo.
+  - Os achados viram as tarefas do T-022-05.
+  - O guia já ganhou a dica de ordem da preparação. O resto do guia muda depois do T-022-05.
+- 2026-12-06 — T-022-07 em review (Agente 5, `agent-5/improve-ux`). Acessibilidade das telas novas da v0.4.0 em `docs/testing/a11y-v0.4.md`: 7 achados (3 P1, 1 P2, 3 P3). Os P1: foco escondido sob a barra da TV (WCAG 2.4.11) e foco perdido quando a barra ou o cartão da voz guia trocam de conteúdo. O roteiro que reproduz é `e2e/docs/a11y-v04.docs.ts`. Falta a linha do T-022-07 na tabela (coordenador).
+- 2026-12-06 — T-022-12 em review (Agente 5, `agent-5/improve-ux`). Mensagens de erro e aviso em `docs/testing/messages-v0.4.md`: 288 textos do Rust e 130 da UI lidos, e 38 achados separados por dono (A1 11, A2 7, A4 8, A3 12). Os P1: texto técnico cru (separação, microfone, arquivo, `play()`), dois lugares errados ("teste de vazamento (Ajustes)", "Pontuação pela letra") e o vocabulário apresentação × partida. Só leitura de código.
+- 2026-12-06 — T-022-15 em review (Agente 5, `agent-5/improve-ux`). Proposta do README da raiz em `README.proposta.md` (o README é do coordenador): o que o app faz em 3 linhas, requisitos, instalar, primeira música em 5 passos e "O que ele não faz"; tabela de recursos e índice do guia com as páginas 17–19. Primeira página do guia (`docs/user/README.md`) com a mesma abertura, a ordem biblioteca → referência → microfone e "O que o app não faz". Links conferidos (22 arquivos, 0 problemas).
+- 2026-12-06 — T-022-16 em review (Agente 5, `agent-5/improve-ux`). Roteiro de teste com voz do v6 em `docs/testing/voice-test-script.md`: 10 exercícios em cerca de 20 min (escala, 3 apresentações seguidas, vibrato, meio tom acima, oitava, murmúrio e voz soprosa, TV, voz guia, vazamento sem fones), cada um com o esperado; tabela a preencher e onde comparar no `scoring-review-v6.md`. Só a Música de teste ou músicas do proprietário, sem nomes (Lei 19).
+- 2026-12-06 — T-022-17 em review (Agente 5, `agent-5/improve-ux`). Rascunho do `[Unreleased]` da v0.4.1 em `CHANGELOG.proposta.md` (o CHANGELOG é do coordenador): algoritmo 6 em linguagem de usuário, o que acontece com as notas antigas (conferido no código: o histórico guarda a versão, o ranking filtra por ela e o placar da partida e o da noite não filtram), voz guia de clipe, TV com menos poderes e quatro correções de T-022-03.
+- 2026-12-06 — T-022-19 em review (Agente 5, `agent-5/improve-ux`). Revisão da página do celular em `docs/testing/mobile-review-v0.4.md`, medida no fake em 390×844 e 360×740 (`e2e/docs/mobile-v04.docs.ts`, 4 passed): alvos ≥ 44 px e axe sem violações em todos os estados; 13 achados para o Agente 3 (P1: resposta do Adicionar fora da tela, sem "a sua vez", "acesso desligado" para qualquer falha de rede) e 6 pontos para o cap. 16 do guia.
+- 2026-12-06 — T-022-05, lote 1 (P1 de UX e de a11y) em review (Agente 3, `agent-3/improve-ux`).
+  - UX-01 a UX-06 (`docs/testing/ux-review-v0.4.md`), A11Y-401/402/403 e 407 (`a11y-v0.4.md`), mais o recarregar do `Song` depois de salvar o atraso das notas (T-022-06).
+  - Sem mudança de Rust nem de contrato. O valor `experimental` do IPC continua; só o texto mudou ("a conferir").

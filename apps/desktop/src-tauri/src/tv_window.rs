@@ -32,6 +32,19 @@ fn refocus_main(app: &AppHandle) {
     }
 }
 
+/// Settings the TV page may write (the Stage: video volume, feedback overlay). The rest stays
+/// the notebook's, even though `update_settings` is allowed for the TV window (Law 09).
+const TV_SETTINGS: &[&str] = &["videoVolume", "feedbackOverlay"];
+
+pub fn check_tv_settings(patch: &serde_json::Map<String, serde_json::Value>) -> AppResult<()> {
+    match patch.keys().find(|k| !TV_SETTINGS.contains(&k.as_str())) {
+        Some(k) => Err(AppError::invalid_input(format!(
+            "A tela da TV não pode alterar o ajuste {k}."
+        ))),
+        None => Ok(()),
+    }
+}
+
 fn window_err(e: tauri::Error) -> AppError {
     log::error!("tv window: {e}");
     AppError::new(
@@ -140,6 +153,18 @@ mod tests {
 
     fn at(x: i32, y: i32) -> PhysicalPosition<i32> {
         PhysicalPosition::new(x, y)
+    }
+
+    #[test]
+    fn the_tv_writes_only_its_own_settings() {
+        let patch = |v: serde_json::Value| v.as_object().cloned().unwrap();
+        let ok = |v| check_tv_settings(&patch(v)).is_ok();
+        assert!(ok(serde_json::json!({"videoVolume": 0.5})));
+        assert!(ok(serde_json::json!({"feedbackOverlay": false})));
+        assert!(!ok(serde_json::json!({"lyricsOnline": false})));
+        assert!(!ok(
+            serde_json::json!({"videoVolume": 0.5, "micDeviceId": "x"})
+        ));
     }
 
     #[test]

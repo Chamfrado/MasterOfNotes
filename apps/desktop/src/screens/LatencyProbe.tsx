@@ -5,7 +5,11 @@ import { Button, Progress, errorMessage } from "../components/ui";
 import { abortPerformance, finishPerformance, listSongs, startPerformance, stopMicMonitor, syncPerformance, type LatencyVerdict } from "../lib/ipc";
 import { CLICK_COUNT, clickTrack } from "../player/clickTrack";
 import { SYNC_EVERY_MS, warn } from "../player/sync";
+import { useNav } from "../nav";
 import { useTv } from "../tv/remote";
+import { useAsync } from "../useAsync";
+
+const NO_SONG = "A medição precisa de uma música na biblioteca (qualquer uma): adicione músicas primeiro.";
 
 type Phase = { name: "idle" } | { name: "running" } | { name: "done"; verdict: LatencyVerdict } | { name: "error"; error: unknown };
 
@@ -15,6 +19,11 @@ const JITTER_REPEAT_MS = 10; // SPEC-006 N4: above this, recommend measuring aga
 /** `onFinished` reloads settings (a passed probe updated latencyOffsetMs) and restarts the mic monitor. */
 export function LatencyProbe({ onFinished }: { onFinished: () => void }) {
   const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
+  const { navigate } = useNav();
+  // ❓ start_performance still requires an existing songId (Agent 1 note); any library song works.
+  const [songs] = useAsync(listSongs, []);
+  const song = songs.status === "ready" ? (songs.data.find((s) => s.available) ?? null) : null;
+  const noSong = songs.status === "ready" && !song; // UX-01: say it before the click, with the way out
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
   const audio = useRef<HTMLAudioElement>(null);
   const open = useRef(false);
@@ -28,16 +37,13 @@ export function LatencyProbe({ onFinished }: { onFinished: () => void }) {
 
   const run = async () => {
     const a = audio.current;
-    if (!a) return;
+    if (!a || !song) return;
     setPhase({ name: "running" });
     const track = clickTrack();
     const url = URL.createObjectURL(new Blob([track.wav], { type: "audio/wav" }));
     let timer = 0;
     const sync = (playing: boolean) => syncPerformance(a.currentTime, playing, false).catch(warn("sync_performance"));
     try {
-      // ❓ start_performance still requires an existing songId (Agent 1 note); any library song works.
-      const song = (await listSongs()).find((s) => s.available);
-      if (!song) throw new Error("Adicione ao menos uma música à biblioteca para medir a latência.");
       await stopMicMonitor();
       a.src = url;
       await startPerformance({ songId: song.id, roundId: null, participantId: null, latencyProbe: track.clicksMs }, () => {});
@@ -107,7 +113,15 @@ export function LatencyProbe({ onFinished }: { onFinished: () => void }) {
           ))}
         {phase.name === "error" && <p className="text-danger">{errorMessage(phase.error)}</p>}
       </div>
-      <Button className="self-start" disabled={running || !!tvBusy} onClick={run}>
+      {noSong && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-warning">{NO_SONG}</p>
+          <Button variant="secondary" onClick={() => navigate({ name: "library" })}>
+            Abrir biblioteca
+          </Button>
+        </div>
+      )}
+      <Button className="self-start" disabled={running || !!tvBusy || !song} onClick={run}>
         {running ? "Medindo…" : phase.name === "idle" ? "Medir latência" : "Medir de novo"}
       </Button>
       {tvBusy && !running && <p className="text-sm text-warning">{tvBusy}</p>}

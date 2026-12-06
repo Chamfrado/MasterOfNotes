@@ -4,7 +4,7 @@
 
 Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão de salvar.
 
-![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação da letra, Tela da TV, Voz guia, YouTube e Celular.](media/configuracoes.png)
+![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação pela letra, Tela da TV, Voz guia, YouTube e Celular.](media/configuracoes.png)
 
 ## Jogo
 
@@ -33,7 +33,7 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 Aqui você instala o **modelo de separação** usado por **Gerar automaticamente**. A lista mostra os modelos aceitos, com nome, tamanho, licença, arquivo e SHA-256, e os botões **Abrir página do projeto** (leia antes de baixar) e **Baixar o arquivo do modelo**. O app não baixa o modelo: o download acontece no seu navegador. Depois você marca **Li e aceito os termos da fonte…** e clica em **Escolher arquivo baixado…**. Com o modelo instalado, aparecem a data da instalação e o botão **Remover**. Veja [Instalar o modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação), com o aviso sobre a licença.
 
-## Pontuação da letra
+## Pontuação pela letra
 
 Liga a [pontuação pela letra](17-pontuacao-pela-letra.md), opcional:
 
@@ -41,7 +41,7 @@ Liga a [pontuação pela letra](17-pontuacao-pela-letra.md), opcional:
 - **Buscar letras na internet**: deixa o app buscar letras no LRCLIB, um banco de letras gratuito. *Só o título, o artista e a duração da música saem do seu PC.* Desligado por padrão.
 - **Modelo de reconhecimento de fala**: o nome, o tamanho (cerca de 222 MB), a licença (MIT) e a página do projeto. Marque **Aceito a licença do modelo de fala; ele é de terceiros.** e clique em **Instalar modelo de fala**: o app baixa e confere o modelo. Com o modelo instalado, aparecem a data da instalação e **Remover modelo de fala**.
 
-![Cartão Pontuação da letra: os três modos (Nota combinada marcado), o aviso de que sem o modelo de fala vale só a afinação, Buscar letras na internet ligado, o texto de privacidade e o modelo Whisper base (multilíngue) de 222 MB com o aceite e Instalar modelo de fala.](media/letra-ajustes.png)
+![Cartão Pontuação pela letra: os três modos (Nota combinada marcado), o aviso de que sem o modelo de fala vale só a afinação, Buscar letras na internet ligado, o texto de privacidade e o modelo Whisper base (multilíngue) de 222 MB com o aceite e Instalar modelo de fala.](media/letra-ajustes.png)
 
 O cartão também explica o que acontece com a sua voz no modo letra: ela fica só na memória até o fim da música e depois é descartada. Veja [Privacidade](17-pontuacao-pela-letra.md#privacidade).
 
@@ -77,7 +77,7 @@ Todo o app funciona sem mouse. Isso inclui controles remotos e teclados sem fio 
 |---|---|---|
 | **Setas** | Movem o foco para o botão ou cartão mais próximo naquela direção | ← → voltam ou avançam 5 s; ↑ ↓ mudam o volume |
 | **Enter** | Aciona o botão em foco | Aciona o botão em foco |
-| **Esc** | Volta para a tela anterior (ou fecha a janela aberta) | Sai do player (a partida é descartada) |
+| **Esc** | Volta para a tela anterior (ou fecha a janela aberta) | Sai do player (a apresentação é descartada) |
 | **Tab** / **Shift+Tab** | Próximo / anterior, na ordem da tela | Idem |
 | **Espaço** | Aciona o botão em foco | Pausa e continua |
 | **H**, **F** | — | Painel de feedback, tela cheia |

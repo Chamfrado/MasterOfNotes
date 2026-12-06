@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "../lib/ipc";
+import { NavContext } from "../nav";
 import { CLICK_COUNT } from "../player/clickTrack";
 import { LatencyProbe } from "./LatencyProbe";
 
@@ -12,6 +13,11 @@ vi.mock("../lib/ipc", () => ({
   abortPerformance: vi.fn(() => Promise.resolve()),
   stopMicMonitor: vi.fn(() => Promise.resolve()),
 }));
+
+const navigate = vi.fn();
+/** The screens offer the way out (UX-01): they navigate. */
+const renderNav = (ui: React.ReactElement) =>
+  render(<NavContext.Provider value={{ route: { name: "mic" }, navigate, replace: vi.fn(), back: vi.fn() }}>{ui}</NavContext.Provider>);
 
 const outcome = (latency: ipc.LatencyVerdict | null): ipc.PerformanceOutcome => ({
   performanceId: null,
@@ -38,8 +44,10 @@ beforeEach(() => {
 
 async function runProbe() {
   const onFinished = vi.fn();
-  const { container } = render(<LatencyProbe onFinished={onFinished} />);
-  fireEvent.click(screen.getByRole("button", { name: "Medir latência" }));
+  const { container } = renderNav(<LatencyProbe onFinished={onFinished} />);
+  const button = screen.getByRole("button", { name: "Medir latência" });
+  await vi.waitFor(() => expect(button).toBeEnabled()); // once the library is read
+  fireEvent.click(button);
   const audio = container.querySelector("audio")!;
   await vi.waitFor(() => expect(ipc.startPerformance).toHaveBeenCalled());
   await act(async () => {
@@ -95,13 +103,14 @@ describe("LatencyProbe", () => {
     expect(await screen.findByText(/Poucas palmas detectadas\. O ajuste atual foi mantido\./)).toBeInTheDocument();
   });
 
-  it("needs a song in the library (start_performance requires one)", async () => {
+  it("UX-01: an empty library says so before the click (start_performance requires a song) and offers the library", async () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([]);
-    render(<LatencyProbe onFinished={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Medir latência" }));
-    expect(await screen.findByText(/Adicione ao menos uma música/)).toBeInTheDocument();
+    renderNav(<LatencyProbe onFinished={vi.fn()} />);
+    expect(await screen.findByText(/A medição precisa de uma música na biblioteca/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Medir latência" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir biblioteca" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "library" });
     expect(ipc.startPerformance).not.toHaveBeenCalled();
-    expect(ipc.abortPerformance).not.toHaveBeenCalled();
   });
 
   it("surfaces errors from finishing the run", async () => {

@@ -68,12 +68,12 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | review |
-| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | review |
-| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | review |
-| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | review |
-| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | review |
-| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | review |
+| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | done |
+| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | done |
+| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | done |
+| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | done |
+| T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | done |
+| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | done |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
@@ -159,3 +159,4 @@ Critérios:
   - **Q10:** "Preparar voz guia", "Gerar automaticamente" e "Gerar da voz" ficam desativados com a TV ocupada; um que estiver rodando é cancelado (`cancelGenerateReference`), com o motivo.
   - **Q13:** o "Abrir na TV" da Fila fica desativado durante a chamada.
   - **Q17a:** o status de ~4 Hz tem um contexto próprio (`useTvStatus`); só a barra remota re-renderiza com ele.
+- 2026-12-06 — Coordenador: integrado e **publicado na v0.4.0** (tag 45970a2). Todas as tarefas `done`.

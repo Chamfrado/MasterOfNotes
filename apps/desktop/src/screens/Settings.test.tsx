@@ -9,6 +9,7 @@ import { Settings } from "./Settings";
 import { Updates } from "./Updates";
 
 vi.mock("../lib/ipc", () => ({
+  listSongs: vi.fn(() => Promise.resolve([])), // Home's Preparação (UX-01)
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   listKnownSeparationModels: vi.fn(),
@@ -114,7 +115,10 @@ describe("Settings → Referência automática (SPEC-012 R1)", () => {
     expect(await screen.findByText("Separador Vocal X")).toBeInTheDocument();
     expect(screen.getByText("Licença: MIT; pesos de terceiros")).toBeInTheDocument();
     expect(screen.getByText(/64 MB/)).toBeInTheDocument();
-    expect(screen.getByText("Leia a página do projeto antes de baixar.")).toBeInTheDocument();
+    // UX-06: four numbered steps; the file name and hash tucked in "Detalhes técnicos"; the disabled button says why.
+    expect(screen.getAllByText(/^[1-4]\. /).map((p) => p.textContent?.slice(0, 2))).toEqual(["1.", "2.", "3.", "4."]);
+    expect(screen.getByText(/SHA-256/).closest("details")).not.toBeNull();
+    expect(screen.getByText("Marque o aceite no passo 3 para escolher o arquivo.")).toBeInTheDocument();
     const page = screen.getByRole("button", { name: "Abrir página do projeto" });
     const download = screen.getByRole("button", { name: "Baixar o arquivo do modelo" });
     expect(page.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // terms first
@@ -126,6 +130,7 @@ describe("Settings → Referência automática (SPEC-012 R1)", () => {
     const choose = screen.getByRole("button", { name: "Escolher arquivo baixado…" });
     expect(choose).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: /Li e aceito os termos da fonte/ }));
+    expect(screen.queryByText("Marque o aceite no passo 3 para escolher o arquivo.")).toBeNull();
     await userEvent.click(choose);
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ filters: [{ name: "Modelo ONNX", extensions: ["onnx"] }] }));
     expect(ipc.installSeparationModel).toHaveBeenCalledWith("C:/Downloads/vocals-x.onnx", true);

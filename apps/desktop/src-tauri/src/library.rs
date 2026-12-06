@@ -130,7 +130,7 @@ pub fn scan(
         return Err(AppError::new(
             "library_folder_not_found",
             format!(
-                "A pasta {} não foi encontrada ou não está acessível.",
+                "A pasta {} não foi encontrada ou não está acessível. Se ela está num disco externo, conecte o disco; senão, escolha outra pasta na Biblioteca.",
                 root.display()
             ),
         ));
@@ -479,6 +479,17 @@ pub fn get_available_song(conn: &Connection, id: &str) -> AppResult<Song> {
 
 pub fn update_song(conn: &Connection, id: &str, patch: SongPatch) -> AppResult<Song> {
     let current = get_song(conn, id)?;
+    // A file that fails to load because it is gone (external drive unplugged) is not an
+    // incompatible format: marking it would keep "Cantar" off after the drive is back.
+    if patch.playable == Some(Playable::No) && !Path::new(&current.path).is_file() {
+        return Err(AppError::new(
+            "song_file_missing",
+            format!(
+                "O arquivo desta música não foi encontrado: {}. Se ele está num disco externo, conecte o disco e tente de novo; se foi apagado, atualize a biblioteca.",
+                current.path
+            ),
+        ));
+    }
     let title = match patch.title {
         Some(t) => {
             let t = t.trim();
@@ -777,6 +788,34 @@ mod tests {
                 .unwrap_err()
                 .code,
             "not_found"
+        );
+    }
+
+    #[test]
+    fn a_missing_file_is_not_marked_incompatible() {
+        // An external drive unplugged: the video fails to load, and the player reports it.
+        let l = lib();
+        let file = l.write("a.mp4", b"aaa");
+        l.scan();
+        let id = l.songs()[0].id.clone();
+        let no = || SongPatch {
+            playable: Some(Playable::No),
+            ..Default::default()
+        };
+        std::fs::remove_file(&file).unwrap();
+        let err = update_song(&lock(&l.db), &id, no()).unwrap_err();
+        assert_eq!(err.code, "song_file_missing", "{err}");
+        assert!(err.message.contains("disco externo"), "{err}");
+        assert_eq!(
+            l.songs()[0].playable,
+            Playable::Unknown,
+            "still playable when it is back"
+        );
+        // Back on the drive and really unplayable: recorded.
+        std::fs::write(&file, b"aaa").unwrap();
+        assert_eq!(
+            update_song(&lock(&l.db), &id, no()).unwrap().playable,
+            Playable::No
         );
     }
 

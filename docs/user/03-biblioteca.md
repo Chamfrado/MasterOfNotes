@@ -49,7 +49,7 @@ Cada música mostra:
   | Selo | Significa |
   |---|---|
   | **Sem referência** | Ainda não tem a melodia. Dá para cantar, mas sem nota. |
-  | **Referência experimental** | Tem a melodia, mas o alinhamento ainda não foi conferido. Partidas viram treino. |
+  | **Referência experimental** | Tem a melodia, mas o alinhamento ainda não foi conferido. Apresentações viram treino. |
   | **Referência validada** | Pronta para competir e entrar no ranking. |
   | **Referência inválida** | Alguém marcou a referência como errada. Importe outra. |
 

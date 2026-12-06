@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
 import * as ipc from "../lib/ipc";
+import { NavContext } from "../nav";
 import { Mic } from "./Mic";
 
 vi.mock("../lib/ipc", () => ({
@@ -25,9 +26,11 @@ vi.mock("../lib/ipc", () => ({
 const settings = { inputDeviceId: null, noiseFloorDbfs: null, latencyOffsetMs: 0 } as ipc.AppSettings;
 const renderMic = () =>
   render(
-    <ToastProvider>
-      <Mic />
-    </ToastProvider>,
+    <NavContext.Provider value={{ route: { name: "mic" }, navigate: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
+      <ToastProvider>
+        <Mic />
+      </ToastProvider>
+    </NavContext.Provider>,
   );
 
 beforeEach(() => {
@@ -67,6 +70,7 @@ describe("Mic", () => {
   it("drives the meter from monitor frames", async () => {
     renderMic();
     await screen.findByRole("meter");
+    await vi.waitFor(() => expect(ipc.startMicMonitor).toHaveBeenCalled()); // started by an effect
     const onFrame = vi.mocked(ipc.startMicMonitor).mock.calls[0][1];
     act(() => onFrame({ rmsDbfs: -18, f0Hz: 440, confidence: 0.9, voiced: true, clipped: false }));
     expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "-18");

@@ -7,7 +7,7 @@
 //! (`cargo test -p audio-engine --test robustness -- --nocapture`); the targets below fail
 //! if a scenario regresses.
 
-use audio_engine::{AnalysisFrame, CaptureConfig, analyze_buffer, window_len};
+use audio_engine::{AnalysisFrame, CaptureConfig, analyze_buffer, calibrate_noise, window_len};
 use std::f64::consts::TAU;
 
 const SR: u32 = 48_000;
@@ -295,9 +295,13 @@ fn cents(f: f64, truth: f64) -> f64 {
 
 /// `guard_s`: frames this long after voice ends are neither voice nor silence (reverb tail).
 fn measure(t: &Take, noise_floor_dbfs: f64, guard_s: f64) -> Stats {
+    measure_at(t, noise_floor_dbfs, guard_s, 10.0)
+}
+
+fn measure_at(t: &Take, noise_floor_dbfs: f64, guard_s: f64, margin_db: f32) -> Stats {
     let cfg = CaptureConfig {
         noise_floor_dbfs: noise_floor_dbfs as f32,
-        gate_margin_db: 10.0,
+        gate_margin_db: margin_db,
     };
     let frames: Vec<AnalysisFrame> = analyze_buffer(&t.x, SR, &cfg);
     let win = window_len(SR);
@@ -611,5 +615,318 @@ fn real_voices_octave_outliers() {
             "a{n}: {voiced} voiced frames, {outliers} octave outliers ({:.2}%)",
             outliers as f64 * 100.0 / voiced.max(1) as f64
         );
+    }
+}
+
+// ---------- T-022-08: gate margin study (SPEC-004 R4: voiced = RMS ≥ floor + margin) ----------
+
+const MARGINS: [f32; 4] = [4.0, 6.0, 8.0, 10.0];
+
+/// The app's calibration (SPEC-004 R6): p90 of the frame RMS over 3 s of the noise alone.
+fn calibrated(noise: &[f32]) -> f64 {
+    let frames = analyze_buffer(noise, SR, &CaptureConfig::default());
+    f64::from(calibrate_noise(&frames).noise_floor_dbfs)
+}
+
+fn to_f32(v: &[f64]) -> Vec<f32> {
+    v.iter().map(|&s| s as f32).collect()
+}
+
+/// Room noise (the bank's pink-ish one) at `dbfs`, `secs` long.
+fn room(secs: f64, dbfs: f64, seed: u64) -> Vec<f32> {
+    let mut v = noise((secs * SRF) as usize, seed, false);
+    lowpass(&mut v, 600.0);
+    scale_to(&mut v, dbfs);
+    to_f32(&v)
+}
+
+/// Laptop microphone self-noise: white, `dbfs`.
+fn hiss(secs: f64, dbfs: f64, seed: u64) -> Vec<f32> {
+    let mut rng = Rng(seed);
+    let mut v: Vec<f64> = (0..(secs * SRF) as usize).map(|_| rng.next()).collect();
+    scale_to(&mut v, dbfs);
+    to_f32(&v)
+}
+
+/// A fan: broadband rumble plus its blade-pass hum (90 Hz and harmonics, 6 dB under the
+/// rumble), slowly wavering in level (±1 dB, 0.3 Hz).
+fn fan(secs: f64, dbfs: f64, seed: u64) -> Vec<f32> {
+    let n = (secs * SRF) as usize;
+    let mut rumble = noise(n, seed, false);
+    lowpass(&mut rumble, 400.0);
+    scale_to(&mut rumble, 0.0);
+    let hum_amp = 10f64.powf(-6.0 / 20.0) * 2f64.sqrt() / 1.5;
+    let mut v: Vec<f64> = (0..n)
+        .map(|i| {
+            let t = i as f64 / SRF;
+            let hum: f64 = (1..=3)
+                .map(|k| (TAU * 90.0 * k as f64 * t).sin() / k as f64)
+                .sum();
+            (rumble[i] + hum_amp * hum) * 10f64.powf((TAU * 0.3 * t).sin() / 20.0)
+        })
+        .collect();
+    scale_to(&mut v, dbfs);
+    to_f32(&v)
+}
+
+/// Typing: 6 key clicks per second (2 ms burst through a 3 kHz ring, 20 ms decay), `peak_dbfs`.
+fn keyboard(secs: f64, peak_dbfs: f64, seed: u64) -> Vec<f32> {
+    let n = (secs * SRF) as usize;
+    let mut rng = Rng(seed);
+    let mut v = vec![0.0f64; n];
+    let step = (SRF / 6.0) as usize;
+    let amp = 10f64.powf(peak_dbfs / 20.0);
+    let mut at = (0.05 * SRF) as usize;
+    while at + 2000 < n {
+        let jitter = ((rng.next() + 1.0) * 0.3 * step as f64) as usize;
+        for j in 0..(0.04 * SRF) as usize {
+            let t = j as f64 / SRF;
+            let burst = if t < 0.002 { rng.next() } else { 0.0 };
+            v[at + jitter + j] +=
+                amp * ((TAU * 3000.0 * t).sin() * (-t / 0.02).exp() * 0.7 + burst * 0.3);
+        }
+        at += step;
+    }
+    to_f32(&v)
+}
+
+/// Background conversation: syllables of a formant voice (100–220 Hz, falling intonation,
+/// 120–260 ms) with pauses, at `dbfs` RMS while talking.
+fn conversation(secs: f64, dbfs: f64, seed: u64) -> Vec<f32> {
+    let mut rng = Rng(seed);
+    let mut segs = Vec::new();
+    let mut t = 0.0;
+    while t < secs {
+        let d = 0.12 + 0.07 * (rng.next() + 1.0);
+        let m = 45.0 + 4.5 * (rng.next() + 1.0); // ~110–200 Hz
+        segs.push(Seg::Note {
+            from: m + 1.5,
+            to: m,
+            glide_s: d,
+            secs: d,
+            vib: (0.0, 0.0),
+        });
+        t += d;
+        if rng.next() > 0.2 {
+            let p = 0.05 + 0.15 * (rng.next() + 1.0);
+            segs.push(Seg::Silence(p));
+            t += p;
+        }
+    }
+    let mut take = render(&segs, ADULT, seed);
+    let g = 10f64.powf((dbfs + 18.0) / 20.0) as f32; // render() puts speech at −18 dBFS
+    take.x.iter_mut().for_each(|v| *v *= g);
+    take.x.truncate((secs * SRF) as usize);
+    take.x
+}
+
+/// The video's music leaking from the speakers: a chord every 2 s plus the sung melody
+/// (formant voice), `dbfs` RMS.
+fn music(secs: f64, dbfs: f64, seed: u64) -> Vec<f32> {
+    let n = (secs * SRF) as usize;
+    let chords = [
+        [48.0, 52.0, 55.0],
+        [45.0, 48.0, 52.0],
+        [41.0, 45.0, 48.0],
+        [43.0, 47.0, 50.0],
+    ];
+    let mut v: Vec<f64> = (0..n)
+        .map(|i| {
+            let t = i as f64 / SRF;
+            chords[(t / 2.0) as usize % 4]
+                .iter()
+                .map(|&m| {
+                    (1..=4)
+                        .map(|k| (TAU * hz(m) * k as f64 * t).sin() / k as f64)
+                        .sum::<f64>()
+                })
+                .sum::<f64>()
+        })
+        .collect();
+    let mut melody = Vec::new();
+    let mut rng = Rng(seed);
+    let mut t = 0.0;
+    while t < secs {
+        let d = 0.3 + 0.2 * (rng.next() + 1.0);
+        melody.push(note(60.0 + (4.0 * (rng.next() + 1.0)).round(), d));
+        melody.push(Seg::Silence(0.1));
+        t += d + 0.1;
+    }
+    let sung = render(&melody, ADULT, seed);
+    scale_to(&mut v, -18.0);
+    for (a, b) in v.iter_mut().zip(&sung.x) {
+        *a += f64::from(*b);
+    }
+    scale_to(&mut v, dbfs);
+    to_f32(&v)
+}
+
+fn voiced_fraction(x: &[f32], floor: f64, margin: f32) -> f64 {
+    let cfg = CaptureConfig {
+        noise_floor_dbfs: floor as f32,
+        gate_margin_db: margin,
+    };
+    let frames = analyze_buffer(x, SR, &cfg);
+    frames.iter().filter(|f| f.voiced).count() as f64 / frames.len().max(1) as f64
+}
+
+fn mix(a: &[f32], b: &[f32]) -> Vec<f32> {
+    a.iter().zip(b).map(|(x, y)| x + y).collect()
+}
+
+/// T-022-08: detection in voice and voice-like false positives for each margin. Prints the
+/// tables of docs/testing/pitch-robustness.md ("Margem do gate").
+#[test]
+#[ignore = "study: cargo test -p audio-engine --test robustness gate -- --ignored --nocapture"]
+fn gate_margin_study() {
+    let head = |what: &str| {
+        println!("\n| {what} | +4 dB | +6 dB | +8 dB | +10 dB |\n|---|---|---|---|---|");
+    };
+    head("Voz com ruído de sala (detectado / oitava)");
+    let low = vec![
+        Seg::Silence(0.3),
+        note(40.0, 0.8),
+        Seg::Silence(0.25),
+        note(43.0, 0.8),
+        Seg::Silence(0.25),
+        note(45.0, 0.8),
+        Seg::Silence(0.4),
+    ];
+    let voices: [(&str, Vec<Seg>); 3] = [
+        ("frase A3", phrase(57.0)),
+        ("grave E2–A2", low),
+        ("vibrato 6 Hz", vibrato(62.0, 6.0, 80.0)),
+    ];
+    for snr in [20.0, 15.0, 10.0, 6.0] {
+        for (i, (name, segs)) in voices.iter().enumerate() {
+            let mut t = render(segs, ADULT, 30 + i as u64);
+            let floor = calibrated(&room(3.0, -18.0 - snr, 99));
+            let n = room(t.x.len() as f64 / SRF, -18.0 - snr, 40 + i as u64);
+            t.x = mix(&t.x, &n);
+            let cells: Vec<String> = MARGINS
+                .iter()
+                .map(|&m| {
+                    let s = measure_at(&t, floor, 0.0, m);
+                    format!("{:.0}% / {:.1}%", s.detected * 100.0, s.octave * 100.0)
+                })
+                .collect();
+            println!("| {name}, SNR {snr} dB | {} |", cells.join(" | "));
+        }
+    }
+
+    head("Só ruído, calibrado no próprio ruído (quadros com voz)");
+    let secs = 10.0;
+    let stationary: [(&str, Vec<f32>, Vec<f32>); 3] = [
+        (
+            "chiado do mic. de notebook (−65 dBFS)",
+            hiss(3.0, -65.0, 1),
+            hiss(secs, -65.0, 2),
+        ),
+        (
+            "ruído de sala (−45 dBFS)",
+            room(3.0, -45.0, 3),
+            room(secs, -45.0, 4),
+        ),
+        (
+            "ventilador com zumbido de 90 Hz (−45 dBFS)",
+            fan(3.0, -45.0, 5),
+            fan(secs, -45.0, 6),
+        ),
+    ];
+    for (name, cal, x) in stationary {
+        let floor = calibrated(&cal);
+        let cells: Vec<String> = MARGINS
+            .iter()
+            .map(|&m| format!("{:.1}%", voiced_fraction(&x, floor, m) * 100.0))
+            .collect();
+        println!("| {name} | {} |", cells.join(" | "));
+    }
+
+    head("Eventos acima do piso calibrado (chiado a −60 dBFS; quadros com voz)");
+    let base = hiss(secs, -60.0, 7);
+    let floor = calibrated(&hiss(3.0, -60.0, 8));
+    let mut events: Vec<(String, Vec<f32>)> = vec![(
+        "teclado, cliques a −30 dBFS de pico".into(),
+        mix(&base, &keyboard(secs, -30.0, 9)),
+    )];
+    for above in [3.0, 6.0, 9.0, 12.0] {
+        events.push((
+            format!("conversa ao fundo, piso + {above} dB"),
+            mix(&base, &conversation(secs, floor + above, 10)),
+        ));
+    }
+    for above in [3.0, 6.0, 9.0, 12.0] {
+        events.push((
+            format!("música vazando, piso + {above} dB"),
+            mix(&base, &music(secs, floor + above, 11)),
+        ));
+    }
+    for (name, x) in events {
+        let cells: Vec<String> = MARGINS
+            .iter()
+            .map(|&m| format!("{:.1}%", voiced_fraction(&x, floor, m) * 100.0))
+            .collect();
+        println!("| {name} | {} |", cells.join(" | "));
+    }
+}
+
+/// Local CC a cappellas with room noise added (MON_ACAPELLA_DIR, aN.f32 mono 44.1 kHz):
+/// voiced frames per margin, relative to the clean take at +10 dB.
+#[test]
+#[ignore = "needs local CC a cappellas in MON_ACAPELLA_DIR"]
+fn gate_margin_real_voices() {
+    let dir =
+        std::path::PathBuf::from(std::env::var("MON_ACAPELLA_DIR").expect("MON_ACAPELLA_DIR"));
+    println!("\n| Acapella + ruído | +4 dB | +6 dB | +8 dB | +10 dB |\n|---|---|---|---|---|");
+    for n in 1..=4 {
+        let Ok(bytes) = std::fs::read(dir.join(format!("a{n}.f32"))) else {
+            continue;
+        };
+        let x: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
+        let sr = 44_100u32;
+        let clean = analyze_buffer(&x, sr, &CaptureConfig::default());
+        let reference = clean.iter().filter(|f| f.voiced).count() as f64;
+        // Sung level: p90 of the frame RMS of the voiced frames.
+        let mut lv: Vec<f32> = clean
+            .iter()
+            .filter(|f| f.voiced)
+            .map(|f| f.rms_dbfs)
+            .collect();
+        lv.sort_by(f32::total_cmp);
+        let sung = f64::from(lv[lv.len() / 2]);
+        for snr in [20.0, 10.0] {
+            let mut nz = noise(x.len(), 50 + n, false);
+            lowpass(&mut nz, 600.0);
+            scale_to(&mut nz, sung - snr);
+            let noisy: Vec<f32> = x.iter().zip(&nz).map(|(a, b)| a + *b as f32).collect();
+            let cal: Vec<f32> = nz[..3 * sr as usize].iter().map(|&v| v as f32).collect();
+            let floor = f64::from(
+                calibrate_noise(&analyze_buffer(&cal, sr, &CaptureConfig::default()))
+                    .noise_floor_dbfs,
+            );
+            let cells: Vec<String> = MARGINS
+                .iter()
+                .map(|&m| {
+                    let cfg = CaptureConfig {
+                        noise_floor_dbfs: floor as f32,
+                        gate_margin_db: m,
+                    };
+                    let v = analyze_buffer(&noisy, sr, &cfg)
+                        .iter()
+                        .filter(|f| f.voiced)
+                        .count();
+                    format!("{:.0}%", v as f64 * 100.0 / reference)
+                })
+                .collect();
+            println!(
+                "| a{n}, SNR {snr} dB (mediana do canto) | {} |",
+                cells.join(" | ")
+            );
+        }
     }
 }

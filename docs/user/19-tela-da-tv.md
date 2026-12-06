@@ -66,7 +66,7 @@ Os controles de **Pausar** a **Pular** só aparecem com a música tocando ou pau
 | Controle | O que faz |
 |---|---|
 | **Pausar** / **Continuar** | Pausa e retoma a música na TV. |
-| **Encerrar** | Termina a música agora e dá a nota. Com menos da metade da música tocada, a partida vira treino, como sempre. |
+| **Encerrar** | Termina a música agora e dá a nota. Com menos da metade da música tocada, a apresentação vira treino, como sempre. |
 | **Pular** | Descarta a música sem salvar. Na fila, marca a música como pulada e a TV conta 10 segundos para a próxima. Fora da fila, é como **Sair**. |
 | **Sair** | Descarta a música sem salvar e volta a TV para a tela entre músicas, sem contagem. Aparece em todos os momentos, menos durante *Analisando a letra…* |
 | **Volume** e **Voz guia** | O volume do vídeo e o da [voz guia](18-voz-guia.md), na TV. **Voz guia** só aparece nas músicas que têm voz guia, e pede a mesma confirmação de treino do player (**Ligar a voz guia?**). |
