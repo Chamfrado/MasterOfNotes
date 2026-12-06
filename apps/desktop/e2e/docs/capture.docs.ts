@@ -355,7 +355,7 @@ test("04 microfone", async ({ page }) => {
     await expect(page.getByText("Ambiente bom para cantar.")).toBeVisible({ timeout: 10_000 });
     await pause(page, 1200);
   });
-  await setReply(page, "calibrate_noise", { ok: { noiseFloorDbfs: -38, clippedRatio: 0.04, issues: ["noisy", "clipping"] } });
+  await setReply(page, "calibrate_noise", { ok: { noiseFloorDbfs: -38, clippedRatio: 0.04, issues: ["clipping"] } });
   await page.getByRole("button", { name: "Calibrar de novo" }).click();
   await expect(page.getByText("O microfone está saturando")).toBeVisible({ timeout: 10_000 });
   await shot(calibration, "microfone-calibrar-problemas");
