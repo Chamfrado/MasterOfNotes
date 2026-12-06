@@ -2,9 +2,7 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versionamento: SemVer.
 
-## [Unreleased]
-
-<!-- 0.4.0 (Agente 5, T-020-06 / T-021-06): o coordenador troca o título pela versão e data na release. -->
+## [0.4.0] - 2026-12-05
 
 ### Adicionado
 - **Voz guia:** dá para ouvir a voz do cantor original por cima do vídeo, com volume ajustável.
