@@ -420,7 +420,7 @@ Regras:
   - `lan://changed` (payload `LanInfo | null`) no start/stop/regenerar;
   - `settings://changed` (payload `AppSettings`) depois de `update_settings` e de toda gravação interna de ajustes;
   - `tv://closed` (sem payload): a janela `tv` fechou, e a execução em andamento foi abortada.
-- **Entre janelas (UI ↔ UI, `emitTo`, sem Rust):** `tv://command` (main → tv, `TvCommand`) e `tv://status` (tv → main, `TvStatus`, ~4 Hz). Os ticks ao vivo continuam por `Channel`, só na janela que chamou `start_performance` (a TV, quando aberta).
+- **Entre janelas (UI ↔ UI, `emitTo`, sem Rust):** `tv://command` (main → tv, `TvCommand`) e `tv://status` (tv → main, `TvStatus`, ~4 Hz; em `between`, `countdownS` ≠ null = a TV vai começar o próximo da fila sozinha, e o notebook trata como ocupado). Os ticks ao vivo continuam por `Channel`, só na janela que chamou `start_performance` (a TV, quando aberta).
 - Janela `tv` (`tv.html`): capability `capabilities/tv.json` só com `core:event:default` + `core:window:allow-set-fullscreen`. Os comandos do app são globais.
 
 ## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
