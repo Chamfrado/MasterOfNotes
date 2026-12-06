@@ -24,6 +24,7 @@ use crate::error::{AppError, AppResult};
 use crate::library::{self, Song, lock};
 use crate::live::LiveState;
 use crate::prepare::{self, JobStage};
+use crate::reference::Reference;
 use crate::tools::{self, ProcError};
 use crate::youtube;
 
@@ -223,6 +224,28 @@ pub(crate) fn save_if_missing(app: &AppHandle, song_id: &str, vocals: &[f32]) {
         },
         Err(e) => log::warn!("guide vocal of {song_id}: {e}"),
     }
+}
+
+/// SPEC-022 T-022-06 (QA Q12): a clip's guide vocal was placed with the clip's automatic
+/// offset; when the user corrects that reference's offset (same clip ↔ karaoke shift), the
+/// guide moves by the same amount. Only for the extracted reference of a karaoke + clip song:
+/// library and YouTube-with-voice guides are already aligned to the video.
+// ponytail: an extracted reference generated later from the karaoke itself would move the
+// clip's guide too; "Gerar automaticamente" on a karaoke finds no voice, so not handled.
+pub(crate) fn follow_reference_offset(
+    conn: &Connection,
+    before: &Reference,
+    offset_ms: i32,
+) -> AppResult<()> {
+    let delta = offset_ms - before.offset_ms;
+    if delta != 0 && before.source == "extracted" {
+        conn.execute(
+            "UPDATE songs SET guide_offset_ms = guide_offset_ms + ?2, updated_ms = ?3
+             WHERE id = ?1 AND guide_offset_ms IS NOT NULL AND reference_source_url IS NOT NULL",
+            (&before.song_id, delta, now_ms()),
+        )?;
+    }
+    Ok(())
 }
 
 fn remove_file(path: &Path) -> AppResult<()> {
@@ -661,6 +684,63 @@ mod tests {
         assert_eq!(column(&db), None);
         assert_eq!(files(&guides), ["s4.m4a.tmp"]);
         delete_all_in(&tmp.path().join("none"), &lock(&db)).unwrap();
+    }
+
+    /// T-022-06: a manual correction of the clip reference moves the clip's guide vocal by the
+    /// same amount; nothing else moves it.
+    #[test]
+    fn the_clip_guide_follows_a_manual_offset_correction() {
+        let (_tmp, db) = env();
+        let mut conn = lock(&db);
+        let notes = vec![
+            scoring_engine::Note {
+                start_ms: 1000,
+                dur_ms: 400,
+                midi: 60.0,
+                lyric: None,
+            };
+            3
+        ];
+        let r = crate::reference::store_notes(&mut conn, "s1", "extracted", notes, Some(-20.0))
+            .unwrap();
+        let r = crate::reference::set_offset(&conn, r.id, 2340).unwrap(); // the job's offset
+        let guide = |conn: &Connection| guide_offset(conn, "s1").unwrap();
+        let set = |sql: &str| conn.execute(sql, []).unwrap();
+        set(
+            "UPDATE songs SET guide_offset_ms = 2340, reference_source_url = 'https://www.youtube.com/watch?v=clip' WHERE id = 's1'",
+        );
+
+        follow_reference_offset(&conn, &r, 2490).unwrap();
+        assert_eq!(guide(&conn), Some(2490), "+150 ms, like the reference");
+        let r2 = Reference {
+            offset_ms: 2490,
+            ..r.clone()
+        };
+        follow_reference_offset(&conn, &r2, 2490).unwrap();
+        assert_eq!(guide(&conn), Some(2490), "same offset: no change");
+
+        let sung = Reference {
+            source: "manual".into(),
+            ..r2.clone()
+        };
+        follow_reference_offset(&conn, &sung, 0).unwrap();
+        assert_eq!(
+            guide(&conn),
+            Some(2490),
+            "a sung reference is not the clip's"
+        );
+
+        set("UPDATE songs SET reference_source_url = NULL, guide_offset_ms = 0 WHERE id = 's1'");
+        follow_reference_offset(&conn, &r2, 2000).unwrap();
+        assert_eq!(
+            guide(&conn),
+            Some(0),
+            "library/YouTube voice: aligned to the video"
+        );
+
+        set("UPDATE songs SET reference_source_url = 'x', guide_offset_ms = NULL WHERE id = 's1'");
+        follow_reference_offset(&conn, &r2, 2000).unwrap();
+        assert_eq!(guide(&conn), None, "no guide vocal: stays none");
     }
 
     /// QA Q3: "Preparar voz guia" keeps a clip's offset only when the job would accept it.
