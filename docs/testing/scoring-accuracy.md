@@ -406,6 +406,37 @@ Medido em build de testes (`opt-level = 3` no perfil dev para este crate) e em r
 - ✅ Captura de 2 s no dispositivo padrão: 173 frames (≈ 100/s depois da partida do stream), `sample_index` monotônico, sem erro de driver.
 - ❓ Piso de ruído medido: −104,8 dBFS. É baixo demais para um microfone embutido, o que sugere microfone mudo ou bloqueado pela privacidade do Windows. Não serve como calibração real.
 
+## Extremos de tessitura de ponta a ponta (T-022-34)
+Caminho: voz sintética (`HUMAN`, formantes de /a/, jitter, shimmer e deriva) → `analyze_buffer` → Scorer Normal.
+
+Os testes estão em `regression.rs`:
+- `t034_perfect_in_any_octave_scores_at_least_98`;
+- `t034_octave_cheats_gain_nothing`.
+
+Em `scorer.rs`, `octave_flips_between_unvoiced_frames_cost_nothing`.
+
+| Caso | Voz humana | + sopro SNR 10 dB |
+|---|---|---|
+| Baixo E2–A2 contra música 2 / 3 oitavas acima | 99,8 / 99,8 | 99,8 / 99,8 |
+| Soprano C5–C6 contra música 2 / 3 oitavas abaixo | 100 / 100 | 100 / 100 |
+| Troca de oitava na frase (5 notas −12, 5 notas 0) | 100 | 100 |
+| Troca no meio da nota (−12 → 0) | 99,8 | 99,3 |
+| Falsete no meio da nota (0 → +12) | 100 | 100 |
+| Alterna de oitava a cada 150 ms (gesto, não canto numa oitava; meta ≥ 95) | 99,1 | 96,7 |
+
+**Trapaça:** a dobra de oitava não dá ponto a quem trapaceia.
+- **Sirene de 3 oitavas (E2–E5):** 0,1–2,1, contra música em qualquer registro (meta ≤ 15, como a sirene de 1 oitava do A5).
+- **Nota fixa pulando 3 oitavas a cada 150 ms:** 7,8–22,0 conforme a classe de altura. É o mesmo teto da nota fixa do A5 (≤ 25, por desenho).
+
+**Nada errou, nada foi corrigido.** `ALGORITHM_VERSION` continua 6.
+
+**O que cada teste prende:**
+- **Dobra no erro em cents:** tirá-la derruba o teste de ponta a ponta.
+- **Dobra na mediana de 5 quadros** (`smoothed_midi`): o teste de ponta a ponta não percebe se ela sai. Nos áudios sintéticos, as janelas que misturam oitavas têm mediana na classe certa.
+- **Por isso o teste de unidade novo:** ele prende o caso em que a dobra da mediana importa. É um detector que troca de oitava quadro a quadro, com quadros sem voz entre eles, como a voz soprosa em sala pequena de T-022-28.
+  - Nesse caso, as janelas ficam com um número par de valores a uma oitava de distância.
+  - Sem a dobra, o meio delas cai num trítono: a nota cai de 72,8 para 70,3.
+
 ## Pendente ⏳
 
 - Validação com voz real no microfone (pitch, gate, clipping, calibração): exige o proprietário e entra no checklist em `docs/testing/evidence/`.

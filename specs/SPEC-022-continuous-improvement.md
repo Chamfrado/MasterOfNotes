@@ -267,3 +267,43 @@ Vale para a UI, as mensagens do Rust e o guia:
      - Limite: depende de o notify relatar o erro quando o volume some. Um disco que sai e volta dentro de um mesmo tick sem erro continua sem detecção.
   3. **WARNING acima do ERROR:** um "nsig extraction failed" acima de um ERROR de conexão virava "atualize o yt-dlp". Agora decide a última linha `ERROR:`, e o tail inteiro é o reserva.
   - O E2E real do rearm foi repetido (build `e2etest`): 7/7.
+- 2026-12-06, Agente 2: T-022-31 passo 1 (só diagnóstico) em `review` (`agent-2/improve-anchor`, sobre `agent-2/improve-room`).
+  - **O que mudou:** com `MON_ANCHOR_LOG`, o `capture.rs` passa a usar o `InputCallbackInfo::timestamp().capture` do cpal (QPC da 1ª amostra do pacote), que antes ignorava.
+  - **Log por pacote:** a lacuna = (capture − capture₀) × taxa − amostras contadas, em amostras e ms, mais o salto em relação ao pacote anterior.
+  - **Resumo ao parar:** pacotes, duração, lacuna total, maior salto e nº de saltos > 1 ms.
+  - **Caminho em tempo real:** o callback só empurra um registro de 24 bytes numa fila SPSC pré-alocada (1024 pacotes). Fila cheia perde o registro, nunca o áudio. As contas e o log ficam na thread de análise.
+  - **Sem a variável:** nada muda (sem fila, sem log).
+  - **Medido:** teste `#[ignore]` `default_microphone_gap`, microfone padrão do notebook, 5 s, máquina carregada.
+    - Uma rodada limpa: lacuna −0,01 ms, jitter ≤ 0,1 ms.
+    - Outra com saltos de +25,3, +4,1 e +1,8 ms: o driver perdeu 31 ms que o contador nunca viu.
+  - **Correção:** não feita. Fica para depois do log real do coordenador.
+- 2026-12-06, Agente 2: T-022-31 passo 2 (correção) em `review` (`agent-2/improve-gapfill`, sobre `agent-2/improve-anchor`). Sempre ligado; o log por pacote continua atrás do `MON_ANCHOR_LOG`.
+  - **O que corrige:** quando o carimbo de captura de um pacote fica mais de 1 ms à frente das amostras contadas, por dois pacotes seguidos, o callback faz três coisas:
+    - soma as amostras que faltam ao `captured_samples`, para a âncora seguir o tempo real;
+    - soma as mesmas ao `dropped_samples`, para que contem como áudio faltando no `missing_ratio`;
+    - põe marcas de "sem áudio" (NaN) no anel, na posição exata.
+  - **A espera de dois pacotes:** um carimbo atrasado sozinho é jitter e não abre buraco.
+  - **A thread de análise:** pula as marcas, e a numeração avança sobre elas. O `Analyzer::resume_at` descarta a janela parcial, então nenhum quadro cobre a lacuna. O Scorer deixa quadros ausentes de fora; não conta como cantor calado, porque zeros virariam quadros sem voz.
+  - **Consumidores do bloco bruto** (sonda de latência, voz da letra): já tratavam salto na numeração; a sonda preenche com silêncio e a letra abre nova marca.
+  - **Lacuna negativa** (relógio do dispositivo adiantado): não remove amostras. Abaixo de −1 ms, a medida recomeça daquele pacote, para que o crédito não esconda uma perda depois.
+  - **Lacuna acima de 500 ms** (reinício do dispositivo): nada é preenchido, a medida recomeça e o RESYNC age.
+  - **Testes que falham sem a correção:**
+    - `capture.rs`: 5 testes, com pacotes sintéticos de perda, jitter, relógio adiantado e reinício, mais o `deliver`;
+    - `lib.rs`: `no_frame_spans_a_gap_and_numbering_continues_after_it`;
+    - 6 mutações, todas pegas.
+  - **Microfone real** (`#[ignore]`): sob carga, preencheu 5,2 / 1,7 / 10,4 ms, e a lacuna voltou a ~0 depois. Sem carga, 4 rodadas sem preenchimento. Marcas no anel = amostras preenchidas = `dropped`.
+- 2026-12-06, Agente 2: T-022-34 em `review` (`agent-2/improve-range`, sobre `agent-2/improve-noalloc`). Extremos de tessitura de ponta a ponta (análise → Scorer Normal), detalhes em `docs/testing/scoring-accuracy.md`.
+  - **Canto perfeito em qualquer oitava:** ≥ 98 em todos os casos. Baixo E2–A2 contra música 2 e 3 oitavas acima: 99,8. Soprano C5–C6 contra música 2 e 3 oitavas abaixo: 100. Troca de registro na frase ou no meio da nota, e falsete: 99,3–100.
+  - **Alternar de oitava a cada 150 ms:** 96,7–99,1, meta ≥ 95 (é gesto, não canto numa oitava).
+  - **Trapaça:** a sirene de 3 oitavas tira ≤ 2,1, e a nota fixa pulando oitavas fica ≤ 22, o mesmo teto da nota fixa do A5.
+  - **Sem correção:** nada errou, `ALGORITHM_VERSION` 6.
+  - **Teste de unidade novo:** prende a dobra de oitava da mediana, que o teste de ponta a ponta não pegava (mutação).
+- 2026-12-06, Agente 2: T-022-31 `analyze_packets` em `review` (`agent-2/improve-packets`, sobre `agent-2/improve-range`). Pedido do A4 para o T-022-24, OK do coordenador.
+  - **A função:** `audio_engine::analyze_packets(packets: (carimbo s, amostras mono), taxa, cfg) -> (quadros, (captured, dropped) por pacote)`.
+  - **Sem cópia:** o corpo do callback virou `Intake::packet` (`GapClock` + marcas NaN + contadores), usado pelo callback do cpal e pela `analyze_packets`. O lado da análise também é um só: `drain` → `deliver` → `analysis` (`resume_at` + `push`), usado por `start`, `start_tapped` e `analyze_packets`.
+  - **Tempo real:** caminho inalterado. `live_analysis_does_not_allocate_per_frame` passa, e o `#[ignore]` com o microfone real também.
+  - **Testes:**
+    - `packets_without_loss_analyse_like_the_buffer`: igual ao `analyze_buffer`.
+    - `lost_packets_keep_frames_on_real_time`: com 5% de perda num chirp de 2400 c/s, os quadros ficam no tempo real (viés igual ao da rodada sem perda, ±2 c), `captured` = tempo real e `dropped` = 30 × 480.
+    - Mutações: sem o preenchimento ou sem o `resume_at`, os quadros saem 275 c fora.
+

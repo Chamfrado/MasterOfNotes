@@ -106,12 +106,12 @@ pub(crate) fn intra_threads() -> usize {
         .max(1)
 }
 
-/// The separator is dropped on return (~1.2 GB) before transcription.
 /// Stereo → mono, the mean of the channels.
 pub(crate) fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
     left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
 }
 
+/// The separator is dropped on return (~1.2 GB) before transcription.
 pub(crate) fn separate(
     model_path: &Path,
     model: &KnownModel,
