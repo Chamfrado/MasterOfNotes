@@ -107,6 +107,14 @@ test("A11Y-401: com a barra aberta, nenhum foco do Tab fica escondido atrás del
   const bar = main.getByRole("region", { name: "Controle da TV" });
   await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
   await nav(main, "Biblioteca");
+  // A11Y-404: one Tab from the top of the screen reaches a skip link to the bar.
+  await main.keyboard.press("Tab");
+  const skip = main.getByRole("button", { name: "Ir para o controle da TV" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await main.keyboard.press("Enter");
+  await expect(bar.getByRole("button", { name: "Pausar" })).toBeFocused();
+  await main.locator("main").focus();
   const hidden: string[] = [];
   for (let i = 0; i < 120; i++) {
     await main.keyboard.press("Tab");

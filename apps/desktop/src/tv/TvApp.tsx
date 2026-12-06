@@ -193,7 +193,10 @@ function Tv({ settings, songs, onSongs }: { settings: AppSettings; songs: Song[]
     if (!song) return <ErrorState title="Música não encontrada" error="Ela pode ter sido removida da pasta da biblioteca." />;
     return (
       <NavContext.Provider value={nav}>
-        <Stage key={view.key} song={song} settings={settings} round={view.round} remote={remote} />
+        {/* A11Y-405: the TV's singing view is its main landmark (on the notebook the Stage inherits App's <main>). */}
+        <main>
+          <Stage key={view.key} song={song} settings={settings} round={view.round} remote={remote} />
+        </main>
       </NavContext.Provider>
     );
   }
@@ -282,8 +285,10 @@ function Between({
             <p className="font-display text-6xl font-bold">
               Próximo: {next.singerName} — {next.title}
             </p>
-            <p role="status" className="text-3xl text-muted">
-              {counting ? `Começa em ${count} s` : "Aguardando o notebook para começar."}
+            <p className="text-3xl text-muted">{counting ? `Começa em ${count} s` : "Aguardando o notebook para começar."}</p>
+            {/* A11Y-406: the live region says it once; the seconds stay out of it (as Q4 on the notebook bar). */}
+            <p role="status" className="sr-only">
+              {counting ? "A próxima música começa em instantes." : ""}
             </p>
           </>
         ) : (

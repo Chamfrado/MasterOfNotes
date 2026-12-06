@@ -108,7 +108,7 @@ export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFi
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">Teste de vazamento</h2>
+        <h2 className="font-semibold">3. Teste de vazamento (obrigatório para o ranking)</h2>
         <Badge tone={stateText[state].tone}>{stateText[state].text}</Badge>
       </div>
       <p className="text-muted">

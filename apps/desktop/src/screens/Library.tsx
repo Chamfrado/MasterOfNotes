@@ -118,7 +118,8 @@ export function Library() {
               Atualizar
             </Button>
           )}
-          {folder && <Button onClick={() => setAddingYoutube(true)}>Adicionar do YouTube</Button>}
+          {/* UX-09: always visible; without a folder the dialog says why one is needed and offers it. */}
+          <Button onClick={() => setAddingYoutube(true)}>Adicionar do YouTube</Button>
           <Button variant="primary" onClick={chooseFolder} disabled={scanning}>
             {folder ? "Trocar pasta" : "Escolher pasta"}
           </Button>
@@ -190,6 +191,11 @@ export function Library() {
       <AddYoutubeDialog
         open={addingYoutube}
         installed={settings.status === "ready" ? !!settings.data.youtubeTools : null}
+        noFolder={settings.status === "ready" && !folder}
+        onChooseFolder={() => {
+          setAddingYoutube(false);
+          void chooseFolder();
+        }}
         onClose={() => setAddingYoutube(false)}
       />
       <EditSongDialog
@@ -300,7 +306,19 @@ function EditSongDialog({ song, onClose, onSaved }: { song: Song | null; onClose
 }
 
 /** SPEC-015 R5 + SPEC-016 R4: save a YouTube video in the library (search or link); a karaoke result asks for the official clip. */
-function AddYoutubeDialog({ open, installed, onClose }: { open: boolean; installed: boolean | null; onClose: () => void }) {
+function AddYoutubeDialog({
+  open,
+  installed,
+  noFolder,
+  onChooseFolder,
+  onClose,
+}: {
+  open: boolean;
+  installed: boolean | null;
+  noFolder: boolean;
+  onChooseFolder: () => void;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const [karaoke, setKaraoke] = useState<YoutubeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -327,7 +345,19 @@ function AddYoutubeDialog({ open, installed, onClose }: { open: boolean; install
     <Dialog open={open} onClose={close} title={karaoke ? "Escolha o videoclipe oficial" : "Adicionar do YouTube"}>
       {open && (
         <div className="flex flex-col gap-4" aria-busy={busy}>
-          {installed === false ? (
+          {noFolder ? (
+            <div className="flex flex-col items-start gap-4">
+              <p>O vídeo do YouTube é salvo na pasta da biblioteca. Escolha a pasta primeiro.</p>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="ghost" onClick={close}>
+                  Cancelar
+                </Button>
+                <Button variant="primary" onClick={onChooseFolder}>
+                  Escolher pasta
+                </Button>
+              </div>
+            </div>
+          ) : installed === false ? (
             <YoutubeMissing />
           ) : karaoke ? (
             <ClipChooser

@@ -118,6 +118,18 @@ describe("Library", () => {
     expect(await screen.findByText("3 músicas encontradas (3 novas, 0 removidas)")).toBeInTheDocument();
   });
 
+  it("UX-09: 'Adicionar do YouTube' shows without a folder and explains why one is needed, offering 'Escolher pasta'", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([]);
+    vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));
+    vi.mocked(open).mockResolvedValue(null);
+    renderLibrary();
+    await userEvent.click(await screen.findByRole("button", { name: "Adicionar do YouTube" }));
+    const dialog = screen.getByRole("dialog", { name: "Adicionar do YouTube" });
+    expect(within(dialog).getByText("O vídeo do YouTube é salvo na pasta da biblioteca. Escolha a pasta primeiro.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Escolher pasta" }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
+  });
+
   it("MSG-42: the folder picker failing says so in pt-BR, not the plugin's English text", async () => {
     vi.mocked(ipc.listSongs).mockResolvedValue([]);
     vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));

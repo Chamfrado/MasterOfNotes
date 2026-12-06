@@ -99,10 +99,26 @@ describe("Mic", () => {
   it("persists the latency offset", async () => {
     vi.mocked(ipc.updateSettings).mockResolvedValue({ ...settings, latencyOffsetMs: 10 });
     renderMic();
-    const slider = await screen.findByRole("slider", { name: "Ajuste de latência" });
+    const slider = await screen.findByRole("slider", { name: "Ajuste fino da latência" });
     expect(slider).toHaveAttribute("aria-valuetext", "0 ms");
     fireEvent.change(slider, { target: { value: "10" } });
     expect(slider).toHaveAttribute("aria-valuetext", "+10 ms");
     expect(ipc.updateSettings).toHaveBeenCalledWith({ latencyOffsetMs: 10 });
+  });
+
+  it("UX-07/08: four numbered tasks, the leak test marked required; latency last, measuring before the fine-tuning slider with its hint", async () => {
+    renderMic();
+    await screen.findByRole("meter");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "1. Microfone e nível",
+      "2. Calibração de ruído",
+      "3. Teste de vazamento (obrigatório para o ranking)",
+      "4. Latência (só se a nota parecer atrasada)",
+    ]);
+    const measure = screen.getByRole("button", { name: "Medir latência" });
+    const fine = screen.getByRole("slider", { name: "Ajuste fino da latência" });
+    expect(measure.compareDocumentPosition(fine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const hint = screen.getByText(/Se a pontuação parece atrasada/);
+    expect(fine.closest("div.flex-col")?.parentElement).toContainElement(hint); // next to its slider, not under the volume
   });
 });
