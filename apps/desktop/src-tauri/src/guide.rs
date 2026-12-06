@@ -17,13 +17,13 @@ use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Manager};
 
-use crate::analysis::{self, AnalysisState};
+use crate::analysis::{self, AnalysisState, remove_file};
 use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, Song, lock};
 use crate::live::LiveState;
-use crate::prepare::{self, JobStage};
+use crate::prepare::{self, JobStage, mono};
 use crate::reference::Reference;
 use crate::tools::{self, ProcError};
 use crate::youtube;
@@ -141,10 +141,7 @@ fn store(
     cancel: &AtomicBool,
 ) -> AppResult<()> {
     if vocals.is_empty() {
-        return Err(AppError::new(
-            "no_voice",
-            "Não encontramos uma voz clara nesta música: não há voz guia para guardar.",
-        ));
+        return Err(no_voice());
     }
     let file = file_in(dir, song_id)?;
     let tmp = file.with_extension("m4a.tmp");
@@ -246,13 +243,6 @@ pub(crate) fn follow_reference_offset(
         )?;
     }
     Ok(())
-}
-
-fn remove_file(path: &Path) -> AppResult<()> {
-    match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
-    }
 }
 
 /// Column first: never a column pointing at a missing file.
@@ -411,10 +401,6 @@ fn check(cancel: &AtomicBool) -> AppResult<()> {
     Ok(())
 }
 
-fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
-    left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
-}
-
 /// R3: "Preparar voz guia". Library songs separate the uploaded audio (`audio_token`); YouTube
 /// songs download their source again (`reference_source_url` for a karaoke + clip, else
 /// `source_url`) into `downloads/`, deleted at the end. Same slot and cancel as the reference
@@ -441,12 +427,7 @@ pub async fn prepare_guide_vocal(
         };
         let song = library::get_song(&lock(app.state::<AppState>().db()?), &song_id)?;
         let tools = tools::installed(&app)?;
-        let (model_path, model) = analysis::installed_model(&app)?.ok_or_else(|| {
-            AppError::new(
-                "model_not_installed",
-                "Instale o modelo de separação em Ajustes → Referência automática.",
-            )
-        })?;
+        let (model_path, model) = analysis::required_model(&app)?;
         let separate = |mix: &[f32]| {
             prepare::separate(
                 &model_path,
