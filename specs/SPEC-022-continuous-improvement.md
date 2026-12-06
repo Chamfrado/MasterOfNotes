@@ -49,9 +49,18 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-27 | **Fila do YouTube com rede ruim:** queda, servidor parado e app fechado no meio do download (yt-dlp real contra servidor local); mensagem certa para conexão caída/lenta, sem parcial em `downloads/`, "Tentar de novo" limpo. | Agente 1 | done |
 | T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | done |
 | T-022-29 | **Auditoria do instalador sem instalar** (7-Zip): só app + 2 recursos + plugins do NSIS, nenhum `.pdb`, fixture ou chave; dois itens novos no `verify-release.mjs`. | Agente 1 | done |
-| T-022-30 | **Apagar notas de um trecho** na revisão da referência (notas falsas da separação): marcar início/fim, confirmar a contagem, desfazer até salvar; `set_reference_notes` (contracts §4). UI: Agente 3; Rust: Agente 1. | Agentes 1 e 3 | doing |
-| T-022-31 | **Lacuna do driver no `capture.rs`** (diagnóstico): logar, atrás do `MON_ANCHOR_LOG`, a lacuna por pacote a partir do `InputCallbackInfo::timestamp().capture` do cpal; correção só depois do log real. | Agente 2 | todo |
-| T-022-32 | **Revisão independente de correção** dos lotes 2/3 do A3 e do reflow (bugs reais: estado, efeitos, timers, foco, teclado). | Agente 4 | todo |
+| T-022-30 | **Apagar notas de um trecho** na revisão da referência (notas falsas da separação): marcar início/fim, confirmar a contagem, desfazer até salvar; `set_reference_notes` (contracts §4). UI: Agente 3; Rust: Agente 1. | Agentes 1 e 3 | done |
+| T-022-31 | **Lacuna do driver no `capture.rs`** (diagnóstico): logar, atrás do `MON_ANCHOR_LOG`, a lacuna por pacote a partir do `InputCallbackInfo::timestamp().capture` do cpal; correção só depois do log real. | Agente 2 | done |
+| T-022-32 | **Revisão independente de correção** dos lotes 2/3 do A3 e do reflow (bugs reais: estado, efeitos, timers, foco, teclado). | Agente 4 | done |
+| T-022-33 | **Revisão independente dos diffs Rust do ciclo** (A1 watcher/yt_error/wake/verify-release; A2 refactors): 3 achados no A1, corrigidos (corrida do rearm × troca de pasta, watcher com erro, WARNING antes do ERROR). | Agente 4 | done |
+| T-022-34 | **Extremos de tessitura de ponta a ponta:** baixo/soprano 2–3 oitavas da música, troca de oitava na frase; ≥ 98 no Normal, trapaças sem ganho; teste novo para o `fold_to` da mediana. | Agente 2 | done |
+| T-022-35 | **Instância única** (`tauri-plugin-single-instance`): a 2ª instância apagava o `downloads/` e reabria o job da 1ª; agora foca a janela da 1ª e sai. | Agente 1 | done |
+| T-022-36 | **Orçamento de CPU** em 1 núcleo e prioridade baixa: análise ao vivo 1,5–3,2% de um núcleo; `finish` 0,27–1,28 s numa música de 5 min com 1000 notas. | Agente 2 | done |
+| T-022-37 | **Atualização do banco desde cada versão publicada** (0.1.0 … 0.4.0): sem perda, `bak-vN` idêntico, rankings filtram pela versão. | Agente 1 | done |
+| T-022-38 | **Atraso do feedback ao vivo da afinação** (mediana centrada): estudo de uma "nota provisória" para a UI, sem mudar produção. | Agente 2 | done |
+| T-022-39 | **Âncora no app real com `MON_ANCHOR_LOG=1`**: build `e2etest`, vídeo sintético de 62 s, 6 execuções via CDP só na janela principal, sem LAN; carga da máquina anotada. Resultado vai ao Agente 4, que decide a tolerância (40 ou 20 ms). | Agente 1 | doing |
+| T-022-40 | **Passeio de "primeira noite"** contra o fake: da biblioteca vazia à fila pelo celular, em 1280×720, 200% de zoom e só pelo teclado; atrito listado por prioridade, P1 e P2 baratos corrigidos com teste. | Agente 3 | doing |
+| T-022-41 | **Histerese de oitava só na tela** (achado do T-022-38): um salto de ~oitava no `sungMidi` do tick volta para a oitava do último ponto mostrado, salvo se o tick seguinte confirmar. Pontuação intacta (golden 33/33); picos de oitava de 6–12/min para 0–2/min nas vozes reais. | Agente 2 | doing |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -267,6 +276,84 @@ Vale para a UI, as mensagens do Rust e o guia:
      - Limite: depende de o notify relatar o erro quando o volume some. Um disco que sai e volta dentro de um mesmo tick sem erro continua sem detecção.
   3. **WARNING acima do ERROR:** um "nsig extraction failed" acima de um ERROR de conexão virava "atualize o yt-dlp". Agora decide a última linha `ERROR:`, e o tail inteiro é o reserva.
   - O E2E real do rearm foi repetido (build `e2etest`): 7/7.
+- 2026-12-06, Agente 2: T-022-31 passo 1 (só diagnóstico) em `review` (`agent-2/improve-anchor`, sobre `agent-2/improve-room`).
+  - **O que mudou:** com `MON_ANCHOR_LOG`, o `capture.rs` passa a usar o `InputCallbackInfo::timestamp().capture` do cpal (QPC da 1ª amostra do pacote), que antes ignorava.
+  - **Log por pacote:** a lacuna = (capture − capture₀) × taxa − amostras contadas, em amostras e ms, mais o salto em relação ao pacote anterior.
+  - **Resumo ao parar:** pacotes, duração, lacuna total, maior salto e nº de saltos > 1 ms.
+  - **Caminho em tempo real:** o callback só empurra um registro de 24 bytes numa fila SPSC pré-alocada (1024 pacotes). Fila cheia perde o registro, nunca o áudio. As contas e o log ficam na thread de análise.
+  - **Sem a variável:** nada muda (sem fila, sem log).
+  - **Medido:** teste `#[ignore]` `default_microphone_gap`, microfone padrão do notebook, 5 s, máquina carregada.
+    - Uma rodada limpa: lacuna −0,01 ms, jitter ≤ 0,1 ms.
+    - Outra com saltos de +25,3, +4,1 e +1,8 ms: o driver perdeu 31 ms que o contador nunca viu.
+  - **Correção:** não feita. Fica para depois do log real do coordenador.
+- 2026-12-06, Agente 2: T-022-31 passo 2 (correção) em `review` (`agent-2/improve-gapfill`, sobre `agent-2/improve-anchor`). Sempre ligado; o log por pacote continua atrás do `MON_ANCHOR_LOG`.
+  - **O que corrige:** quando o carimbo de captura de um pacote fica mais de 1 ms à frente das amostras contadas, por dois pacotes seguidos, o callback faz três coisas:
+    - soma as amostras que faltam ao `captured_samples`, para a âncora seguir o tempo real;
+    - soma as mesmas ao `dropped_samples`, para que contem como áudio faltando no `missing_ratio`;
+    - põe marcas de "sem áudio" (NaN) no anel, na posição exata.
+  - **A espera de dois pacotes:** um carimbo atrasado sozinho é jitter e não abre buraco.
+  - **A thread de análise:** pula as marcas, e a numeração avança sobre elas. O `Analyzer::resume_at` descarta a janela parcial, então nenhum quadro cobre a lacuna. O Scorer deixa quadros ausentes de fora; não conta como cantor calado, porque zeros virariam quadros sem voz.
+  - **Consumidores do bloco bruto** (sonda de latência, voz da letra): já tratavam salto na numeração; a sonda preenche com silêncio e a letra abre nova marca.
+  - **Lacuna negativa** (relógio do dispositivo adiantado): não remove amostras. Abaixo de −1 ms, a medida recomeça daquele pacote, para que o crédito não esconda uma perda depois.
+  - **Lacuna acima de 500 ms** (reinício do dispositivo): nada é preenchido, a medida recomeça e o RESYNC age.
+  - **Testes que falham sem a correção:**
+    - `capture.rs`: 5 testes, com pacotes sintéticos de perda, jitter, relógio adiantado e reinício, mais o `deliver`;
+    - `lib.rs`: `no_frame_spans_a_gap_and_numbering_continues_after_it`;
+    - 6 mutações, todas pegas.
+  - **Microfone real** (`#[ignore]`): sob carga, preencheu 5,2 / 1,7 / 10,4 ms, e a lacuna voltou a ~0 depois. Sem carga, 4 rodadas sem preenchimento. Marcas no anel = amostras preenchidas = `dropped`.
+- 2026-12-06, Agente 2: T-022-34 em `review` (`agent-2/improve-range`, sobre `agent-2/improve-noalloc`). Extremos de tessitura de ponta a ponta (análise → Scorer Normal), detalhes em `docs/testing/scoring-accuracy.md`.
+  - **Canto perfeito em qualquer oitava:** ≥ 98 em todos os casos. Baixo E2–A2 contra música 2 e 3 oitavas acima: 99,8. Soprano C5–C6 contra música 2 e 3 oitavas abaixo: 100. Troca de registro na frase ou no meio da nota, e falsete: 99,3–100.
+  - **Alternar de oitava a cada 150 ms:** 96,7–99,1, meta ≥ 95 (é gesto, não canto numa oitava).
+  - **Trapaça:** a sirene de 3 oitavas tira ≤ 2,1, e a nota fixa pulando oitavas fica ≤ 22, o mesmo teto da nota fixa do A5.
+  - **Sem correção:** nada errou, `ALGORITHM_VERSION` 6.
+  - **Teste de unidade novo:** prende a dobra de oitava da mediana, que o teste de ponta a ponta não pegava (mutação).
+- 2026-12-06, Agente 2: T-022-31 `analyze_packets` em `review` (`agent-2/improve-packets`, sobre `agent-2/improve-range`). Pedido do A4 para o T-022-24, OK do coordenador.
+  - **A função:** `audio_engine::analyze_packets(packets: (carimbo s, amostras mono), taxa, cfg) -> (quadros, (captured, dropped) por pacote)`.
+  - **Sem cópia:** o corpo do callback virou `Intake::packet` (`GapClock` + marcas NaN + contadores), usado pelo callback do cpal e pela `analyze_packets`. O lado da análise também é um só: `drain` → `deliver` → `analysis` (`resume_at` + `push`), usado por `start`, `start_tapped` e `analyze_packets`.
+  - **Tempo real:** caminho inalterado. `live_analysis_does_not_allocate_per_frame` passa, e o `#[ignore]` com o microfone real também.
+  - **Testes:**
+    - `packets_without_loss_analyse_like_the_buffer`: igual ao `analyze_buffer`.
+    - `lost_packets_keep_frames_on_real_time`: com 5% de perda num chirp de 2400 c/s, os quadros ficam no tempo real (viés igual ao da rodada sem perda, ±2 c), `captured` = tempo real e `dropped` = 30 × 480.
+    - Mutações: sem o preenchimento ou sem o `resume_at`, os quadros saem 275 c fora.
+- 2026-12-06, Agente 2: T-022-36 em `review` (`agent-2/improve-cpu`). Orçamento de CPU num computador fraco, música de 5 min com 1000 notas, release, 1 núcleo com prioridade baixa, com os outros agentes compilando.
+  - **Análise ao vivo** (gap fill + YIN + gate + `push`): 1,5–3,2% de um núcleo (meta < 10%).
+  - **`finish`:** 0,27–0,56 s com o cantor afinado, 0,76–1,28 s com o cantor 150 c fora, o pior caso por causa da nota transposta em cada alinhamento (meta < 2 s).
+  - **Sem correção.** A margem do `finish` numa CPU ~3× mais lenta está registrada em `scoring-accuracy.md` (Custo de CPU). O teste é o `cpu_budget.rs`, ignorado.
+- 2026-12-06, Agente 2: T-022-36 (margem preventiva, pedida pelo coordenador) em `review` (`agent-2/improve-finish`, sobre `agent-2/improve-cpu`).
+  - **Mudança:** os 8 deslocamentos do `Scorer::finish` rodam em `std::thread::scope`, na mesma ordem e com a mesma regra de empate. São 9 linhas líquidas.
+  - **Resultado bit a bit igual:** golden 33/33, e `parallel_sync_search_equals_the_serial_one` (10 execuções × 3 dificuldades) contra a busca serial.
+  - **Tempo:** o `finish` no pior caso cai de 0,55 para 0,22 s sem limite. Em 2 núcleos fica em 0,38–0,54 s; em 1 núcleo não muda.
+- 2026-12-06, Agente 2: T-022-38 (estudo, sem mudar produção) em `review` (`agent-2/improve-livelag`, sobre `agent-2/improve-finish`). Detalhes em `scoring-accuracy.md` ("Atraso do feedback ao vivo na tela").
+  - **Hoje:** a troca de nota leva 80 ms (p90 90) até a tela, e a cabeça do rastro fica 49 ms atrás do quadro.
+  - **Nota provisória bruta:** ganha 20 ms, mas quase dobra os picos > 100 c nas vozes reais (a3: 16 → 37,6 por minuto). Recusada.
+  - **Proposta:**
+    - histerese de oitava só na tela: picos de oitava de 5,9–11,6 para 0–2 por minuto, sem atraso de melodia;
+    - opcional, `TICK_EVERY` 1: −10 ms em média, ao custo de IPC.
+
+- 2026-12-06, Agente 1: T-022-35 em `review` (`agent-1/single-instance`).
+  - **Experimento com duas cópias do build `e2etest`:** a instância A "baixando" um job sintético (linha `downloading` + `.part` em `downloads/<id>`); depois a B abre.
+  - **Dano real:**
+    - o `resume` da B voltou o job da A para waiting e apagou o `downloads/` da A;
+    - o worker da B rodou o job de novo (falhou só por não haver ferramentas na instalação de teste);
+    - as duas ficaram abertas.
+  - **Sem dano:** servidor da rede local (a 2ª pegaria a próxima porta de 41420–41429; não foi ligado no teste) e microfone (modo compartilhado). O watcher também não faz estrago: os dois escaneariam o mesmo banco, com upsert por id. Mesmo assim, só uma instância evita a confusão.
+  - **Correção:** o plugin oficial `tauri-plugin-single-instance`, registrado como primeiro plugin. A 2ª execução foca a janela principal da 1ª e sai antes do setup.
+    - Mesmo experimento depois: a B sai com código 0, o job continua `downloading` e o temporário continua lá.
+    - No Cargo.lock entrou só o crate do plugin.
+    - A trava vale por identifier: o build `e2etest` e o app instalado do proprietário não se enxergam.
+- 2026-12-06, Agente 1: T-022-37 em `review` (`agent-1/db-upgrade-paths`). Caminho de atualização do banco desde cada versão publicada.
+  - **Um teste por origem:** v1 (0.1.0–0.1.3), v2 (0.1.4–0.1.6), v3 (0.1.7), v4 (0.2.0), v5 (0.3.0) e v6 (0.4.0, aberta como está). Os esquemas por versão foram lidos das tags.
+  - **Dados de cada versão, cumulativos:** histórico de referências; performances com `algorithmVersion` antigo (1 e 5); festa com rodadas; import UltraStar; voice level; job do YouTube e fila da noite; letra validada com uma apresentação pontuada pela letra; offset da voz guia.
+  - **Conferido com o código atual:**
+    - versão do esquema;
+    - cópia `bak-vN` igual ao banco de antes (nenhuma para 0.4.0);
+    - nenhuma linha perdida (ids por tabela);
+    - leituras do próprio app: biblioteca (a música sem arquivo fica fora da lista, sem sumir), referência ativa com a letra da nota, voice level, ajustes, jobs, fila, letra;
+    - o histórico mantém todas as apresentações antigas como "versão anterior", nenhuma entra no ranking, e uma apresentação do algoritmo atual entra sozinha.
+  - **Nenhuma perda encontrada**; nada a corrigir.
+  - O `gen-notices` local inclui o `tauri-plugin-single-instance 2.5.5 (Apache-2.0 OR MIT)` (T-022-35).
+- 2026-12-06 — Agente 0: integrados a perda do driver (T-022-31: log + preenchimento pelo carimbo QPC, `analyze_packets`; o teste de ponta a ponta com 4% de perda fica a Δ ≤ 0,1 do `Scorer` e falha sem o preenchimento), as correções da revisão do A4 (T-022-32 no A3, T-022-33 no A1), os timers do toast, a instância única (T-022-35), os caminhos de atualização do banco (T-022-37), o orçamento de CPU (T-022-36) e os extremos de tessitura (T-022-34). Gate anterior (115ed89): `pnpm check` exit 0 (vitest 350), Playwright 193 passed, 1 skipped.
+- 2026-12-06, coordenador: merges single-instance, db-upgrade-paths, improve-cpu e game-v6 verdes (pnpm check + Playwright 193 passed, 1 skipped). A 1ª rodada do pnpm check falhou só por "Timeout waiting for worker to respond" do vitest-pool com a máquina carregada (infra; 341/341 passaram); a 2ª rodada passou inteira. T-022-39 (A1), T-022-40 (A3) e T-022-41 (A2) atribuídas.
 - 2026-12-06 — T-022-30, parte da UI em review (Agente 3, `agent-3/reflow`).
   - Na prévia de alinhamento: "Marcar início" e "Marcar fim" no instante atual do vídeo (botões, pelo teclado), o trecho sombreado na faixa e "Apagar notas deste trecho". Saem as notas cujo meio cai no trecho, em tempo de vídeo, pelo atraso mostrado. Antes, "Apagar N notas entre m:ss e m:ss?".
   - A edição fica pendente com "Desfazer" até "Salvar notas" (`setReferenceNotes`, contracts §4 v0.4.1). Com menos de 3 notas, não deixa salvar nem validar, e diz o motivo. "Validar" salva antes as notas pendentes; se falhar no meio, recarrega a referência.

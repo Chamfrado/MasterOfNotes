@@ -1316,3 +1316,121 @@ fn golden_results_are_exact() {
         "scoring output changed: bump ALGORITHM_VERSION, update SPEC-006 and these golden values"
     );
 }
+
+// ---------- T-022-34: range extremes end to end (analysis → Scorer) ----------
+
+/// E2–A2, a bass's bottom.
+const BASS: [f64; 10] = [40.0, 42.0, 43.0, 45.0, 43.0, 42.0, 40.0, 42.0, 43.0, 45.0];
+/// C5–C6, a soprano's or a child's top.
+const SOPRANO: [f64; 10] = [72.0, 74.0, 76.0, 77.0, 79.0, 81.0, 83.0, 84.0, 81.0, 77.0];
+
+fn song_of(pitches: &[f64]) -> Song {
+    pitches
+        .iter()
+        .enumerate()
+        .map(|(i, &m)| (500.0 + i as f64 * 1200.0, 1000.0, m))
+        .collect()
+}
+
+fn shifted(s: &Song, st: f64) -> Song {
+    s.iter().map(|&(a, d, m)| (a, d, m + st)).collect()
+}
+
+/// A sung pitch curve (MIDI over ms, `None` = silence).
+type Pitch<'a> = Box<dyn Fn(f64) -> Option<f64> + 'a>;
+
+const BREATHY_HUMAN: Voice = Voice {
+    breath_snr_db: Some(10.0),
+    ..HUMAN
+};
+
+/// T-022-34: perfect singing in any octave scores ≥ 98 on Normal, end to end (the detector at
+/// the range ends + the Scorer's octave folding + the octave-aware median): a bass two and three
+/// octaves under a soprano song, a soprano two and three octaves over a bass song, and register
+/// changes within a phrase or a note. Fast octave flips (every 150 ms) are a gesture, not one
+/// octave: ≥ 95.
+#[test]
+fn t034_perfect_in_any_octave_scores_at_least_98() {
+    let s = regression_song();
+    let note = |t: f64| s.iter().find(|n| t >= n.0 && t < n.0 + n.1).copied();
+    let register: [(&str, Pitch, f32); 4] = [
+        (
+            "troca de oitava na frase (5 notas −12, 5 notas 0)",
+            Box::new(|t| at(&s, t).map(|m| if t < 6500.0 { m - 12.0 } else { m })),
+            98.0,
+        ),
+        (
+            "troca no meio da nota (−12 → 0)",
+            Box::new(|t| note(t).map(|n| n.2 - if t < n.0 + 500.0 { 12.0 } else { 0.0 })),
+            98.0,
+        ),
+        (
+            "falsete no meio da nota (0 → +12)",
+            Box::new(|t| note(t).map(|n| n.2 + if t < n.0 + 500.0 { 0.0 } else { 12.0 })),
+            98.0,
+        ),
+        (
+            "alterna oitava a cada 150 ms",
+            Box::new(|t| at(&s, t).map(|m| m - 12.0 * ((t / 150.0) as u32 % 2) as f64)),
+            95.0,
+        ),
+    ];
+    for (vname, v) in [
+        ("voz humana", HUMAN),
+        ("voz humana + sopro SNR 10 dB", BREATHY_HUMAN),
+    ] {
+        for (sung, name, shifts) in [
+            (BASS, "baixo E2–A2", [24.0, 36.0]),
+            (SOPRANO, "soprano C5–C6", [-24.0, -36.0]),
+        ] {
+            let sung = song_of(&sung);
+            let audio = render(song_end(&sung), |t| at(&sung, t), AMP, v);
+            for st in shifts {
+                let r = score(&shifted(&sung, st), &audio);
+                report(
+                    &format!("T-022-34 {name} contra música {st:+} st, {vname}"),
+                    &r,
+                );
+                assert!(r.score >= 98.0, "{name} {st:+} {vname}: {r:?}");
+            }
+        }
+        for (name, pitch, min) in &register {
+            let r = score(&s, &render(song_end(&s), pitch, AMP, v));
+            report(&format!("T-022-34 {name}, {vname}"), &r);
+            assert!(r.score >= *min, "{name} {vname}: {r:?}");
+        }
+    }
+}
+
+/// T-022-34: octave folding gains a cheat nothing. A 3-octave siren (E2–E5) scores ≤ 15 like
+/// the 1-octave A5 siren, against a song in any register; a fixed pitch class hopping over 3
+/// octaves every 150 ms scores what the fixed note scores (≤ 25, A5).
+#[test]
+fn t034_octave_cheats_gain_nothing() {
+    let siren3 = |period: f64| {
+        move |t: f64| {
+            let x = (t % period) / period;
+            Some(40.0 + 36.0 * (1.0 - (2.0 * x - 1.0).abs()))
+        }
+    };
+    for (name, song, period) in [
+        ("música C4–A4, período 400 ms", regression_song(), 400.0),
+        ("música C4–A4, período 1200 ms", regression_song(), 1200.0),
+        ("música soprano, período 1200 ms", song_of(&SOPRANO), 1200.0),
+        ("música baixo, período 400 ms", song_of(&BASS), 400.0),
+    ] {
+        let r = score(&song, &render(song_end(&song), siren3(period), AMP, HUMAN));
+        report(&format!("T-022-34 sirene de 3 oitavas, {name}"), &r);
+        assert!(r.score <= 15.0, "{name}: {r:?}");
+    }
+    let s = regression_song();
+    for pc in [0.0, 2.0, 4.0, 5.0, 7.0, 9.0] {
+        let hop = |t: f64| Some(48.0 + pc + 12.0 * ((t / 150.0) as u32 % 3) as f64);
+        let r = score(&s, &render(song_end(&s), hop, AMP, HUMAN));
+        report(
+            &format!("T-022-34 nota fixa +{pc} st pulando 3 oitavas"),
+            &r,
+        );
+        assert!(r.score <= 25.0, "+{pc}: {r:?}");
+    }
+}

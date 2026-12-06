@@ -104,9 +104,9 @@ Sem o arquivo da melodia, dá para criar a referência **cantando**. A pessoa qu
 4. Ao fim da música, a gravação para sozinha. Para terminar antes, clique em **Parar**.
 5. O app mostra *"Salvando as notas…"* e volta para a tela da referência, com as notas desenhadas sobre o vídeo e os selos **Cantada** e **Referência a conferir**.
 
-![Animação: Começar, o vídeo toca com o selo Gravando notas e o medidor do microfone com Voz detectada; Parar; a tela volta com as notas sobre o vídeo, os selos Referência a conferir e Cantada e o aviso "Notas gravadas. Confira o alinhamento e valide."](media/referencia-cantar.gif)
+![Animação: gravar a referência cantando.](media/referencia-cantar.gif)
 
-*Notas e nível do microfone de exemplo.*
+*Na animação: Começar, o vídeo toca com o selo Gravando notas e o medidor do microfone com Voz detectada; Parar; a tela volta com as notas sobre o vídeo, os selos Referência a conferir e Cantada e o aviso "Notas gravadas. Confira o alinhamento e valide." Notas e nível do microfone de exemplo.*
 
 **Cancelar** descarta a gravação e não muda nada.
 
@@ -163,9 +163,9 @@ O modelo fica no seu computador. O app nunca envia o modelo nem o áudio para lu
 5. **Cancelar** interrompe o trabalho e não salva nada (*"Geração cancelada."*). Fechar o app também cancela.
 6. No fim, a tela mostra as notas sobre o vídeo, com os selos **Extraída** e **Referência a conferir**, e o aviso *"Referência gerada em m:ss. Pode ter erros: confira sobre o vídeo e valide."*
 
-![Animação: o painel Gerar automaticamente com o aviso para ficar na tela; Começar; as etapas Extraindo áudio, Separando a voz, Transcrevendo e Salvando com a barra de progresso; no fim, as notas sobre o vídeo, os selos Referência a conferir e Extraída e o aviso "Referência gerada em…".](media/referencia-gerar.gif)
+![Animação: gerar a referência automaticamente.](media/referencia-gerar.gif)
 
-*Animação encurtada, com notas de exemplo: a geração real leva alguns minutos, e o aviso final mostra o tempo de verdade.*
+*Na animação: o painel Gerar automaticamente com o aviso para ficar na tela; Começar; as etapas Extraindo áudio, Separando a voz, Transcrevendo e Salvando com a barra de progresso; no fim, as notas sobre o vídeo, os selos Referência a conferir e Extraída e o aviso "Referência gerada em…" Animação encurtada, com notas de exemplo: a geração real leva alguns minutos, e o aviso final mostra o tempo de verdade.*
 
 Se a música já tinha referência, o painel avisa: *"A referência atual vai para o histórico; a nova nasce “a conferir”."* A anterior fica guardada e deixa de ser usada nas apresentações, como em Gravar cantando.
 
@@ -187,12 +187,14 @@ O áudio do vídeo é analisado na memória e descartado. Ficam guardadas só as
 
 O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem uma introdução mais longa, por exemplo. Por isso, confira o alinhamento:
 
-1. Na tela da referência, dê play no vídeo. As **notas da referência aparecem desenhadas por cima do vídeo**: cada barra é uma nota (mais alta na tela = nota mais aguda), e a linha branca vertical marca o instante atual. A nota que está tocando agora fica **amarela**.
+1. Na tela da referência, dê play no vídeo. As **notas da referência aparecem desenhadas por cima do vídeo**: cada barra é uma nota (mais alta na tela = nota mais aguda), e a linha branca vertical marca o instante atual. A nota que está tocando agora, a que cruza a linha, fica **amarela**.
 2. Compare com a voz do vídeo (ou com a letra destacada). Se as barras chegam **antes** da voz, aumente o atraso. Se chegam **depois**, diminua.
 3. Ajuste com o controle **Atraso das notas** (até ±10 segundos) ou com os botões **−100 ms**, **−10 ms**, **+10 ms** e **+100 ms**. *Positivo atrasa as notas; negativo adianta.*
 4. Clique em **Salvar atraso** (*"Atraso salvo. Confira e valide de novo."*). Para voltar ao valor salvo, use **Desfazer**. Se as notas já estão certas, dá para pular este passo: **Validar alinhamento** salva o atraso e valida num clique só (veja [Validar](#validar)).
 
-![Animação: o vídeo tocando com as notas da referência por cima; três cliques em +100 ms alinham as barras com a música e depois Salvar atraso.](media/referencia-alinhar.gif)
+![Animação: ajustar o atraso das notas.](media/referencia-alinhar.gif)
+
+*Na animação: o vídeo tocando com as notas da referência por cima; três cliques em +100 ms alinham as barras com a música e depois Salvar atraso.*
 
 Para ouvir o cantor original enquanto confere, use o controle **[Voz guia](18-voz-guia.md#ouvir-ao-conferir-a-referência)**. Ele ajuda muito num vídeo de karaokê, que não tem a voz.
 

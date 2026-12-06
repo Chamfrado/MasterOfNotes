@@ -49,14 +49,17 @@ impl Capture {
 pub struct CaptureConfig { pub noise_floor_dbfs: f32 /* do calibrate */, pub gate_margin_db: f32 } // Default: -60 / 10
 /// Função pura também exposta para testes/offline: analisa um buffer mono.
 pub fn analyze_buffer(samples: &[f32], sample_rate: u32, cfg: &CaptureConfig) -> Vec<AnalysisFrame>;
+/// T-022-31: o mesmo caminho do callback ao vivo (lacuna do driver → marcas "sem áudio", nenhum quadro cobre a lacuna), sem cpal, para testes de ponta a ponta.
+/// Pacotes = (carimbo em s desde o 1º pacote, amostras mono). Devolve os quadros e (captured, dropped) depois de cada pacote.
+pub fn analyze_packets<'a>(packets: impl IntoIterator<Item = (f64, &'a [f32])>, sample_rate: u32, cfg: &CaptureConfig) -> (Vec<AnalysisFrame>, Vec<(u64, u64)>);
 /// Tempo do frame = centro da janela: sample_index + window_len(sr)/2.
 pub fn window_len(sample_rate: u32) -> usize;
 pub fn hop_len(sample_rate: u32) -> usize;
 pub const YIN_THRESHOLD, MIN_F0_HZ, MAX_F0_HZ, MIN_CONFIDENCE, CLIP_LEVEL, SILENCE_DBFS /* -120 */;
 pub enum AudioError { Device(String), /* ... */ }        // thiserror, Display pt-BR
 impl Capture { pub fn take_error(&self) -> Option<AudioError>; }
-impl Capture { pub fn dropped_samples(&self) -> u64; /* descartadas com ring cheio; entram no missing_ratio (v4 E2) */ }
-impl Capture { pub fn captured_samples(&self) -> u64; /* contador do callback (âncora) */ pub fn start_raw(device_id: Option<&str>, on_samples: impl FnMut(u64, &[f32]) + Send + 'static) -> Result<Capture, AudioError>; /* sem análise; T-004-07 */ }
+impl Capture { pub fn dropped_samples(&self) -> u64; /* descartadas com ring cheio + perdidas pelo driver (T-022-31, carimbo QPC do pacote); entram no missing_ratio (v4 E2) */ }
+impl Capture { pub fn captured_samples(&self) -> u64; /* contador do callback (âncora); desde T-022-31 inclui o áudio que o driver perdeu (lacuna > 1 ms por 2 pacotes), então segue o tempo real */ pub fn start_raw(device_id: Option<&str>, on_samples: impl FnMut(u64, &[f32]) + Send + 'static) -> Result<Capture, AudioError>; /* sem análise; T-004-07 */ }
 // Latência (T-004-07), puras:
 pub struct LatencyResult { pub offset_ms: f32, pub jitter_ms: f32, pub detected: u32, pub expected: u32 }
 pub fn detect_onsets(samples: &[f32], sample_rate: u32, noise_floor_dbfs: f32) -> Vec<f64 /*ms*/>;
