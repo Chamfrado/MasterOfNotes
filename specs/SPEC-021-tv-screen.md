@@ -78,6 +78,7 @@ Critérios:
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
 - 2026-12-05, Agente 1: T-021-01 em `review` (em main desde 393eb22).
+- 2026-12-05, Agente 1: QA v0.4.0 Q13 corrigido em `tv_window.rs` (branch `agent-1/qa-v040`). `open_tv_window` serializado por um `Mutex` (o corpo não tem `await`). Uma falha em `set_position`/`set_fullscreen`/`show` depois do `build` destrói a janela antes de devolver `tv_window_failed`. E2E real (build `e2etest`, DISPLAY5): sem a correção, duas chamadas simultâneas devolviam ok e abriam **duas** janelas `tv.html`, e fechar a principal não encerrava o app. Com a correção: as duas ok, uma janela, na TV e em tela cheia, e fechar a principal encerra (código 0). O caminho de falha depois do `build` não foi provocado (❓, só leitura).
   - **`tv_window.rs`:**
     - `open_tv_window` cria a janela invisível, move para o 1º monitor que não é o principal (em pixels físicos), põe em tela cheia, mostra e devolve o foco ao `main`. O tao sempre ativa uma janela que entra em tela cheia;
     - um monitor só → `single_monitor`;
