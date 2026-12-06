@@ -291,28 +291,27 @@ impl LivePerformance {
         let session = Arc::new(Mutex::new(Session::new(&cfg)));
         let shared = session.clone();
         let device = cfg.device_id.as_deref();
-        let capture = if cfg.latency_probe.is_some() {
-            Capture::start_raw(device, move |i, block| lock(&shared).on_samples(i, block))
-        } else if cfg.lyrics {
-            let tap = shared.clone();
-            Capture::start_tapped(
-                device,
-                cfg.capture,
-                move |i, sr, block| lock(&tap).on_voice(i, sr, block),
-                move |f| {
-                    let tick = lock(&shared).on_frame(&f);
-                    if let Some(t) = tick {
-                        on_tick(t);
-                    }
-                },
-            )
-        } else {
-            Capture::start(device, cfg.capture, move |f| {
+        let frames = {
+            let shared = shared.clone();
+            move |f| {
+                // The lock is released before `on_tick` runs.
                 let tick = lock(&shared).on_frame(&f);
                 if let Some(t) = tick {
                     on_tick(t);
                 }
-            })
+            }
+        };
+        let capture = if cfg.latency_probe.is_some() {
+            Capture::start_raw(device, move |i, block| lock(&shared).on_samples(i, block))
+        } else if cfg.lyrics {
+            Capture::start_tapped(
+                device,
+                cfg.capture,
+                move |i, sr, block| lock(&shared).on_voice(i, sr, block),
+                frames,
+            )
+        } else {
+            Capture::start(device, cfg.capture, frames)
         }
         .map_err(crate::mic::audio_err)?;
         lock(&session).set_sample_rate(capture.sample_rate());
