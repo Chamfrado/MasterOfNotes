@@ -328,6 +328,7 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Resultado bit a bit igual:** golden 33/33, e `parallel_sync_search_equals_the_serial_one` (10 execuções × 3 dificuldades) contra a busca serial.
   - **Tempo:** o `finish` no pior caso cai de 0,55 para 0,22 s sem limite. Em 2 núcleos fica em 0,38–0,54 s; em 1 núcleo não muda.
 - 2026-12-06, Agente 2: T-022-38 (estudo, sem mudar produção) em `review` (`agent-2/improve-livelag`, sobre `agent-2/improve-finish`). Detalhes em `scoring-accuracy.md` ("Atraso do feedback ao vivo na tela").
+- 2026-12-06, Agente 2: T-022-42 (estudo, sem mudar produção) em `review` (`agent-2/improve-roomnoise`). Zero nota falsa no silêncio; a queda segue a folga da voz sobre o piso (≥ 20 dB: 2–13; ≤ 14 dB: 38–77); `Noisy` absoluto erra para os dois lados e `TooQuiet` nunca é chamado. Proposta de aviso pela folga (< 18 dB) para o A3. Detalhes em `scoring-accuracy.md` ("Ruído de sala, voz baixa e microfone de notebook").
   - **Hoje:** a troca de nota leva 80 ms (p90 90) até a tela, e a cabeça do rastro fica 49 ms atrás do quadro.
   - **Nota provisória bruta:** ganha 20 ms, mas quase dobra os picos > 100 c nas vozes reais (a3: 16 → 37,6 por minuto). Recusada.
   - **Proposta:**

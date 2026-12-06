@@ -6,7 +6,7 @@ Fonte da verdade para o script de captura (T-011-02). Cada linha vira um passo d
 
 - **Origem:** Playwright contra o Vite (porta 1450 no script; `E2E_PORT=1455` se rodar via `playwright test`), com `e2e/tauri-mock.ts` + `e2e/fixtures.ts` + `e2e/fake-backend.ts` **importados, nunca alterados** (mudança → Agente 4).
 - **Dados:** títulos, artistas e cantores inventados (Lei 19). Vídeo no player/referência = música de teste gerada por `e2e/tools/test-song.ts` (autoria própria). Pontuação e feedback ao vivo injetados pelo script via `__TAURI_INTERNALS__.runCallback` no canal do `start_performance` / `start_mic_monitor` → **legenda "valores ilustrativos"** em toda imagem com número (Lei 03).
-- **Formato:** viewport 1280×800, tema padrão, `reducedMotion: "off"` nos GIFs (mostra as transições reais) e `"on"` nos PNG (estável). 1 exemplo em Modo TV.
+- **Formato:** viewport 1280×800, tema padrão, `reducedMotion: "off"` nos GIFs (mostra as transições reais) e `"on"` nos PNG (estável). 1 exemplo com **Texto grande** (antes Modo TV).
 - **Orçamento (R4):** PNG ~150 KB · GIF ≤ 2 MB (meta 1 MB) · vídeo ≤ 5 MB (meta 3 MB) · total ≤ 40 MB (meta ≤ 25 MB). O script falha se algum arquivo passar do limite.
 - **Acessibilidade (R7):** cada mídia já nasce com o texto alternativo definido aqui; o passo também está escrito no texto da página.
 - **Vídeo:** só link opcional abaixo do GIF (o GitHub não toca `<video>` do repositório).
@@ -19,6 +19,8 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 | ID | Tipo | Conteúdo | Origem |
 |---|---|---|---|
 | — | — | **Sem captura automática.** O instalador NSIS e o "Aplicativos instalados" do Windows não rodam no Playwright. Proposta: texto passo a passo agora; 2–3 screenshots manuais do instalador real (pt-BR) depois, quando o disco permitir um `pnpm build` (ou do release oficial). | manual ⏳ |
+| instalador-concluido | P | Instalador real na etapa **Instalação Completa** (pt-BR) | captura manual do instalador ✅ |
+| instalador-boas-vindas, desinstalar-windows | P | Primeira tela do instalador; "Aplicativos instalados" filtrado | manual ⏳ (comentários *A capturar* no cap. 01) |
 
 ### 02-primeira-execucao.md
 | ID | Tipo | Conteúdo | Estado do mock |
@@ -53,15 +55,15 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 |---|---|---|---|
 | referencia-vazia | P | "Sem referência" com Gerar automaticamente, Gravar cantando, **Importar arquivo** e Cantar sem nota (treino) | `get_reference: null` |
 | referencia-trilha | P | Diálogo **Qual trilha é a voz?** com 3 trilhas | `list_midi_tracks` com nomes inventados |
-| referencia-alinhar | G | Vídeo de teste tocando com as notas por cima; ajuste com **+100 ms** até alinhar; **Salvar offset** | música de teste + sua referência JSON |
+| referencia-alinhar | G | Vídeo de teste tocando com as notas por cima; ajuste com **+100 ms** até alinhar; **Salvar atraso** | música de teste + sua referência JSON |
 | referencia-validar | P | Após **Validar alinhamento**: selo **Referência validada** | `set_reference_status` → validated |
 | referencia-trecho-marcar | P (recorte) | Prévia pausada em 0:14 com o trecho 0:12–0:15 destacado sobre 4 notas falsas (solo instrumental) e o painel **Apagar notas de um trecho** | referência `extracted` com 4 notas a mais em 13–15,7 s |
 | referencia-trecho-apagar | P (recorte) | Diálogo "Apagar 4 notas entre 0:12 e 0:15?" | idem |
 | referencia-trecho-salvar | P (recorte) | "4 notas apagadas, ainda não salvas. Sobram 25." com **Salvar notas** e **Desfazer** | idem; o teste também confere 200% de zoom (640×400) |
 | referencia-cantar | P | Painel **Gravar cantando** (Começar/Cancelar) | `get_reference: null` |
-| referencia-cantar | G | Começar → 3-2-1 → **Gravando notas** com medidor → **Parar** → selos **Cantada** e **Referência experimental** | `finish_performance` com `capturedReference` (MockSpec do script); ticks injetados |
+| referencia-cantar | G | Começar → 3-2-1 → **Gravando notas** com medidor → **Parar** → selos **Cantada** e **Referência a conferir** | `finish_performance` com `capturedReference` (MockSpec do script); ticks injetados |
 | ajustes-modelo | P (recorte) | Ajustes → **Referência automática**: modelo conhecido com licença, SHA-256, **Abrir página do modelo**, aceite e **Escolher arquivo baixado…** | fake-backend (`knownModels` = dados reais de `known_models()`) |
-| referencia-gerar | G | **Gerar automaticamente** → **Começar** → 4 etapas → selos **Extraída** e experimental | fake-backend (`generated`, `generateStepMs` 450); vídeo de teste **com** voz-guia |
+| referencia-gerar | G | **Gerar automaticamente** → **Começar** → 4 etapas → selos **Extraída** e **Referência a conferir** | fake-backend (`generated`, `generateStepMs` 450); vídeo de teste **com** voz-guia |
 | referencia-sem-voz | P (recorte) | Painel com a mensagem de vídeo só instrumental + **Tentar de novo** | fake-backend (`generated: "noVoice"`) |
 | referencia-alinhar-auto | P | **Alinhar automaticamente**: "Proposta: +40 ms (confiança 92%)" com **Aplicar**/**Descartar** | fake-backend (`alignments`) |
 | referencia-ultrastar | P | Logo após importar um `.txt` UltraStar de dueto: aviso de alinhar, selo **UltraStar**, avisos de dueto e de importação | fake-backend (`ultrastar`, notas do teste +800 ms) |
@@ -73,12 +75,12 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 | cantar-painel-completo | P | Player com painel completo (nota, afinação) e pontuação | ticks sintéticos (ilustrativo) |
 | cantar-controles | P | Barra inferior: Pausar, posição, Volume, Painel (H), Tela cheia (F), Sair (Esc) | pausado |
 | cantar-painel-modos | G | Tecla H alterna completo → compacto → oculto | ticks sintéticos |
-| cantar-pular-trecho | P | Diálogo **Pular trecho?** | seta → durante partida valendo |
+| cantar-pular-trecho | P | Diálogo **Pular trecho?** | seta → numa apresentação valendo |
 | cantar-treino-vazamento | P | "Para valer ranking, faça antes o teste de vazamento…" + **Começar como treino** | referência validada, `leakCheck:null` |
 | cantar-aviso-vazamento | P (recorte) | "O microfone está captando a música — use fones de ouvido." | ticks com padrão de vazamento |
-| resultado | P | Resultado com nota, 4 métricas e **Novo recorde pessoal!** | `outcome` da fixture (ilustrativo) |
+| resultado | P | Resultado com nota, as 4 partes (cada uma com a linha de explicação) e **Novo recorde pessoal!** | `outcome` da fixture (ilustrativo) |
 | resultado-treino | P | Resultado de treino: cartão com o motivo e o botão de correção | `competitive:false`, `reason` |
-| resultado-sem-referencia | P | Resultado sem referência: cartão de treino + métricas exploratórias | `result:null`, `exploratory`, `reason` |
+| resultado-sem-referencia | P | Resultado sem referência: cartão de treino com **Preparar referência** + **Medidas do treino** | `result:null`, `exploratory`, `reason` |
 | cantar-fluxo-completo | V | Do Começar ao Resultado (~40 s, música de teste) | link opcional |
 
 ### 07-pontuacao.md
@@ -109,7 +111,7 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 | ID | Tipo | Conteúdo | Estado do mock |
 |---|---|---|---|
 | configuracoes | P | Topo da tela **Ajustes** (Jogo, Tela e acessibilidade). Desde a v0.3.0, a página inteira passa do limite de PNG; os cartões de baixo têm imagens próprias (`letra-ajustes`, `youtube-ferramentas`, `celular-qr`) | fixture |
-| modo-tv | P | Início (ou Biblioteca) com **Modo TV** ligado | `tvMode:true` |
+| modo-tv | P | Início (ou Biblioteca) com **Texto grande** ligado | `tvMode:true` |
 | navegacao-setas | G | Foco andando pela grade da Biblioteca só com setas + Enter | grade da página 03 |
 
 ### 11-atualizacoes.md
@@ -167,17 +169,17 @@ A Música de teste ganha voz guia (`guideOffsetMs: 0`) e uma letra feita das pr�
 | ajustes-voz-guia | P | Cartão **Voz guia** com *1 música, 3 MB.* e **Apagar todas** | idem |
 | tv-entre-musicas | P | TV entre músicas: *Próximo: Ana — Pôr do Sol em Óculos*, *Aguardando o notebook para começar.*, placar da noite, QR | duas páginas (notebook + `tv.html`, `label: "tv"`); `get_queue` = `NIGHT`, `get_lan_status` = `LAN_EXAMPLE` |
 | tv-cantando | P | TV cantando: painel, pontuação, faixa das notas, vídeo, linha da letra | `feedTicks` na página da TV |
-| tv-barra | P | Barra **Controle da TV** no notebook (Na TV, tempo, placar, Pausar, Volume, Voz guia, Painel, Encerrar, Pular, Sair) | idem, com o notebook na Fila |
+| tv-barra | P | Barra **Controle da TV** no notebook (Na TV, tempo, placar, Pausar, Volume, Voz guia, Painel, **Terminar e ver a nota**, **Pular (sem nota)**, **Sair (sem nota)**) | idem, com o notebook na Fila |
 
 Também foram regeneradas `cantar-comecar`, `cantar-painel-completo`, `cantar-controles` (com **Voz guia (G)**), `cantar-painel-modos` e `cantar-pular-trecho` (o player agora tem a faixa das notas e a linha da letra), `configuracoes` (**Texto grande**), `navegacao-setas` e `referencia-cantar` (o localizador de **Parar** passou a usar `exact`, porque "Preparar voz guia" também casava).
 
-## Totais (2026-12-05, v0.4.0: grupos 05, 06, 10, 18 e 19)
+## Totais (2026-12-06, candidato da v0.4.1)
 | Tipo | Qtd | Tamanho |
 |---|---|---|
-| PNG | 65 (inclui a captura real `instalador-concluido`) | 6,8 MB |
-| GIF | 11 | 3,6 MB (maior: 0,71 MB) |
-| Vídeo | 1 | 3,0 MB |
-| **Total** | 77 | **13,4 MB** (limite 40 MB) |
+| PNG | 67 (inclui a captura real `instalador-concluido`) | 6,9 MB |
+| GIF | 11 | 2,9 MB (maior: `cantar-comecar`, 0,63 MB) |
+| Vídeo | 1 | 3,7 MB |
+| **Total** | 79 | **13,5 MB** (limite 40 MB) |
 
 ## GIF sem ffmpeg (aprovado pelo coordenador)
 1. O script tira screenshots em sequência (≈ 8 fps) com `page.screenshot()` durante o fluxo.

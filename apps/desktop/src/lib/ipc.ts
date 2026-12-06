@@ -114,6 +114,7 @@ export interface MicFrame {
   voiced: boolean;
   clipped: boolean;
 }
+// "noisy" goes away with the T-022-45 Mic screen (contracts §2.1); the backend stops sending it first.
 export type CalibrationIssue = "noisy" | "clipping" | "tooQuiet";
 export interface NoiseCalibration {
   noiseFloorDbfs: number;
@@ -134,6 +135,9 @@ export const onAudioError = (cb: (e: AppError) => void): Promise<UnlistenFn> =>
 /** Records `seconds` of room noise (user silent). Saves noiseFloorDbfs in settings. */
 export const calibrateNoise = (deviceId: string | null, seconds: number) =>
   invoke<NoiseCalibration>("calibrate_noise", { deviceId, seconds });
+/** SPEC-022 T-022-45: records `seconds` (3–10) of the user singing and compares it with the saved noise floor; saves nothing. "tooQuiet" = the voice is less than 18 dB above the noise. Errors: invalid_input, audio_device. Not available to the TV window. */
+export const checkVoice = (deviceId: string | null, seconds: number) =>
+  invoke<CalibrationIssue[]>("check_voice", { deviceId, seconds });
 
 // ---------- Melody reference (SPEC-005) ----------
 export interface RefNote {

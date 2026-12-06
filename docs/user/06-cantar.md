@@ -41,7 +41,7 @@ No alto da tela:
 
 ### A faixa das notas e a letra
 
-- **A faixa das notas**, logo abaixo do painel, mostra as notas da [referência melódica](05-referencia-melodica.md) passando da direita para a esquerda. As notas são rosa. A linha branca vertical marca o agora: a nota que cruza a linha, em amarelo, é a que você deve cantar, e as notas mais altas na faixa são as mais agudas. A sua voz aparece como um rastro colorido dos últimos 2 segundos: verde quando está muito boa, azul quando está boa e amarela quando precisa melhorar. A mesma avaliação aparece em palavras no painel (**Excelente**, **Muito bom**…). A faixa só aparece em músicas com referência.
+- **A faixa das notas**, logo abaixo do painel, mostra as notas da [referência melódica](05-referencia-melodica.md) passando da direita para a esquerda. As notas são rosa. A linha branca vertical marca o agora: a nota que cruza a linha, em amarelo, é a que você deve cantar, e as notas mais altas na faixa são as mais agudas. A sua voz aparece como um rastro colorido dos últimos 2 segundos: verde quando está muito boa, azul quando está boa e amarela quando precisa melhorar. A mesma avaliação aparece em palavras no painel (**Excelente**, **Muito bom**…). Se a leitura errar a oitava por um instante, o rastro não pisca; quando você troca de oitava de verdade, ele acompanha um instante depois. A faixa só aparece em músicas com referência.
 - **A linha da letra**, um pouco acima da barra de controles, mostra a linha que está sendo cantada, em letra grande, e a próxima, menor, embaixo. Ela só aparece em músicas com [letra](17-pontuacao-pela-letra.md) guardada, mesmo com a pontuação pela letra desligada.
 
 Se o vídeo já traz a letra dele, as duas podem aparecer ao mesmo tempo. Nesse caso, use o modo **Oculto**.
@@ -105,7 +105,7 @@ Uma apresentação **vale ranking** quando:
 5. **pelo menos metade da música** é tocada;
 6. você **não liga a [voz guia](18-voz-guia.md#ouvir-ao-cantar)**.
 
-Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o selo **Treino**, mas não entra no ranking. O motivo aparece na tela [Resultado](#resultado). Os motivos que já se sabem antes de começar também aparecem no player, com a música pausada:
+Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o selo **Treino**, mas não entra no ranking (numa música sem referência, nem isso: veja [Música sem referência](#música-sem-referência)). O motivo aparece na tela [Resultado](#resultado). Os motivos que já se sabem antes de começar também aparecem no player, com a música pausada:
 
 | Motivo mostrado | Como resolver |
 |---|---|
@@ -155,7 +155,7 @@ Quando o vídeo termina, aparece a tela **Resultado**.
 
 Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do ranking** e o motivo. Quando há uma correção direta, o cartão traz um botão que leva até ela.
 
-![Resultado de uma apresentação de treino: nota, cartão "Treino — fora do ranking" com o motivo "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil." e o botão Fazer teste de vazamento, seguido das métricas em porcentagem.](media/resultado-treino.png)
+![Resultado de uma apresentação de treino: nota, cartão "Treino — fora do ranking" com o motivo "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil." e o botão Fazer teste de vazamento, seguido das partes da nota em porcentagem.](media/resultado-treino.png)
 
 *Valores ilustrativos.*
 
@@ -166,6 +166,7 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Preparar referência** | [Prepare outra referência](05-referencia-melodica.md). |
 | *Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.* | **Preparar referência** | [Prepare uma referência](05-referencia-melodica.md). |
 | *A música foi avançada ou voltada durante a performance. Esta performance conta como treino.* | — | Cante de novo sem pular trechos. |
+| *Voz guia ligada: esta vez é treino.* | — | Cante de novo com a [voz guia](18-voz-guia.md#ouvir-ao-cantar) desligada. |
 | *O áudio do microfone teve falhas (N% do áudio não chegou). Esta performance conta como treino.* | — | Confira o cabo ou a conexão USB do microfone, feche programas pesados e cante de novo. |
 | *Menos da metade da música foi tocada: a apresentação valeu como treino.* | — | Cante a música até o fim. |
 

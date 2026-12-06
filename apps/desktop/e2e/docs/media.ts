@@ -33,8 +33,26 @@ export async function shot(target: Page | Locator, id: string, opts: { fullPage?
   const options = { path, animations: "disabled", caret: "hide" } as const;
   if ("goto" in target) await target.screenshot({ ...options, fullPage: opts.fullPage });
   else {
+    // `animations: "disabled"` jumps to the end state, so measure there too: a dialog still sliding in would be cut off.
+    await target.page().evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) // not spinners
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    );
     const box = await target.boundingBox(); // viewport coordinates; a fullPage clip is in page coordinates
     if (!box) throw new Error(`${id}: elemento não visível`);
+    const vp = target.page().viewportSize();
+    // Fits on screen: shoot the viewport. A fullPage shot grows the viewport, and a fixed dialog moves with it.
+    if (vp && box.y >= 0 && box.y + box.height <= vp.height) {
+      const x = Math.max(0, box.x - PAD);
+      const y = Math.max(0, box.y - PAD);
+      const clip = { x, y, width: Math.min(vp.width, box.x + box.width + PAD) - x, height: Math.min(vp.height, box.y + box.height + PAD) - y };
+      await target.page().screenshot({ ...options, clip });
+      return checkBudget(`${id}.png`);
+    }
     const [sx, sy] = await target.page().evaluate(() => [window.scrollX, window.scrollY]);
     const clip = { x: Math.max(0, box.x + sx - PAD), y: Math.max(0, box.y + sy - PAD), width: box.width + 2 * PAD, height: box.height + 2 * PAD };
     await target.page().screenshot({ ...options, clip, fullPage: true });
