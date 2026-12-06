@@ -106,6 +106,8 @@ fn yt_dlp(tools: &Tools) -> Command {
     let mut cmd = command(&tools.yt_dlp);
     // B2: neither config files nor plugins of the user's own yt-dlp.
     cmd.args(["--ignore-config", "--no-plugin-dirs", "--no-warnings"]);
+    // Printed paths (MON_FILE) carry the user's profile folder: UTF-8, not the ANSI code page.
+    cmd.args(["--encoding", "utf-8"]);
     if let Some(dir) = tools.yt_dlp.parent() {
         cmd.arg("--cache-dir").arg(dir.join("cache"));
     }
@@ -819,6 +821,25 @@ fn move_into(file: &Path, dest: &Path) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yt_dlp_prints_paths_in_utf8() {
+        // Without `--encoding utf-8`, yt-dlp prints to a pipe in the ANSI code page on Windows:
+        // a profile like C:\Users\João gives the byte 0xE3 and the MON_FILE line is rejected.
+        assert!(read_output(&b"MON_FILE C:\\Users\\Jo\xe3o\\v.mp4\n"[..], &mut |_| {}).is_err());
+        let tools = Tools {
+            yt_dlp: PathBuf::from("yt-dlp.exe"),
+            ffmpeg: PathBuf::from("ffmpeg.exe"),
+        };
+        let args: Vec<String> = yt_dlp(&tools)
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            args.windows(2).any(|w| w == ["--encoding", "utf-8"]),
+            "{args:?}"
+        );
+    }
 
     /// Synthetic, hand-written in the shape of `yt-dlp -J --flat-playlist "ytsearchN:..."`.
     const SEARCH_JSON: &str = r#"{
