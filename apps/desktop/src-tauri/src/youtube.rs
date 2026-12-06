@@ -14,7 +14,7 @@ use url::Url;
 use crate::commands::blocking;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
-use crate::library::{Song, YOUTUBE_DIR, content_id, get_song};
+use crate::library::{Song, YOUTUBE_DIR, content_id, get_song, lock};
 use crate::tools::{ProcError, Tools, ToolsInUse, command, installed, read_to_end, run};
 
 /// Mirrors `YoutubeResult` in ipc.ts.
@@ -679,14 +679,29 @@ pub fn library_file_name(meta: &VideoMeta) -> String {
 /// Moves `file` into `<library>/YouTube/` and records it with `source_url`. Idempotent: a
 /// song already there for that URL is returned; a row the watcher created first is updated.
 pub fn add_to_library(
-    conn: &mut Connection,
+    db: &std::sync::Mutex<Connection>,
     library_root: &Path,
     file: &Path,
     meta: &VideoMeta,
     source_url: &str,
 ) -> AppResult<Song> {
+    add_with(db, library_root, file, meta, source_url, move_into)
+}
+
+/// `place` moves the file into the library without the database lock: across volumes it is a
+/// copy of up to 2 GB, and every command waits on that lock. A scan indexing the file in
+/// between is fine: the upsert below updates its row.
+fn add_with(
+    db: &std::sync::Mutex<Connection>,
+    library_root: &Path,
+    file: &Path,
+    meta: &VideoMeta,
+    source_url: &str,
+    place: impl FnOnce(&Path, &Path) -> AppResult<()>,
+) -> AppResult<Song> {
     let source_url = normalize_url(source_url)?;
-    if let Some(song) = song_by_source(conn, &source_url)?
+    let existing = song_by_source(&lock(db), &source_url)?;
+    if let Some(song) = existing
         && song.available
         && Path::new(&song.path).is_file()
     {
@@ -702,7 +717,7 @@ pub fn add_to_library(
     let dir = library_root.join(YOUTUBE_DIR);
     std::fs::create_dir_all(&dir)?;
     let dest = dir.join(library_file_name(meta));
-    move_into(file, &dest)?;
+    place(file, &dest)?;
     let dest_str = dest
         .to_str()
         .ok_or_else(|| AppError::new("io", "Caminho da biblioteca inválido."))?;
@@ -721,6 +736,7 @@ pub fn add_to_library(
     // Known from the metadata (the UI also fills it on playback); LRCLIB matches by it.
     let duration_ms = meta.duration_s.map(|d| (d * 1000.0).round() as i64);
     let now = now_ms();
+    let mut conn = lock(db);
     let tx = conn.transaction()?;
     // An older song of this URL with other content (its file was deleted) keeps its history
     // but gives the URL up (UNIQUE); a row at this path with other content steps aside.
@@ -789,7 +805,7 @@ pub fn add_to_library(
     }
     tx.commit()?;
     log::info!("youtube song {} added as {id}", meta.video_id);
-    get_song(conn, &id)
+    get_song(&conn, &id)
 }
 
 fn song_by_source(conn: &Connection, source_url: &str) -> AppResult<Option<Song>> {
@@ -1044,7 +1060,7 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
         _tmp: tempfile::TempDir,
         root: PathBuf,
         dl: PathBuf,
-        conn: Connection,
+        db: std::sync::Mutex<Connection>,
     }
 
     fn lib() -> Lib {
@@ -1052,12 +1068,12 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
         let (root, dl) = (tmp.path().join("lib"), tmp.path().join("dl"));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::create_dir_all(&dl).unwrap();
-        let conn = crate::db::open(&tmp.path().join("t.db")).unwrap();
+        let db = std::sync::Mutex::new(crate::db::open(&tmp.path().join("t.db")).unwrap());
         Lib {
             _tmp: tmp,
             root,
             dl,
-            conn,
+            db,
         }
     }
 
@@ -1072,10 +1088,10 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
 
     #[test]
     fn adds_to_library_once() {
-        let mut l = lib();
+        let l = lib();
         let m = meta("Canção", Some("Banda"));
         let file = dl(&l.dl, b"video-1");
-        let song = add_to_library(&mut l.conn, &l.root, &file, &m, "youtu.be/abcdefghijk").unwrap();
+        let song = add_to_library(&l.db, &l.root, &file, &m, "youtu.be/abcdefghijk").unwrap();
         let want = l
             .root
             .join("YouTube")
@@ -1098,13 +1114,12 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
 
         // Same link again: the existing song, the new download discarded.
         let again = dl(&l.dl, b"video-2");
-        let same = add_to_library(&mut l.conn, &l.root, &again, &m, SRC).unwrap();
+        let same = add_to_library(&l.db, &l.root, &again, &m, SRC).unwrap();
         assert_eq!(same, song);
         assert!(!again.exists());
 
         // The scan sees the file as already known.
-        let db = std::sync::Mutex::new(l.conn);
-        let (s, _) = crate::library::scan(&db, &l.root, false).unwrap();
+        let (s, _) = crate::library::scan(&l.db, &l.root, false).unwrap();
         assert_eq!((s.added, s.updated, s.removed), (0, 0, 0));
         let json = serde_json::to_value(&song).unwrap();
         assert_eq!(json["sourceUrl"], SRC);
@@ -1113,17 +1128,15 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
 
     #[test]
     fn watcher_row_first_gets_the_source() {
-        let mut l = lib();
+        let l = lib();
         let m = meta("Canção", Some("Banda"));
         let file = dl(&l.dl, b"video-1");
         // The watcher indexed the file between the move and the upsert.
         let dest = l.root.join("YouTube").join(library_file_name(&m));
         std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
         std::fs::copy(&file, &dest).unwrap();
-        let db = std::sync::Mutex::new(l.conn);
-        crate::library::scan(&db, &l.root, true).unwrap();
-        l.conn = db.into_inner().unwrap();
-        let song = add_to_library(&mut l.conn, &l.root, &file, &m, SRC).unwrap();
+        crate::library::scan(&l.db, &l.root, true).unwrap();
+        let song = add_to_library(&l.db, &l.root, &file, &m, SRC).unwrap();
         assert_eq!(
             (
                 song.title.as_str(),
@@ -1133,21 +1146,21 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
             ("Canção", Some("Banda"), Some(SRC)),
             "unedited title follows the metadata"
         );
-        assert_eq!(crate::library::list_songs(&l.conn).unwrap().len(), 1);
+        assert_eq!(crate::library::list_songs(&lock(&l.db)).unwrap().len(), 1);
     }
 
     #[test]
     fn deleted_song_is_added_again() {
-        let mut l = lib();
+        let l = lib();
         let m = meta("Canção", None);
-        let first = add_to_library(&mut l.conn, &l.root, &dl(&l.dl, b"video-1"), &m, SRC).unwrap();
+        let first = add_to_library(&l.db, &l.root, &dl(&l.dl, b"video-1"), &m, SRC).unwrap();
         std::fs::remove_file(&first.path).unwrap();
         // New download with other bytes (e.g. instrumental remux): new id, URL moves to it.
-        let second = add_to_library(&mut l.conn, &l.root, &dl(&l.dl, b"video-2"), &m, SRC).unwrap();
+        let second = add_to_library(&l.db, &l.root, &dl(&l.dl, b"video-2"), &m, SRC).unwrap();
         assert_ne!(second.id, first.id);
         assert_eq!(second.source_url.as_deref(), Some(SRC));
         assert!(Path::new(&second.path).is_file());
-        let old = get_song(&l.conn, &first.id).unwrap();
+        let old = get_song(&lock(&l.db), &first.id).unwrap();
         assert_eq!(
             (old.source_url, old.available),
             (None, false),
@@ -1156,7 +1169,7 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
 
         let none = Path::new("Z:/no/such/folder");
         let err = add_to_library(
-            &mut l.conn,
+            &l.db,
             none,
             &dl(&l.dl, b"v"),
             &meta("x", None),
@@ -1164,6 +1177,40 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
         )
         .unwrap_err();
         assert_eq!(err.code, "no_library_folder");
+    }
+
+    #[test]
+    fn the_database_is_free_while_the_file_moves() {
+        // Across volumes the move is a copy of up to 2 GB: every command waits on this lock.
+        let l = lib();
+        let file = dl(&l.dl, b"video-1");
+        let (moving, moving_rx) = std::sync::mpsc::channel();
+        let (verdict, verdict_rx) = std::sync::mpsc::channel();
+        let db = &l.db;
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                moving_rx.recv().unwrap();
+                verdict.send(db.try_lock().is_ok()).unwrap();
+            });
+            let song = add_with(
+                &l.db,
+                &l.root,
+                &file,
+                &meta("Canção", None),
+                SRC,
+                |from, to| {
+                    moving.send(()).unwrap();
+                    assert!(
+                        verdict_rx.recv().unwrap(),
+                        "database locked during the move"
+                    );
+                    move_into(from, to)
+                },
+            )
+            .unwrap();
+            assert!(Path::new(&song.path).is_file());
+            assert_eq!(get_song(&lock(&l.db), &song.id).unwrap(), song);
+        });
     }
 
     /// Network + real tools: downloads a Creative Commons video (Big Buck Bunny, Blender
@@ -1208,10 +1255,10 @@ MON_FILE C:\\dl\\abcdefghijk.mp4
         assert!(video.extension().unwrap() == "mp4" && video.is_file());
         assert!(seen.windows(2).all(|w| w[0] < w[1]) && seen.last() == Some(&1.0));
 
-        let mut conn = crate::db::open(&tmp.path().join("t.db")).unwrap();
+        let db = std::sync::Mutex::new(crate::db::open(&tmp.path().join("t.db")).unwrap());
         let root = tmp.path().join("lib");
         std::fs::create_dir_all(&root).unwrap();
-        let song = add_to_library(&mut conn, &root, &video, &m, url).unwrap();
+        let song = add_to_library(&db, &root, &video, &m, url).unwrap();
         assert!(song.path.ends_with("[aqz-KE-bpKQ].mp4"), "{}", song.path);
     }
 

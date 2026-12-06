@@ -632,13 +632,11 @@ impl Ctx<'_> {
         meta: &VideoMeta,
         source_url: &str,
     ) -> AppResult<Song> {
-        let mut conn = lock(self.db);
-        let song = youtube::add_to_library(&mut conn, root, file, meta, source_url)?;
-        conn.execute(
+        let song = youtube::add_to_library(self.db, root, file, meta, source_url)?;
+        lock(self.db).execute(
             "UPDATE song_jobs SET song_id = ?2, title = ?3, updated_ms = ?4 WHERE id = ?1",
             (self.id, &song.id, &meta.title, now_ms()),
         )?;
-        drop(conn);
         let change = LibraryChange {
             added: vec![song.id.clone()],
             ..Default::default()
