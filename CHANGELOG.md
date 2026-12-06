@@ -41,7 +41,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 ### Aviso
 - **O ranking de cada música recomeça nesta versão.** A pontuação mudou (versão 6 do cálculo), então as notas antigas saem do ranking atual. Elas continuam no histórico, com o selo **Versão anterior**.
 
-## [0.4.0] - 2026-12-05
+## [0.4.0] - 2026-12-06
 
 ### Adicionado
 - **Voz guia:** dá para ouvir a voz do cantor original por cima do vídeo, com volume ajustável.
