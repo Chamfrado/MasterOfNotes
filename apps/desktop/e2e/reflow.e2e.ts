@@ -105,6 +105,19 @@ test("Player: a faixa de notas, a letra e o painel de cima não se cobrem, nem n
     expect(boxes.current!.bottom, `${label}: a letra cabe na tela`).toBeLessThanOrEqual(boxes.vh + 1);
     expect(await layoutProblems(page), label).toEqual([]);
   });
+
+  // T-022-32: with the controls bar up (mouse moved) on a short window, the lyrics are not left under it.
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.mouse.move(300, 200);
+  await expect(page.getByRole("button", { name: /Pausar/ })).toBeVisible();
+  const underBar = await page.evaluate(() => {
+    const lyricsBox = document.querySelector('[data-testid="lyrics-current"]')?.parentElement;
+    const bar = [...document.querySelectorAll("button")].find((b) => /Pausar/.test(b.textContent ?? ""))?.closest("div.absolute.bottom-0");
+    if (!lyricsBox || !bar || getComputedStyle(lyricsBox).visibility === "hidden") return false;
+    const [l, b] = [lyricsBox.getBoundingClientRect(), bar.getBoundingClientRect()];
+    return l.bottom > b.top + 1 && l.top < b.bottom - 1;
+  });
+  expect(underBar, "letra embaixo da barra de controles").toBe(false);
   expect(pageErrors).toEqual([]);
 });
 

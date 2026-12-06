@@ -53,21 +53,28 @@ export function Settings({ section }: { section?: SettingsSection }) {
   );
 }
 
-/** UX-16: ten cards on one page get an index; it is read from the cards' own headings, so it never goes stale. */
+/**
+ * UX-16: ten cards on one page get an index, read from the cards' own headings (it never goes stale). Only section
+ * headings: a closed dialog's title is in the DOM too (T-022-32). Names are kept, and the heading is found when used,
+ * so a re-rendered card still works.
+ */
 function PageIndex({ root }: { root: RefObject<HTMLElement | null> }) {
-  const [headings, setHeadings] = useState<HTMLElement[]>([]);
-  useEffect(() => setHeadings([...(root.current?.querySelectorAll<HTMLElement>("h2") ?? [])]), []);
-  const go = (h: HTMLElement) => {
+  const sections = () => [...(root.current?.querySelectorAll<HTMLElement>("h2") ?? [])].filter((h) => !h.closest("dialog"));
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => setNames(sections().map((h) => h.textContent ?? "")), []);
+  const go = (name: string) => {
+    const h = sections().find((x) => x.textContent === name);
+    if (!h) return;
     if (!h.hasAttribute("tabindex")) h.tabIndex = -1; // focusable by script only
     h.focus();
   };
   return (
     <nav aria-label="Seções dos ajustes">
       <ul className="flex flex-wrap gap-2">
-        {headings.map((h) => (
-          <li key={h.textContent}>
-            <Button variant="ghost" onClick={() => go(h)}>
-              {h.textContent}
+        {names.map((name) => (
+          <li key={name}>
+            <Button variant="ghost" onClick={() => go(name)}>
+              {name}
             </Button>
           </li>
         ))}

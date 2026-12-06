@@ -35,27 +35,35 @@ export const TOKEN_MESSAGE = `Este código não vale mais. ${SCAN_HINT}`;
 const TIMEOUT_MS = 10_000;
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  let res: Response;
+  // AbortController + setTimeout, not AbortSignal.timeout: the phone's browser may be older than iOS 16 / Chrome 103
+  // (T-022-32). The timer also covers reading the body, and is always cleared.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
-    res = await fetch(path, {
-      method: body === undefined ? "GET" : "POST",
-      headers: {
-        Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY) ?? ""}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    throw { code: "offline", message: NO_ANSWER, status: 0 } satisfies ApiError;
+    let res: Response;
+    try {
+      res = await fetch(path, {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          Authorization: `Bearer ${sessionStorage.getItem(TOKEN_KEY) ?? ""}`,
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: abort.signal,
+      });
+    } catch {
+      throw { code: "offline", message: NO_ANSWER, status: 0 } satisfies ApiError;
+    }
+    if (res.status === 401) throw { code: "unauthorized", message: TOKEN_MESSAGE, status: 401 } satisfies ApiError;
+    const data: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const e = (data ?? {}) as Partial<AppError>;
+      throw { code: e.code ?? "http", message: e.message ?? "O computador não conseguiu atender. Tente de novo em instantes.", status: res.status } satisfies ApiError;
+    }
+    return data as T;
+  } finally {
+    clearTimeout(timer);
   }
-  if (res.status === 401) throw { code: "unauthorized", message: TOKEN_MESSAGE, status: 401 } satisfies ApiError;
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const e = (data ?? {}) as Partial<AppError>;
-    throw { code: e.code ?? "http", message: e.message ?? "O computador não conseguiu atender. Tente de novo em instantes.", status: res.status } satisfies ApiError;
-  }
-  return data as T;
 }
 
 const q = (s: string) => encodeURIComponent(s.trim());

@@ -72,6 +72,7 @@ describe("MobileApp", () => {
   });
 
   it("adds a library song with the remembered name", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(pointer: coarse)" })); // a phone (MOB-12)
     localStorage.setItem("mon-singer", "Bia");
     routes["GET /api/library"] = () => json([{ id: "s2", title: "Estrela Cadente", artist: "Banda Aurora", referenceStatus: "validated" }]);
     routes["POST /api/queue"] = () =>
@@ -85,7 +86,7 @@ describe("MobileApp", () => {
     // MOB-02: this phone's singer is marked and told how far away the turn is.
     expect(within(screen.getByRole("list", { name: /Na fila/ })).getByText("(você)")).toBeInTheDocument();
     expect(screen.getByText("Bia: a sua próxima música é a 2ª da fila; faltam 1 música antes.")).toBeInTheDocument();
-    // MOB-12: the search field let go of the focus (the phone keyboard closes so the results show).
+    // MOB-12: on a touch screen the search field lets go of the focus (the phone keyboard closes so the results show).
     expect(screen.getByLabelText("Buscar na biblioteca")).not.toHaveFocus();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ singer: "Bia", songId: "s2" });
@@ -150,15 +151,22 @@ describe("MobileApp", () => {
     vi.useRealTimers();
   });
 
-  it("MOB-04: a request the PC never answers gives up after 10 s instead of freezing the page", async () => {
-    const signals: (AbortSignal | null | undefined)[] = [];
-    routes["GET /api/state"] = (_u, init) => {
-      signals.push(init.signal);
-      return json(phoneState());
-    };
-    render(<MobileApp />);
-    await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
-    expect(signals[0]).toBeInstanceOf(AbortSignal); // AbortSignal.timeout(10 s) on every call
+  it("MOB-04 / T-022-32: without AbortSignal.timeout (iOS < 16) the page works, and a request never answered gives up after 10 s", async () => {
+    const timeout = AbortSignal.timeout;
+    // @ts-expect-error simulating an older phone browser
+    delete AbortSignal.timeout;
+    try {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      render(<MobileApp />);
+      expect(await screen.findByText("Canção da Manhã")).toBeInTheDocument(); // works without the newer API
+      routes["GET /api/state"] = (_u, init) =>
+        new Promise<Response>((_ok, fail) => init.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))));
+      await act(() => vi.advanceTimersByTimeAsync(2_100 + 10_000));
+      expect(screen.getByText(NO_ANSWER)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      AbortSignal.timeout = timeout;
+    }
   });
 
   it("MOB-02: on this phone's turn it says so; a failed item says who can fix it (MOB-08)", async () => {
@@ -170,4 +178,23 @@ describe("MobileApp", () => {
     expect(await screen.findByText("É a sua vez, lia!")).toBeInTheDocument();
     expect(screen.getByText("Peça a quem está no computador.")).toBeInTheDocument();
   });
+
+  it("T-022-32: a slow PC gets one poll at a time, and an older answer never overwrites a newer one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<MobileApp />);
+      expect(await screen.findByText("Canção da Manhã")).toBeInTheDocument();
+      let answer: (r: Response) => void = () => {};
+      routes["GET /api/state"] = () => new Promise<Response>((ok) => (answer = ok)); // the PC is slow
+      const polls = () => fetchMock.mock.calls.filter(([u]) => String(u) === "/api/state").length;
+      const before = polls();
+      await act(() => vi.advanceTimersByTimeAsync(7_000)); // three 2 s ticks while the first poll hangs
+      expect(polls() - before).toBe(1);
+      answer(json(phoneState({ items: [item({ id: 8, title: "Resposta lenta" })] })));
+      expect(await screen.findByText("Resposta lenta")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+

@@ -572,7 +572,9 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           video={video}
           lines={lane.lines}
           overlay={overlay}
-          className="pointer-events-none absolute inset-x-8 bottom-36 text-center short:bottom-2 short:py-2 short:[&>p]:text-xl! short:[&>p+p]:hidden"
+          // T-022-32: there the controls bar (when shown: mouse moved, or paused) would sit on top of it; raising it would
+          // cover the lane again, so on a short window it steps aside while the bar is up.
+          className={`pointer-events-none absolute inset-x-8 bottom-36 text-center short:bottom-2 short:py-2 short:[&>p]:text-xl! short:[&>p+p]:hidden ${showControls ? "short:invisible" : ""}`}
         />
       )}
 
