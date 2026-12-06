@@ -21,15 +21,15 @@ Vale para a UI, as mensagens do Rust e o guia:
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-022-01 | **Voz: robustez do detector de afinação.** Banco de vozes sintéticas: vibrato (5–7 Hz, ±50–100 cents), soprosa/ruído, graves masculinos (E2–A2), agudos e infantis (C5–C6), portamento, consoantes e respiração, mais ruído de sala e eco. Medir acerto em cents, erro de oitava e atraso, e corrigir o que errar. Resultado em `docs/testing/performance.md` ou num doc novo do agente. | Agente 2 | review |
-| T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | todo |
+| T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | review |
 | T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | todo |
 | T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | todo |
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA. Inclui: recarregar o `Song` depois de aplicar o offset da referência, para a voz guia tocar com o `guideOffsetMs` novo (consequência do T-022-06). | Agente 3 | todo |
 | T-022-07 | **Acessibilidade das telas novas da v0.4.0** (TV, barra remota, cartões da voz guia): axe, teclado, foco, live regions, Texto grande. Relatório para o Agente 3. | Agente 5 | todo |
 | T-022-08 | **Margem do gate (SPEC-004 R4).** Detecção em voz × falsos positivos com ruído, para +4/+6/+8/+10 dB, sem enfraquecer o teste de vazamento. Implementar só se houver uma margem claramente melhor; senão, documentar a curva. | Agente 2 | todo |
-| T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | todo |
+| T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | review |
 | T-022-10 | **Transientes** (teclado, palmas, plosivas, batidas): quantos quadros viram voz e o efeito na nota e no vazamento. Corrigir pela causa só se relevante e sem regressão no banco de vozes. | Agente 2 | todo |
-| T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | todo |
+| T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | review |
 | T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | todo |
 | T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | todo |
 | T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | todo |
@@ -50,6 +50,7 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Defeito:** voz soprosa lida uma oitava abaixo. O YIN caía no mínimo global da CMND em 2τ ou 3τ.
   - **Correção:** no fallback, vale o 1º vale com CMND ≤ 1,5 × o mínimo global.
   - **Antes → depois:**
+
     | Medida | Antes | Depois |
     |---|---|---|
     | Erro de oitava, soprosa (HNR 8 dB) | 18,3% | 0% |
@@ -60,3 +61,28 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Pontuação:** `ALGORITHM_VERSION` 5 → 6. O golden `e1_trill_100` vai de 26,5 para 27,1; os outros 13 não mudam.
   - **Limite registrado:** com SNR de 10 dB, quem corta é o gate (piso + 10 dB, SPEC-004 R4), não o detector.
 - 2026-12-06 — T-022-06 em review (Agente 2, agent-2/improve-guide-offset @ 38c1c19).
+
+- 2026-12-06 — T-022-02 em review (Agente 4, `agent-4/improve-scoring`; contém `agent-2/improve-pitch` @ c9810d1). Relatório: [scoring-review-v6.md](../docs/testing/evidence/scoring-review-v6.md).
+  - **Sondas** (9): latência ±40 ms, vibrato largo, notas curtas, sustentação, respirações, oitava, +30 c, escala por nível e custo do `finish`.
+  - **ALTO, corrigido:** o desvio de sincronia da execução (até 40 ms, constante) custava até 27 pontos ao cantor perfeito em notas de 120–200 ms, e era a maior fonte de variação da mesma voz entre execuções. Agora o `finish` usa o melhor deslocamento em bloco de até ±40 ms (`SYNC_TOLERANCE_MS`, ligado ao `RESYNC_MS`). Resultado: perfeito 100 em qualquer desvio, e o profissional na frase varia 1,4 pontos em vez de 7,2.
+  - **Notas que mudam** (mesma versão 6 do Agente 2): `delay_200` 73,1 → 79,8; `hold_previous_150` 72,6 → 81,9; `early_400` 68,1 → 70,6; `e1_trill_100` 26,5 → 27,3 (as duas mudanças juntas). Os exploits E1 seguem ≤ 50.
+  - **Registrados, sem mudança:** vibrato de ±120–130 c (78/58, conflita com a meta E1), respiração e diminuendo no fim da nota.
+  - **Pendente de decisão:** o passo 5 do `release-process.md` pede evidência de voz real para mudar a pontuação.
+- 2026-12-06 — T-022-09 em review (Agente 4, mesma branch): evidência com voz real do v6, em [scoring-review-v6.md](../docs/testing/evidence/scoring-review-v6.md), seção "Voz real". Quatro acapellas CC locais, com referência gerada da própria voz (`song_analysis::transcribe`).
+  - **Estabilidade:** com desvios de 0, ±20 e ±40 ms, a mesma voz varia 4,4–6,6 pontos no v5 e 0–1,3 no v6. O viés com desvio 0 vai de 0 a +1,3.
+  - **Quem canta mal:** quem erra notas ganha 0,0. Quem entra sempre 150 ms atrasado ganha 6–7 pontos: é o custo conhecido, porque 40 ms do atraso viram sincronia.
+  - **`pitch` no deslocamento escolhido:** fica abaixo do 0 em 2 de 44 casos (−0,005 e −0,003), trocas pequenas e não empates. Mantida a escolha pelo total.
+- 2026-12-06 — T-022-11 em review (Agente 4, `agent-4/improve-anchor`). Relatório: [sync-anchor.md](../docs/testing/evidence/sync-anchor.md).
+  - **Medido no Chromium:**
+    - o `currentTime` do evento `play`, que hoje vira âncora, fica 58–91 ms à frente do quadro na tela, porque o vídeo começa 65–97 ms depois do evento;
+    - o `mediaTime` do rVFC fica sempre +1 quadro à frente, com faixa de 2 ms.
+  - **Causa:** a primeira amostra virava âncora e ficava até a música acabar se o erro fosse menor que 40 ms. No modelo (IPC, bloco do microfone, deriva), a âncora errava até 22 ms no p95, e o nível variava até 35 ms entre execuções.
+  - **Correção, sem mudar IPC nem JS:**
+    - a âncora segue a mediana das últimas 8 sincronias periódicas;
+    - a amostra do evento é provisória;
+    - um salto acima de 40 ms gera âncora nova na hora.
+  - **Resultado no modelo:** p95 de 3,3–5,1 ms e nível entre execuções de 1,5–4,5 ms. Meta de 15 ms atingida.
+  - **Próximo passo, para decidir:**
+    - separar o `SYNC_TOLERANCE_MS` (15–20 ms) do `RESYNC_MS` (40 ms);
+    - confirmar no app real e com as acapellas;
+    - isso pede `ALGORITHM_VERSION` 7, então fica fora deste ciclo.

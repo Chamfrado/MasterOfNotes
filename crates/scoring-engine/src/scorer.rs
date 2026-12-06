@@ -1,5 +1,5 @@
-//! Deterministic vocal scoring, algorithm v5 (SPEC-006 "Algoritmo v5", on top of
-//! v4, v3 and v2). Every constant below is quoted from the spec; changing any result
+//! Deterministic vocal scoring, algorithm v6 (SPEC-006 "Algoritmo v5" plus the
+//! sync search of T-022-02, on top of v4, v3 and v2). Every constant below is quoted from the spec; changing any result
 //! requires bumping `ALGORITHM_VERSION` and the golden values in
 //! `tests/regression.rs`.
 //!
@@ -31,13 +31,25 @@
 //!   later (N4: latency error on fast passages).
 //!
 //! Score = 100·(0.65·P + 0.20·R + 0.15·S), duration-weighted over all notes.
+//!
+//! v6 (T-022-02): the run's sync anchor may be off by up to `SYNC_TOLERANCE_MS`
+//! (a constant offset for the whole run), which is the system's error, not the
+//! singer's. The final result is the best of the frames shifted as a whole by
+//! 0, ±10, …, ±40 ms (ties keep the smallest shift). Per-note timing is never
+//! forgiven by it. The live `running_score` stays at shift 0.
 
 use crate::MelodyReference;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-/// 6 (T-022-01): v5 rules over the YIN with the subharmonic fallback fix (audio-engine).
+/// 6: v5 rules over the YIN with the subharmonic fallback fix (T-022-01, audio-engine),
+/// plus the sync search of `finish` (T-022-02).
 pub const ALGORITHM_VERSION: u32 = 6;
+
+/// Residual sync error a run may carry (v6): the app re-anchors the voice clock
+/// when it drifts beyond this from the video (performance.rs `RESYNC_MS`), so up
+/// to this much constant offset is the system's, and the final score searches it.
+pub const SYNC_TOLERANCE_MS: f64 = 40.0;
 
 /// Frame period of the analysis (contract: one frame every 10 ms).
 const HOP_MS: f64 = 10.0;
@@ -231,6 +243,8 @@ pub struct Scorer {
     scored: usize,
     done_dur: f64,
     done_weighted: f64,
+    /// v6 sync search: how far the notes were moved (ms); reported times undo it.
+    shift: f64,
 }
 
 impl Scorer {
@@ -278,6 +292,7 @@ impl Scorer {
             scored: 0,
             done_dur: 0.0,
             done_weighted: 0.0,
+            shift: 0.0,
         }
     }
 
@@ -310,9 +325,58 @@ impl Scorer {
     }
 
     pub fn finish(mut self) -> ScoreResult {
+        let steps = (SYNC_TOLERANCE_MS / HOP_MS).round() as i32;
+        let total = |r: &ScoreResult| {
+            W_PITCH * r.pitch as f64 + W_RHYTHM * r.rhythm as f64 + W_SUSTAIN * r.sustain as f64
+        };
+        let mut best = self.finish_aligned();
+        // ponytail: 8 full re-scores at the end of the song; a coarse-to-fine search
+        // if songs ever get long enough for it to show.
+        for k in (1..=steps).flat_map(|k| [-k, k]) {
+            let r = self.shifted(k as f64 * HOP_MS).finish_aligned();
+            if total(&r) > total(&best) {
+                best = r;
+            }
+        }
+        best
+    }
+
+    /// The result at the current alignment, without the sync search (v5).
+    fn finish_aligned(&mut self) -> ScoreResult {
         // Frames after the last one received were not sung (the run ended).
         let last = self.raw.last().map_or(f64::NEG_INFINITY, |f| f.t_ms);
         self.score_until(f64::INFINITY, Some(last));
+        self.result()
+    }
+
+    /// A fresh scorer with the notes moved by `shift` ms (= the frames by −shift).
+    fn shifted(&self, shift: f64) -> Scorer {
+        Scorer {
+            notes: self
+                .notes
+                .iter()
+                .map(|n| NoteState {
+                    start: n.start + shift,
+                    end: n.end + shift,
+                    region: (n.region.0 + shift, n.region.1 + shift),
+                    onset_from: n.onset_from + shift,
+                    score: None,
+                    ..n.clone()
+                })
+                .collect(),
+            tol: self.tol,
+            raw: self.raw.clone(),
+            next: 0,
+            recent: VecDeque::new(),
+            scored: 0,
+            done_dur: 0.0,
+            done_weighted: 0.0,
+            shift,
+        }
+    }
+
+    /// The result of the notes scored so far.
+    fn result(&self) -> ScoreResult {
         let scored: Vec<(&NoteState, NoteScore)> = self
             .notes
             .iter()
@@ -347,7 +411,7 @@ impl Scorer {
             notes: scored
                 .iter()
                 .map(|(n, s)| crate::lyrics::NoteScore {
-                    start_ms: n.start.max(0.0) as u32,
+                    start_ms: (n.start - self.shift).max(0.0) as u32,
                     dur_ms: n.dur().max(0.0) as u32,
                     points: s.weighted() as f32,
                 })
@@ -761,6 +825,26 @@ mod tests {
         end_ms: u32,
         f: impl Fn(f64) -> Option<f64>,
     ) -> ScoreResult {
+        fed(r, d, end_ms, f).finish()
+    }
+
+    /// `run` at shift 0 only: per-note timing without the v6 sync search, which
+    /// would forgive up to 40 ms of a delay held through the whole run.
+    fn run_aligned(
+        r: &MelodyReference,
+        d: Difficulty,
+        end_ms: u32,
+        f: impl Fn(f64) -> Option<f64>,
+    ) -> ScoreResult {
+        fed(r, d, end_ms, f).finish_aligned()
+    }
+
+    fn fed(
+        r: &MelodyReference,
+        d: Difficulty,
+        end_ms: u32,
+        f: impl Fn(f64) -> Option<f64>,
+    ) -> Scorer {
         let mut s = Scorer::new(r, 0, d);
         for i in 0..end_ms / 10 {
             let t = i as f64 * 10.0;
@@ -772,7 +856,7 @@ mod tests {
                 voiced: m.is_some(),
             });
         }
-        s.finish()
+        s
     }
 
     fn within(t: f64, a: f64, b: f64) -> bool {
@@ -877,7 +961,7 @@ mod tests {
     fn onset_is_symmetric_within_300ms_and_bounded_by_the_previous_note() {
         let r = reference(&[(1000, 1000, 60.0)]);
         let shifted = |delay: f64| {
-            run(&r, Difficulty::Normal, 2600, move |t| {
+            run_aligned(&r, Difficulty::Normal, 2600, move |t| {
                 within(t, 1000.0 + delay, 2000.0 + delay.min(0.0)).then_some(60.0)
             })
             .rhythm
@@ -892,7 +976,7 @@ mod tests {
         // opens at 825 with the voice already on target, so the onset goes back to
         // where the stretch began (v3 A3): 750 → err 250 → 50/220.
         let r2 = reference(&[(0, 800, 55.0), (1000, 1000, 60.0)]);
-        let early = run(&r2, Difficulty::Normal, 2500, |t| {
+        let early = run_aligned(&r2, Difficulty::Normal, 2500, |t| {
             if t < 700.0 {
                 Some(55.0)
             } else {
@@ -1008,7 +1092,7 @@ mod tests {
         // A3: rests of 100 ms; entering 250 ms early costs the same as 250 ms late.
         let r = reference(&[(500, 900, 55.0), (1500, 900, 60.0), (2500, 900, 64.0)]);
         let shifted = |delay: f64| {
-            run(&r, Difficulty::Normal, 4000, |t| {
+            run_aligned(&r, Difficulty::Normal, 4000, |t| {
                 r.notes
                     .iter()
                     .find(|n| {
@@ -1037,7 +1121,7 @@ mod tests {
                 .position(|n| within(t, n.start_ms as f64, (n.start_ms + n.dur_ms) as f64))
         };
         let late = |hold: bool| {
-            run(&r, Difficulty::Normal, 2500, |t| {
+            run_aligned(&r, Difficulty::Normal, 2500, |t| {
                 let i = target(t)?;
                 let start = r.notes[i].start_ms as f64;
                 if i > 0 && t < start + 150.0 {
@@ -1218,6 +1302,41 @@ mod tests {
         assert_eq!(
             (res.score, res.pitch, res.coverage, res.notes_total),
             (0.0, 0.0, 0.0, 0)
+        );
+    }
+
+    /// v6 (T-022-02): the residual sync error of a run (≤ 40 ms, constant) is the
+    /// system's: a perfect singer keeps 100 at any offset within it. Beyond it,
+    /// only the 40 ms are forgiven. Reported note times stay the reference's.
+    #[test]
+    fn a_constant_sync_offset_within_the_tolerance_costs_nothing() {
+        // 24 tied notes of 150 ms: v5 gave a perfect singer 87 at +40 ms (P1, scoring-review-v6).
+        let notes: Vec<(u32, u32, f32)> = (0..24u32)
+            .map(|i| (500 + i * 150, 150, [60.0, 62.0, 64.0, 65.0][i as usize % 4]))
+            .collect();
+        let r = reference(&notes);
+        let ns = &notes;
+        let sung = |offset: f64| {
+            move |t: f64| {
+                ns.iter()
+                    .find(|n| within(t - offset, n.0 as f64, (n.0 + n.1) as f64))
+                    .map(|n| n.2 as f64)
+            }
+        };
+        for offset in [-40.0, -20.0, 20.0, 40.0] {
+            let res = run(&r, Difficulty::Normal, 4500, sung(offset));
+            assert_eq!(res.score, 100.0, "{offset} ms: {res:?}");
+            let starts: Vec<u32> = res.notes.iter().map(|n| n.start_ms).collect();
+            assert_eq!(starts, notes.iter().map(|n| n.0).collect::<Vec<_>>());
+        }
+        // The same offsets cost points per note (v5 alignment): the search is what absorbs them.
+        assert!(run_aligned(&r, Difficulty::Normal, 4500, sung(40.0)).score < 95.0);
+        // 80 ms off: 40 ms are forgiven, the other 40 are charged as a 40 ms offset.
+        let far = run(&r, Difficulty::Normal, 4500, sung(80.0));
+        let forty = run_aligned(&r, Difficulty::Normal, 4500, sung(40.0));
+        assert!(
+            far.score < 100.0 && (far.score - forty.score).abs() <= 1.0,
+            "{far:?} vs {forty:?}"
         );
     }
 }
