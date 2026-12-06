@@ -8,6 +8,10 @@ use crate::error::{AppError, AppResult};
 
 pub const LABEL: &str = "tv";
 
+/// Serializes `open_tv_window` (QA Q13): two quick calls would both miss the window and the
+/// second `build` would fail. The body never awaits, so a std lock is enough.
+static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Index of the first monitor whose top-left corner is not the primary's (Windows puts the
 /// primary at the origin; `primary` = its position when known). None = only one screen.
 fn pick_tv_monitor(
@@ -39,6 +43,9 @@ fn window_err(e: tauri::Error) -> AppError {
 /// Async on purpose: creating a window from a sync command deadlocks on Windows.
 #[tauri::command]
 pub async fn open_tv_window(app: AppHandle) -> AppResult<()> {
+    let _opening = OPENING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(tv) = app.get_webview_window(LABEL) {
         tv.unminimize().map_err(window_err)?;
         tv.show().map_err(window_err)?;
@@ -69,9 +76,17 @@ pub async fn open_tv_window(app: AppHandle) -> AppResult<()> {
         .focused(false)
         .build()
         .map_err(window_err)?;
-    tv.set_position(positions[i]).map_err(window_err)?;
-    tv.set_fullscreen(true).map_err(window_err)?;
-    tv.show().map_err(window_err)?;
+    let placed = tv
+        .set_position(positions[i])
+        .and_then(|()| tv.set_fullscreen(true))
+        .and_then(|()| tv.show());
+    if let Err(e) = placed {
+        // A hidden window left behind would make the next "open" just show it, off the TV.
+        if let Err(d) = tv.destroy() {
+            log::warn!("tv window: destroy after a failed open: {d}");
+        }
+        return Err(window_err(e));
+    }
     refocus_main(&app);
     Ok(())
 }
