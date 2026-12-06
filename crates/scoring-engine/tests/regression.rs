@@ -1250,7 +1250,7 @@ fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
         coverage,
         notes_total,
         notes_hit,
-        algorithm_version: 5,
+        algorithm_version: 6,
         ..Default::default()
     };
     vec![
@@ -1280,9 +1280,10 @@ fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
             r(95.8, 0.9685284, 0.9370568, 0.9370568, 1.0, 20, 20),
         ),
         ("missing_10_percent", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
+        // T-022-01: vale sub-harmônico no fallback do YIN (v6; was 26.5, 2 of 10 notes).
         (
             "e1_trill_100",
-            r(26.5, 0.40205285, 0.010089772, 0.010089772, 0.2, 2, 10),
+            r(27.1, 0.40186217, 0.02859336, 0.02859336, 0.4, 4, 10),
         ),
         (
             "e1_random_150",
