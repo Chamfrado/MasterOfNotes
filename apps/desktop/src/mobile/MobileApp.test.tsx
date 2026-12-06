@@ -178,4 +178,23 @@ describe("MobileApp", () => {
     expect(await screen.findByText("É a sua vez, lia!")).toBeInTheDocument();
     expect(screen.getByText("Peça a quem está no computador.")).toBeInTheDocument();
   });
+
+  it("T-022-32: a slow PC gets one poll at a time, and an older answer never overwrites a newer one", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<MobileApp />);
+      expect(await screen.findByText("Canção da Manhã")).toBeInTheDocument();
+      let answer: (r: Response) => void = () => {};
+      routes["GET /api/state"] = () => new Promise<Response>((ok) => (answer = ok)); // the PC is slow
+      const polls = () => fetchMock.mock.calls.filter(([u]) => String(u) === "/api/state").length;
+      const before = polls();
+      await act(() => vi.advanceTimersByTimeAsync(7_000)); // three 2 s ticks while the first poll hangs
+      expect(polls() - before).toBe(1);
+      answer(json(phoneState({ items: [item({ id: 8, title: "Resposta lenta" })] })));
+      expect(await screen.findByText("Resposta lenta")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+

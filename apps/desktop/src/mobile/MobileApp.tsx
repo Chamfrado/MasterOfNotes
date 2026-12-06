@@ -32,15 +32,26 @@ function Phone() {
   const [updatedAt, setUpdatedAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
+  // T-022-32: one poll at a time (a slow PC must not pile up requests answered out of order), and an answer older than
+  // the last change (e.g. the queue an "Adicionar" just returned) is dropped.
+  const inFlight = useRef(false);
+  const generation = useRef(0);
   const refresh = useCallback(async () => {
     setNow(Date.now());
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const mine = ++generation.current;
     try {
-      setState(await api.state());
+      const fresh = await api.state();
+      if (mine !== generation.current) return;
+      setState(fresh);
       setUpdatedAt(Date.now());
       setFatal(null);
     } catch (e) {
       const status = (e as ApiError).status;
-      if (status === 0 || status === 401) setFatal({ text: errorMessage(e), offline: status === 0 });
+      if (mine === generation.current && (status === 0 || status === 401)) setFatal({ text: errorMessage(e), offline: status === 0 });
+    } finally {
+      inFlight.current = false;
     }
   }, []);
   useEffect(() => {
@@ -97,6 +108,7 @@ function Phone() {
             <AddSong
               youtubeAvailable={state.youtubeAvailable}
               onAdded={(q, name) => {
+                generation.current++; // a poll still in flight is older than this
                 setMe(name);
                 setState((cur) => (cur ? { ...q, youtubeAvailable: cur.youtubeAvailable } : cur));
               }}
