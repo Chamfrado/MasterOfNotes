@@ -40,6 +40,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-19 | **Página do celular:** UX e acessibilidade em viewport de celular (QR → nome → buscar/adicionar → fila → erros), alvos de toque, teclado virtual, contraste. Relatório para o Agente 3. | Agente 5 | done |
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | done |
 | T-022-20 | **Voz guia e separação com voz real:** acapellas CC + mistura sintética (acompanhamento gerado em código). Medir notas falsas do vazamento de instrumento no "Gerar da voz"/`transcribe` e a deriva do guia AAC em 4 min contra o vídeo (meta ≤ 30 ms). Corrigir pela causa só se errar, sem regressão no banco de robustez. | Agente 2 | todo |
+| T-022-21 | **Guia × mensagens de erro novas:** para `disk_full`, `db_corrupt` (cópia `bak-vN`), `song_file_missing` e as variantes do `analysis_failed`, o cap. 13 explica o que fazer com o texto exato do Rust; depois, revisar o cap. 13 pela ótica de quem busca o texto da mensagem. | Agente 5 | todo |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -146,3 +147,4 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Golden:** só o `plus_75_cents` muda (51,7 → 66,8), dentro da versão 6.
   - **SPEC-006 A4 (c):** "+90 c ≤ 40" deixa de valer, e os testes passam a pedir +100 c entre 45 e 55. A SPEC-006 e o `scoring-accuracy.md` ficam com o coordenador.
 - 2026-12-06 — Agente 0: integrados no candidato da v0.4.1 (main) T-022-01/02/03/06/08/09/10/11/13/18 e as revisões do Agente 5 (04, 07, 12, 15, 16, 17, 19). T-022-05 segue em lotes (lote 1 integrado; lotes 2 e 3: UX P2/P3, A11Y-404..406, MSG-40..51, MOB-01..13). T-022-14 falta a parte da UI (lote 2 do Agente 3). Algoritmo v6 e A4(c) revisada na SPEC-006.
+- 2026-12-06 — Agente 0: texto do guia do lote 1 do A3 integrado (Agente 5, 29ca500); README e CHANGELOG [Unreleased] conferidos contra as telas. T-022-21 atribuída ao Agente 5.
