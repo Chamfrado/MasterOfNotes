@@ -261,3 +261,9 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Erros:** `not_found` e `invalid_reference`.
   - **ACL:** registrado no `generate_handler!`; entra no conjunto `main-window`, não no `tv.json`.
   - **Teste** `edited_notes_follow_the_offset_rules`: ida e volta (com letra numa nota), revisão, status, offset/source/voice level, letra e guia intactos, no-op, cada erro (sem mudar a referência) e `not_found`.
+- 2026-12-06, Agente 1: correções da revisão do Agente 4 (T-022-33) em `review` (`agent-1/fix-rearm`), cada uma com um teste que falha sem ela.
+  1. **Pasta antiga escaneada depois da troca:** um watcher atrasado (ou o rearm) da pasta Y escaneava Y depois que o usuário escolheu X. Reproduzido: o arquivo de Y entrou no catálogo da X. O `scan_configured` relê a configuração sob o `scan_lock` e pula uma pasta que não é mais a biblioteca. O `set_library_folder` escaneia, grava e arma o watcher sob o mesmo lock.
+  2. **Watcher ausente ou com erro:** o rearm também age quando não há watcher ou quando ele relatou erro (`watcher_failed`).
+     - Limite: depende de o notify relatar o erro quando o volume some. Um disco que sai e volta dentro de um mesmo tick sem erro continua sem detecção.
+  3. **WARNING acima do ERROR:** um "nsig extraction failed" acima de um ERROR de conexão virava "atualize o yt-dlp". Agora decide a última linha `ERROR:`, e o tail inteiro é o reserva.
+  - O E2E real do rearm foi repetido (build `e2etest`): 7/7.
