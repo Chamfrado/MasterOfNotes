@@ -45,7 +45,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-23 | **Conferência do release por script** (`apps/desktop/src-tauri/scripts/verify-release.mjs`): arquivos, versões, `latest.json`, assinatura minisign real e conteúdo do instalador (7-Zip, sem executar); portão 9 do `release-process.md`. | Agente 1 | done |
 | T-022-24 | **Regressão de ponta a ponta do v6:** áudio sintético pelo caminho do microfone (sem cpal) através da `Session` (âncora, latência, busca de sincronia, tom do cantor), comparado com o `Scorer` direto. | Agente 4 | done |
 | T-022-25 | **Wake único + teste de fumaça do updater** (pacote assinado por chave de teste gerada na hora, servidor em 127.0.0.1, sem instalar): aceita só a assinatura certa, recusa outra chave, outros bytes e versão trocada. | Agente 1 | done |
-| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | todo |
+| T-022-26 | **Reflow e zoom (WCAG 1.4.10/1.4.4):** telas do notebook em 1280×720, 1024×640, zoom 200% e Texto grande; corrigir cortes e sobreposições, teste e2e de viewport estreito. | Agente 3 | review |
 | T-022-27 | **Fila do YouTube com rede ruim:** queda, servidor parado e app fechado no meio do download (yt-dlp real contra servidor local); mensagem certa para conexão caída/lenta, sem parcial em `downloads/`, "Tentar de novo" limpo. | Agente 1 | done |
 | T-022-28 | **Pitch com ruído de ventilador/ar-condicionado e eco de sala pequena** (sintético: tonal 50/60 Hz e harmônicos + banda larga): detecção, oitava e falso positivo como no `pitch-robustness.md`; corrigir só se errar. | Agente 2 | todo |
 
@@ -224,3 +224,9 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **App fechado no meio:** o Job Object (`KILL_ON_JOB_CLOSE`) mata o yt-dlp com o app, e o `resume` volta o job para waiting e apaga `downloads/` na abertura (teste `resume_puts_interrupted_jobs_back_and_clears_temporaries`). Não há E2E real desse caso, porque ele precisaria do YouTube.
   - **Mantido:** as 10 tentativas padrão do yt-dlp (resistem a rede instável; o usuário pode cancelar durante os ~4 min de espera).
 - 2026-12-06 — Agente 0: integrados T-022-20 (A2: separação com voz real; notas falsas de instrumento com vibrato são dos pesos do modelo, filtro pela letra medido e recusado; voz guia 0,00 ms) + audit do A2 (−18 linhas), T-022-24 (A4: teste de ponta a ponta do caminho do microfone, com mutações; achado: a âncora por mediana fica atrás com perda de amostras de 2–5%, decisão espera o `MON_ANCHOR_LOG`) e T-022-27 (A1). Gate anterior (8f4bcd6): `pnpm check` exit 0 (vitest 347), Playwright 188 passed, 1 flaky (`lyrics.e2e.ts:173`, passou na repetição), 1 skipped.
+- 2026-12-06 — T-022-26 em review (Agente 3, `agent-3/reflow`).
+  - Varredura de todas as telas do notebook pelo fake (a lista do a11y.e2e + Fila, Detalhes, Ajustes e o Stage cantando), em 1280×720, 1024×640, 640×360 (zoom de 200%) e com Texto grande. Procurei rolagem lateral, controle cortado ou sobreposto, texto vazando de botão e diálogo fora da tela.
+  - Dois achados, corrigidos:
+    - Stage com até 480 px de altura: a letra (`bottom-36`) cobria a faixa de notas e, com Texto grande, também o painel de afinação e o placar. A variante `short` (max-height 480px) sobe a faixa e põe a letra embaixo, só com a linha atual.
+    - Início em 1024×640 com Texto grande: os botões dos passos encolhiam abaixo do rótulo. Agora mantêm o tamanho e quebram para baixo do texto.
+  - Teste: `e2e/reflow.e2e.ts` (Player, Início, Referência cheia e vazia, Resultado e Ajustes). Os dois testes falham sem as correções.

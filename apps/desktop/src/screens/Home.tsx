@@ -135,20 +135,21 @@ function UpdateConsent() {
 function SetupStep(p: { n: number; done: boolean; title: string; doneText: string; todoText: string; action: string; onAction: () => void }) {
   return (
     <li>
-      <Card className="flex h-full items-center gap-4">
+      {/* T-022-26: the button never shrinks below its label; on a narrow card it wraps under the text. */}
+      <Card className="flex h-full flex-wrap items-center gap-4">
         <span
           aria-hidden
           className={`grid size-12 shrink-0 place-items-center rounded-full font-bold ${p.done ? "bg-success text-accent-fg" : "bg-surface-3 text-muted"}`}
         >
           {p.done ? "✓" : p.n}
         </span>
-        <div className="flex-1">
+        <div className="min-w-48 flex-1">
           <h3 className="font-semibold">
             {p.title} <span className="sr-only">{p.done ? "(pronto)" : "(pendente)"}</span>
           </h3>
           <p className="text-muted">{p.done ? p.doneText : p.todoText}</p>
         </div>
-        <Button variant={p.done ? "ghost" : "secondary"} onClick={p.onAction}>
+        <Button variant={p.done ? "ghost" : "secondary"} className="shrink-0" onClick={p.onAction}>
           {p.action}
         </Button>
       </Card>
