@@ -38,7 +38,7 @@ Para uma apresentação ser pontuada pela letra, são necessárias quatro coisas
 
 Se faltar a letra, o modelo ou o teste, você canta normalmente e a nota é **só de afinação**. O player mostra o motivo:
 
-- *"Faça o teste de vazamento (Ajustes) para pontuar pela letra."*
+- *"Faça o teste de vazamento na tela Microfone para pontuar pela letra."*
 - *"Esta música não tem letra ativa: a nota desta apresentação é só de afinação."*
 - *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."*
 

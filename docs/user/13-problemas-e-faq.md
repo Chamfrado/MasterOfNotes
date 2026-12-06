@@ -33,6 +33,10 @@ A busca procura no título, no artista e no nome do arquivo. Confira se o títul
 2. Confira se o Windows permite o acesso: **Configurações → Privacidade e segurança → Microfone**, com o acesso ao microfone ligado e **Permitir que aplicativos da área de trabalho acessem o microfone** ligado.
 3. Teste o microfone em **Configurações → Sistema → Som**.
 
+### "Não foi possível abrir o microfone…"
+
+A mensagem completa é *"Não foi possível abrir o microfone. Conecte-o ou escolha outro na tela Microfone."* O app não conseguiu usar o microfone escolhido ao começar: ele foi desconectado, está em uso por outro programa ou o Windows bloqueou o acesso. Conecte o microfone, escolha-o de novo em **Dispositivo de entrada** na tela **Microfone** e confira a permissão do Windows, como em ["Nenhum microfone encontrado"](#nenhum-microfone-encontrado).
+
 ### O selo "Voz detectada" não acende
 
 - Escolha o microfone certo em **Dispositivo de entrada**.
@@ -52,9 +56,9 @@ O microfone está ouvindo a música das caixas de som. **Use fones de ouvido** o
 
 O mesmo problema, detectado durante a música. Use fones ou baixe o volume.
 
-### A música parou com "A partida foi interrompida. Problema com o microfone…"
+### A música parou com "O microfone parou de responder…"
 
-O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a apresentação e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
+A mensagem completa é *"A partida foi interrompida. O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone)."* O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a apresentação e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
 
 ### Posso cantar em dupla, com dois microfones ao mesmo tempo?
 
@@ -277,7 +281,7 @@ A mensagem é *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo.
 
 Ligar o modo em Ajustes não basta: a apresentação só é pontuada pela letra com tudo pronto. Quando falta algo, a nota é só de afinação, e o player e o Resultado mostram o motivo:
 
-- *"Faça o teste de vazamento (Ajustes) para pontuar pela letra."* Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento) em **Microfone**. Sem ele, o app poderia "ouvir" a voz do cantor original vazando pelas caixas.
+- *"Faça o teste de vazamento na tela Microfone para pontuar pela letra."* Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). Sem ele, o app poderia "ouvir" a voz do cantor original vazando pelas caixas.
 - *"Esta música não tem letra ativa: a nota desta apresentação é só de afinação."* Dê uma letra à música, na seção **Letra** da tela dela (veja [A letra da música](17-pontuacao-pela-letra.md#a-letra-da-música)).
 - *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."* Instale o modelo em **Ajustes → Pontuação pela letra** (veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala)).
 - *"A análise da letra falhou: a apresentação foi gravada só com a nota de afinação."* Cante de novo. Se repetir, remova e instale o modelo de fala outra vez.

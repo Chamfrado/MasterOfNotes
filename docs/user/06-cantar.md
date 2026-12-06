@@ -92,7 +92,7 @@ Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o sel
 
 | Motivo mostrado | Como resolver |
 |---|---|
-| *Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking.* | Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). |
+| *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | [Valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | [Importe outra referência](05-referencia-melodica.md#importar). |
 | *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | [Importe uma referência](05-referencia-melodica.md#importar). |
@@ -128,13 +128,14 @@ Quando o vídeo termina, aparece a tela **Resultado**.
 
 Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do ranking** e o motivo. Quando há uma correção direta, o cartão traz um botão que leva até ela.
 
-![Resultado de uma apresentação de treino: nota, cartão "Treino — fora do ranking" com o motivo "Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking." e o botão Fazer teste de vazamento, seguido das métricas em porcentagem.](media/resultado-treino.png)
+<!-- Recapturar media/resultado-treino.png: o motivo mudou (T-022-14); capture.docs.ts já tem o texto novo. -->
+![Resultado de uma apresentação de treino: nota, cartão "Treino — fora do ranking" com o motivo "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil." e o botão Fazer teste de vazamento, seguido das métricas em porcentagem.](media/resultado-treino.png)
 
 *Valores ilustrativos.*
 
 | Motivo mostrado | Botão | O que fazer |
 |---|---|---|
-| *Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking.* | **Fazer teste de vazamento** | Faça o [teste](04-microfone.md#teste-de-vazamento) e cante de novo. |
+| *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | **Fazer teste de vazamento** | Faça o [teste](04-microfone.md#teste-de-vazamento) e cante de novo. |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | **Abrir referência** | [Confira e valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Abrir referência** | [Importe outra referência](05-referencia-melodica.md#importar). |
 | *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | **Importar referência** | [Importe uma referência](05-referencia-melodica.md#importar). |
