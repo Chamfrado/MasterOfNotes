@@ -358,7 +358,12 @@ pub async fn set_reference_offset(
     reference_id: i64,
     offset_ms: i32,
 ) -> AppResult<Reference> {
-    let r = set_offset(&lock(state.db()?), reference_id, offset_ms)?;
+    let conn = lock(state.db()?);
+    let before = get_active_by_id(&conn, reference_id)?;
+    let r = set_offset(&conn, reference_id, offset_ms)?;
+    // Only here, the user's correction: the job's own set_offset must not move the guide.
+    crate::guide::follow_reference_offset(&conn, &before, r.offset_ms)?;
+    drop(conn);
     if r.source == "ultrastar" {
         crate::lyrics::emit_changed(&app, &r.song_id);
     }
