@@ -41,6 +41,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | done |
 | T-022-20 | **Voz guia e separação com voz real:** acapellas CC + mistura sintética (acompanhamento gerado em código). Medir notas falsas do vazamento de instrumento no "Gerar da voz"/`transcribe` e a deriva do guia AAC em 4 min contra o vídeo (meta ≤ 30 ms). Corrigir pela causa só se errar, sem regressão no banco de robustez. | Agente 2 | todo |
 | T-022-21 | **Guia × mensagens de erro novas:** para `disk_full`, `db_corrupt` (cópia `bak-vN`), `song_file_missing` e as variantes do `analysis_failed`, o cap. 13 explica o que fazer com o texto exato do Rust; depois, revisar o cap. 13 pela ótica de quem busca o texto da mensagem. | Agente 5 | todo |
+| T-022-22 | **Duelo, Festa e placar da noite com o v6:** desempates, médias, rodada com treino misturado e partida que atravessa a atualização (v5 + v6) continuam justos e determinísticos. Testar o que faltar; corrigir só se errar. | Agente 4 | review |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -163,3 +164,11 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Linha por sincronia:** `video_ms`, `mic_ms`, offset bruto, mediana da janela e offset da âncora em uso, mais as marcas `restart` e `reanchor`.
   - **Resumo:** número de sincronias, mediana, p5, p95 e faixa do offset bruto, reinícios e reancoragens.
   - Sem a variável, nada muda. Teste: `anchor_report_counts_restarts_and_reanchors`.
+- 2026-12-06 — T-022-22 em review (Agente 4, `agent-4/game-v6`).
+  - **Defeito corrigido** (`game::party_standings`): a Festa somava as notas em f32, e a soma dependia da ordem das rodadas. Por exemplo, 50 + 52,2 + 52,6 = 154,79999, mas 52,6 + 52,2 + 50 = 154,8. Assim, um empate exato era decidido por ruído de arredondamento, e não pelo total e pela ordem de cadastro. Agora soma e média são exatas, em décimos inteiros. Teste: `exact_ties_do_not_depend_on_the_order_of_the_rounds`, que falha no código antigo.
+  - **Conferido, sem defeito:**
+    - Duelo e placar da noite já comparam em décimos;
+    - rodadas da Festa e do Duelo só se completam com uma execução competitiva, e o treino nunca entra nem substitui a nota competitiva da rodada;
+    - o Duelo com v5 de um lado e v6 do outro fica sem vencedor (incompatível);
+    - a Festa soma as duas versões e o placar da noite mistura as duas, como diz o CHANGELOG.
+  - **Testes novos:** `duel_across_algorithm_versions_is_incompatible` e `training_runs_and_games_across_the_update`.
