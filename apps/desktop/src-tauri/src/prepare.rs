@@ -1,7 +1,6 @@
 //! Song preparation for the queue (SPEC-016 R3/R4, contracts.md §2.7): vocal separation,
 //! transcription, instrumental and clip alignment on in-memory PCM (44.1 kHz). No network,
 //! no database: `jobs.rs` downloads, decodes, stores, applies the thresholds and remuxes.
-// Used by the job worker (jobs.rs, Agent 1), which lands after this module.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,13 +43,11 @@ pub enum Prepared {
 
 /// SPEC-016 R4: below this the clip does not match the karaoke.
 const MIN_CLIP_CONFIDENCE: f32 = 0.5;
-/// `reference::set_offset` accepts ±10 s.
-const MAX_CLIP_OFFSET_MS: i32 = 10_000;
 
 /// Whether a clip's alignment to the karaoke is usable, for the reference (job) and the guide
 /// vocal alike. NaN confidence never matches.
 pub fn clip_matches(confidence: f32, offset_ms: i32) -> bool {
-    confidence >= MIN_CLIP_CONFIDENCE && offset_ms.abs() <= MAX_CLIP_OFFSET_MS
+    confidence >= MIN_CLIP_CONFIDENCE && offset_ms.abs() <= crate::reference::MAX_OFFSET_MS
 }
 
 #[derive(Debug, Clone, PartialEq)]
