@@ -51,8 +51,12 @@ pub fn run() {
     let updater = updater_pubkey(&context).is_some();
     let mut builder = tauri::Builder::default()
         .plugin(
+            // The plugin's default (40 KB, KeepOne) deletes the whole log at each rotation:
+            // a night's history was gone in minutes. Now at most 1 MB + 3 rotated files.
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
+                .max_file_size(1_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(3))
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
