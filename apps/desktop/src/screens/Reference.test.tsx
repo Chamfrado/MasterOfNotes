@@ -15,6 +15,7 @@ vi.mock("../lib/ipc", () => ({
   listMidiTracks: vi.fn(),
   importReference: vi.fn(),
   setReferenceOffset: vi.fn(),
+  setReferenceNotes: vi.fn(),
   setReferenceStatus: vi.fn(),
   startPerformance: vi.fn(),
   syncPerformance: vi.fn(),
@@ -567,3 +568,71 @@ describe("Reference → voz guia (SPEC-020 R6)", () => {
     expect(ipc.getGuideVocal).not.toHaveBeenCalled();
   });
 });
+
+describe("Apagar notas de um trecho (T-022-30)", () => {
+  // Middles on the video (offset 0): 1.25 s, 2.25 s, 3.25 s, 4.25 s.
+  const four = [1000, 2000, 3000, 4000].map((startMs, i) => ({ startMs, durMs: 500, midi: 60 + i, lyric: null }));
+  const at = (seconds: number) => {
+    const v = screen.getByLabelText("Vídeo de Aquarela") as HTMLVideoElement;
+    Object.defineProperty(v, "currentTime", { value: seconds, configurable: true, writable: true });
+  };
+  const markStretch = async (from: number, to: number) => {
+    at(from);
+    await userEvent.click(screen.getByRole("button", { name: "Marcar início" }));
+    at(to);
+    await userEvent.click(screen.getByRole("button", { name: "Marcar fim" }));
+  };
+
+  it("marks a stretch on the video's clock, says how many notes go, deletes them pending, and undoes", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ notes: four }));
+    renderRef();
+    await screen.findByRole("heading", { name: "Apagar notas de um trecho" });
+    expect(screen.getByRole("button", { name: "Apagar notas deste trecho" })).toBeDisabled(); // nothing marked
+    await markStretch(1.8, 3.6);
+    expect(screen.getByText("Início 0:01 · fim 0:03")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Apagar notas deste trecho" }));
+    const dialog = screen.getByRole("dialog", { name: "Apagar 2 notas entre 0:01 e 0:03?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Apagar" }));
+    expect(screen.getByText(/2 notas apagadas, ainda não\s+salvas\. Sobram 2\./)).toBeInTheDocument();
+    // Fewer than 3 left: neither save nor validate, and it says why.
+    expect(screen.getByText(/precisa de pelo menos 3 notas/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar notas" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Validar alinhamento" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.queryByText(/notas apagadas/)).toBeNull();
+    expect(ipc.setReferenceNotes).not.toHaveBeenCalled(); // nothing reached Rust
+  });
+
+  it("a stretch with no note says so; saving sends the remaining notes and the delay is untouched", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ notes: four, offsetMs: 0 }));
+    vi.mocked(ipc.setReferenceNotes).mockImplementation((_id, notes) => Promise.resolve(ref({ notes, revision: 2 })));
+    renderRef();
+    await screen.findByRole("heading", { name: "Apagar notas de um trecho" });
+    await markStretch(1.4, 1.6); // no middle in it
+    expect(screen.getByText("Nenhuma nota neste trecho.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apagar notas deste trecho" })).toBeDisabled();
+    await markStretch(1.0, 1.5); // the first note only
+    await userEvent.click(screen.getByRole("button", { name: "Apagar notas deste trecho" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Apagar 1 nota entre 0:01 e 0:01?" })).getByRole("button", { name: "Apagar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Salvar notas" }));
+    expect(ipc.setReferenceNotes).toHaveBeenCalledWith(9, four.slice(1));
+    expect(ipc.setReferenceOffset).not.toHaveBeenCalled();
+    expect(await screen.findByText("Notas salvas. Confira e valide de novo.")).toBeInTheDocument();
+    expect(screen.queryByText(/notas apagadas|nota apagada/)).toBeNull();
+  });
+
+  it("validating with a pending deletion saves the notes first, then validates", async () => {
+    vi.mocked(ipc.getReference).mockResolvedValue(ref({ notes: four }));
+    vi.mocked(ipc.setReferenceNotes).mockImplementation((_id, notes) => Promise.resolve(ref({ notes, revision: 2 })));
+    vi.mocked(ipc.setReferenceStatus).mockResolvedValue(ref({ notes: four.slice(1), revision: 2, status: "validated" }));
+    renderRef();
+    await screen.findByRole("heading", { name: "Apagar notas de um trecho" });
+    await markStretch(1.0, 1.5);
+    await userEvent.click(screen.getByRole("button", { name: "Apagar notas deste trecho" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: /^Apagar 1 nota/ })).getByRole("button", { name: "Apagar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Validar alinhamento" }));
+    await vi.waitFor(() => expect(ipc.setReferenceStatus).toHaveBeenCalledWith(9, "validated"));
+    expect(vi.mocked(ipc.setReferenceNotes).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(ipc.setReferenceStatus).mock.invocationCallOrder[0]);
+  });
+});
+

@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
 import { installFakeBackend } from "./fake-backend";
 import { competitiveSettings, fullSpec, nav, settings, songs } from "./fixtures";
-import { mockTauri, useSyntheticVideo } from "./tauri-mock";
+import { ipcCalls, mockTauri, useSyntheticVideo } from "./tauri-mock";
 
 async function open(page: Page, spec = fullSpec({ get_settings: { ok: competitiveSettings } })) {
   await installFakeBackend(page, [80]);
@@ -74,5 +74,51 @@ test("UX-04/UX-06: referência vazia com três escolhas (a automática primeiro)
   await expect(card.getByText(/SHA-256/)).toBeHidden(); // inside "Detalhes técnicos"
   await expect(card.getByText("Marque o aceite no passo 3 para escolher o arquivo.")).toBeVisible();
   await expectAccessible(page, "Ajustes → Referência automática em passos");
+  expect(pageErrors).toEqual([]);
+});
+
+test("T-022-30: apagar as notas de um trecho na revisão, com confirmação e desfazer; salvar não mexe no atraso", async ({ page }) => {
+  test.setTimeout(60_000);
+  const notes = [1000, 2000, 3000, 4000, 5000].map((startMs, i) => ({ startMs, durMs: 500, midi: 60 + i, lyric: null }));
+  await installFakeBackend(page, [], { references: [{ id: 5, songId: "a1", source: "extracted", status: "experimental", revision: 1, offsetMs: 0, notes }] });
+  const { pageErrors } = await mockTauri(page, fullSpec());
+  await page.goto("/");
+  await useSyntheticVideo(page, 8_000);
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Referência de Canção da Manhã" }).click();
+  const section = page.getByRole("region", { name: "Apagar notas de um trecho" });
+  await expect(section).toBeVisible();
+  const at = (s: number) => page.getByLabel("Vídeo de Canção da Manhã").evaluate((v: HTMLVideoElement, t) => (v.currentTime = t), s);
+
+  // By keyboard: mark the start and the end at the video's current time.
+  await at(1.8);
+  await section.getByRole("button", { name: "Marcar início" }).focus();
+  await page.keyboard.press("Enter");
+  await at(3.6);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(section.getByText("Início 0:01 · fim 0:03")).toBeVisible();
+  await section.getByRole("button", { name: "Apagar notas deste trecho" }).click();
+  const dialog = page.getByRole("dialog", { name: "Apagar 2 notas entre 0:01 e 0:03?" });
+  await expect(dialog.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await expectAccessible(page, "Apagar notas de um trecho");
+  await dialog.getByRole("button", { name: "Apagar" }).click();
+  await expect(page.getByText(/2 notas apagadas, ainda não\s+salvas\. Sobram 3\./)).toBeVisible();
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(page.getByText(/notas apagadas/)).toHaveCount(0);
+
+  // Again, and save: Rust gets the 3 notes left; the delay stays; the reference stays "a conferir".
+  await at(1.8);
+  await section.getByRole("button", { name: "Marcar início" }).click();
+  await at(3.6);
+  await section.getByRole("button", { name: "Marcar fim" }).click();
+  await section.getByRole("button", { name: "Apagar notas deste trecho" }).click();
+  await page.getByRole("dialog", { name: /^Apagar 2 notas/ }).getByRole("button", { name: "Apagar" }).click();
+  await page.getByRole("button", { name: "Salvar notas" }).click();
+  await expect(page.getByText("Notas salvas. Confira e valide de novo.")).toBeVisible();
+  const [call] = await ipcCalls(page, "set_reference_notes");
+  expect((call.args as { notes: { startMs: number }[] }).notes.map((n) => n.startMs)).toEqual([1000, 4000, 5000]);
+  expect(await ipcCalls(page, "set_reference_offset")).toEqual([]);
+  await expect(page.getByText("Referência a conferir")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
