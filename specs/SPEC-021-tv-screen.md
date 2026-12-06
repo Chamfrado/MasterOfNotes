@@ -69,9 +69,9 @@ Critérios:
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
 | T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | review |
-| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | todo |
-| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | todo |
-| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | todo |
+| T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | review |
+| T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | review |
+| T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | review |
 | T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | todo |
 | T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | todo |
 
@@ -94,3 +94,20 @@ Critérios:
     - fechar o `main` fecha a TV e encerra o app;
     - a TV não tomou o teclado.
     - Não exercitado: "o `main` com foco continua com foco". O app de teste começa sem foco (trava de foreground do Windows), e precisa de clique humano.
+- 2026-12-05 — T-021-02/03/04 (Agente 4), entregues para revisão:
+  - **T-021-02:**
+    - `queue://changed` depois de todo `finish_performance` gravado;
+    - `lan://changed` sai de `lan.rs`: ao ligar (`start_on`) e ao regenerar, com `LanInfo`; ao desligar (`Drop` do servidor), com `null`;
+    - teste: `server_changes_emit_lan_changed`.
+  - **T-021-03:**
+    - `src/player/roll.ts`: `rollLayout`, `rollRange`, `rollY`, `rollX` e as constantes, que saíram do `Reference.tsx`;
+    - `NoteLane`: canvas por rAF; os ticks são lidos de uma ref; a nota cantada é um rastro de 2 s;
+    - `LyricsLine`: a linha atual e a próxima; só re-renderiza quando a linha muda;
+    - sobreposição: `full` mostra as duas, `compact` só a letra, `hidden` nenhuma;
+    - o encaixe no Stage (Player e TV) fica com o Agente 3, combinado com ele, porque ele refatora o `Player.tsx`.
+  - **T-021-04:**
+    - `mockTauri(page, spec, { label })`;
+    - `plugin:event|listen/unlisten/emit/emit_to` no mock, com o filtro de alvo do Tauri: um `listen` sem alvo ouve todo `emit_to`;
+    - as páginas do mesmo contexto trocam eventos por `BroadcastChannel`;
+    - `window.__E2E_EMIT__` = `app.emit` do Rust (o fake usa);
+    - teste: `e2e/two-windows.e2e.ts`.

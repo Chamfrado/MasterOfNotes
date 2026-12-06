@@ -25,33 +25,79 @@ declare global {
     /** Stateful handlers (e2e/fake-backend.ts); they win over the static spec. Throw (or return a rejected
      * promise with) an AppError to reject; a promise result is awaited (long jobs with progress). */
     __E2E_HANDLERS__?: Record<string, (args: Record<string, unknown>, options?: InvokeOptions) => unknown>;
+    /** A Rust-side `app.emit` (e.g. `queue://changed` from the fake): reaches every page of the context. */
+    __E2E_EMIT__?: (event: string, payload?: unknown) => void;
   }
+}
+
+/** Tauri's `EventTarget` as the JS API sends it (`{ kind: "Any" }`, `{ kind: "AnyLabel", label }`, …). */
+interface EventTarget {
+  kind: string;
+  label?: string;
+}
+interface Emitted {
+  event: string;
+  payload: unknown;
+  /** emit_to only; absent = global emit. */
+  target?: EventTarget;
+}
+
+export interface MockOptions {
+  /** Window label of this page (`getCurrentWindow().label`); "tv" for the TV window (SPEC-021). Default "main". */
+  label?: string;
 }
 
 /** Every <video src> resolves here; specs decide what the "file" returns. */
 const ASSET_ORIGIN = "http://asset.localhost";
 
-export async function mockTauri(page: Page, spec: MockSpec): Promise<{ pageErrors: string[] }> {
+/** Events (`emit`, `emitTo`, the fake's Rust-side emits) travel between the pages of one browser context
+ * over a BroadcastChannel, so two pages mocked with different labels behave as the app's two windows. */
+export async function mockTauri(page: Page, spec: MockSpec, { label = "main" }: MockOptions = {}): Promise<{ pageErrors: string[] }> {
   const pageErrors: string[] = [];
   page.on("pageerror", (e) => pageErrors.push(e.message));
   // Offline by default: no asset request leaves the test.
   await page.route(`${ASSET_ORIGIN}/**`, (route) => route.fulfill({ status: 404 }));
 
   await page.addInitScript(
-    ({ spec, assetOrigin }) => {
+    ({ spec, assetOrigin, label }) => {
       const calls: IpcCall[] = [];
       const callbacks = new Map<number, (data: unknown) => void>();
       let nextId = 1;
 
+      // Event plugin, as tauri's emit_to filter: a listener on `Any` (the default of `listen`) hears every
+      // emit, emit_to included; a labelled listener hears global emits and emit_to its label.
+      const listeners = new Map<number, { event: string; target: EventTarget }>();
+      const bus = new BroadcastChannel("e2e-tauri-events");
+      const deliver = ({ event, payload, target }: Emitted) => {
+        for (const [id, l] of listeners)
+          if (l.event === event && (!target || l.target.kind === "Any" || l.target.label === target.label))
+            callbacks.get(id)?.({ event, id, payload });
+      };
+      bus.onmessage = (e: MessageEvent<Emitted>) => deliver(e.data);
+      const emit = (e: Emitted) => {
+        bus.postMessage(e); // the other pages (a channel never hears itself)
+        setTimeout(() => deliver(e)); // this page, after the invoke resolves, like the real IPC
+        return null;
+      };
+      const events: Record<string, (args: Record<string, unknown>) => unknown> = {
+        "plugin:event|listen": ({ event, target, handler }) => {
+          listeners.set(Number(handler), { event: String(event), target: (target as EventTarget | undefined) ?? { kind: "Any" } });
+          return Number(handler);
+        },
+        "plugin:event|unlisten": ({ eventId }) => void listeners.delete(Number(eventId)),
+        "plugin:event|emit": ({ event, payload }) => emit({ event: String(event), payload }),
+        "plugin:event|emit_to": ({ event, payload, target }) => emit({ event: String(event), payload, target: target as EventTarget }),
+      };
+
       // Plugin commands the shell needs; a spec entry overrides them.
       const builtins: Record<string, unknown> = {
-        "plugin:event|listen": 0,
-        "plugin:event|unlisten": null,
         "plugin:window|set_fullscreen": null,
         "plugin:window|is_fullscreen": false,
       };
 
       const reply = (cmd: string, args: unknown, options?: InvokeOptions): Promise<unknown> => {
+        const ev = events[cmd];
+        if (ev && window.__E2E_SPEC__?.[cmd] === undefined) return Promise.resolve(ev((args ?? {}) as Record<string, unknown>));
         const handler = window.__E2E_HANDLERS__?.[cmd];
         if (handler) {
           try {
@@ -72,8 +118,9 @@ export async function mockTauri(page: Page, spec: MockSpec): Promise<{ pageError
       Object.assign(window, {
         __E2E_CALLS__: calls,
         __E2E_SPEC__: spec,
+        __E2E_EMIT__: (event: string, payload: unknown = null) => emit({ event, payload }),
         __TAURI_INTERNALS__: {
-          metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
+          metadata: { currentWindow: { label }, currentWebview: { windowLabel: label, label } },
           invoke: (cmd: string, args: unknown, options?: InvokeOptions) => {
             calls.push({ cmd, args, options });
             return reply(cmd, args, options);
@@ -90,10 +137,15 @@ export async function mockTauri(page: Page, spec: MockSpec): Promise<{ pageError
           runCallback: (id: number, data: unknown) => callbacks.get(id)?.(data),
           convertFileSrc: (path: string) => window.__E2E_VIDEO_URL__ ?? `${assetOrigin}/${encodeURIComponent(path)}`,
         },
-        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: (_event: string, id: number) => unregisterCallback(id) },
+        __TAURI_EVENT_PLUGIN_INTERNALS__: {
+          unregisterListener: (_event: string, id: number) => {
+            listeners.delete(id);
+            unregisterCallback(id);
+          },
+        },
       });
     },
-    { spec, assetOrigin: ASSET_ORIGIN },
+    { spec, assetOrigin: ASSET_ORIGIN, label },
   );
   return { pageErrors };
 }

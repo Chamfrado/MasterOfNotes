@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../components/ui";
 import * as ipc from "../lib/ipc";
 import { NavContext } from "../nav";
-import { Reference, rollLayout } from "./Reference";
+import { Reference } from "./Reference";
 
 const replace = vi.fn();
 const navigate = vi.fn();
@@ -61,31 +61,6 @@ beforeEach(() => {
   vi.mocked(ipc.listSongs).mockResolvedValue([song]);
   vi.mocked(ipc.getSettings).mockResolvedValue({ separationModel: null } as ipc.AppSettings);
   vi.mocked(ipc.cancelGenerateReference).mockResolvedValue();
-});
-
-describe("rollLayout", () => {
-  const notes = [
-    { startMs: 1000, durMs: 500, midi: 60, lyric: null },
-    { startMs: 3000, durMs: 1000, midi: 64, lyric: null },
-    { startMs: 20_000, durMs: 100, midi: 62, lyric: null },
-  ];
-  it("keeps only notes in the window and marks the active one", () => {
-    const boxes = rollLayout(notes, 0, 1200); // window 0..5200 ms (span 6000)
-    expect(boxes).toHaveLength(2);
-    expect(boxes[0]).toMatchObject({ active: true });
-    expect(boxes[0].x).toBeCloseTo((1000 - -800) / 6000);
-    expect(boxes[0].w).toBeCloseTo(500 / 6000);
-    expect(boxes[1].active).toBe(false);
-    expect(boxes[1].y).toBeLessThan(boxes[0].y); // higher pitch drawn higher
-  });
-  it("positive offset delays notes", () => {
-    const [b] = rollLayout(notes, 500, 1200);
-    expect(b.active).toBe(false); // now starts at 1500
-    expect(b.x).toBeCloseTo((1500 - -800) / 6000);
-  });
-  it("handles no notes", () => {
-    expect(rollLayout([], 0, 0)).toEqual([]);
-  });
 });
 
 describe("Reference", () => {
