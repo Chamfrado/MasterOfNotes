@@ -763,6 +763,19 @@ fn has_validated_reference(conn: &Connection, song_id: &str) -> AppResult<bool> 
     )?)
 }
 
+/// A song already in the library keeps its reference on a re-run (resume, retry) when it was
+/// validated (QA M2) or, with no clip to align, when it has one at all: the job was cut after
+/// storing it (lyrics, guide), and the file of a song that had a voice is its instrumental,
+/// which separated again gives "karaokê (sem voz)" or a junk guide.
+fn reference_kept(conn: &Connection, song_id: &str, with_clip: bool) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM melody_references
+         WHERE song_id = ?1 AND active = 1 AND (status = 'validated' OR NOT ?2))",
+        (song_id, with_clip),
+        |r| r.get(0),
+    )?)
+}
+
 fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
     left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
 }
@@ -918,16 +931,11 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
         let song = library::get_song(&lock(ctx.db), id).ok()?;
         (song.available && Path::new(&song.path).is_file()).then_some(song)
     });
-    if let Some(song) = &song {
-        let validated = has_validated_reference(&lock(ctx.db), &song.id)?;
-        if validated {
-            log::info!(
-                "job {}: song {} keeps its validated reference",
-                job.id,
-                song.id
-            );
-            return Ok(done(JobStatus::Ready, None));
-        }
+    if let Some(song) = &song
+        && reference_kept(&lock(ctx.db), &song.id, job.original_url.is_some())?
+    {
+        log::info!("job {}: song {} keeps its reference", job.id, song.id);
+        return Ok(done(JobStatus::Ready, None));
     }
 
     let (song, karaoke) = match (song, model.as_ref()) {
@@ -1521,6 +1529,33 @@ mod tests {
         reference("experimental", true); // the validated one is now inactive
         assert!(!has_validated_reference(&conn, "s1").unwrap());
         assert!(!has_validated_reference(&conn, "other").unwrap());
+    }
+
+    #[test]
+    fn rerun_without_a_clip_keeps_any_reference() {
+        let (_d, conn) = db();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        // No reference yet (kept as is earlier, without a model): prepared on the re-run.
+        assert!(!reference_kept(&conn, "s1", false).unwrap());
+        assert!(!reference_kept(&conn, "s1", true).unwrap());
+        conn.execute(
+            "INSERT INTO melody_references (song_id, source, format_version, status, notes_json, active, created_ms, updated_ms)
+             VALUES ('s1', 'extracted', 1, 'experimental', '[]', 1, 0, 0)",
+            [],
+        )
+        .unwrap();
+        // Cut during the lyrics after the reference was stored: kept, not separated again.
+        assert!(reference_kept(&conn, "s1", false).unwrap());
+        // A clip chosen for alignment replaces an experimental reference.
+        assert!(!reference_kept(&conn, "s1", true).unwrap());
+        conn.execute("UPDATE melody_references SET status = 'validated'", [])
+            .unwrap();
+        assert!(reference_kept(&conn, "s1", true).unwrap());
     }
 
     fn notes(n: u32) -> Vec<Note> {
