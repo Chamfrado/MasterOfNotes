@@ -14,7 +14,7 @@ Clique em **Fila** no menu do topo. A tela mostra a fila, o formulário **Adicio
 
 ### Adicionar à fila
 
-1. Em **Quem vai cantar**, digite o nome (até 40 letras). Se a pessoa já cantou antes no app, o nome é reconhecido e as notas dela ficam juntas. Maiúsculas e minúsculas não fazem diferença, nem com acento: **Érica** e **ÉRICA** são a mesma pessoa no placar. Nomes com caracteres invisíveis ou de controle (às vezes colados sem querer de outro app) são recusados: *"O nome tem caracteres não permitidos."*
+1. Em **Quem vai cantar**, digite o nome (até 40 caracteres). Se a pessoa já cantou antes no app, o nome é reconhecido e as notas dela ficam juntas. Maiúsculas e minúsculas não fazem diferença, nem com acento: **Érica** e **ÉRICA** são a mesma pessoa no placar. Nomes com caracteres invisíveis ou de controle (às vezes colados sem querer de outro app) são recusados: *"O nome tem caracteres não permitidos."*
 2. Em **De onde vem a música**, escolha:
    - **Da biblioteca**: digite em **Buscar na biblioteca** (título, artista ou arquivo) e clique em **Adicionar** na música.
    - **Do YouTube**: use **Buscar no YouTube ou colar um link** e clique em **Adicionar** no resultado. O vídeo entra na fila na hora e é preparado em segundo plano (veja [Músicas do YouTube](15-musicas-do-youtube.md)). Se o resultado parece karaokê, o app pede o clipe oficial; para pular, clique em **Adicionar sem o clipe (escolher depois)**.
@@ -28,7 +28,7 @@ Cada pedido mostra quem canta, a música e um selo com a situação:
 
 | Selo | O que significa | O que fazer |
 |---|---|---|
-| **Na fila de preparo** | Vídeo do YouTube esperando a vez de ser preparado. O app prepara uma música por vez. | Esperar. |
+| **Esperando o preparo** | Vídeo do YouTube esperando a vez de ser preparado. O app prepara uma música por vez. | Esperar. |
 | **Baixando** / **Preparando** | O app está baixando o vídeo ou criando a referência. Ao lado, a etapa e a porcentagem (*baixando*, *separando a voz*, *escrevendo as notas*…). | Esperar. A música só pode ser tocada quando o preparo termina. |
 | **Pronta** | Pode tocar, com nota. | **Cantar**. |
 | **Pronta, sem nota (treino)** | Pode tocar, mas a música não tem [referência melódica](05-referencia-melodica.md): canta-se só por diversão. | **Cantar** mesmo assim, ou dar uma referência à música. |
@@ -96,6 +96,8 @@ Os convidados podem ver a fila e pedir músicas pelo navegador do celular, lendo
 3. **O celular e o computador precisam estar no mesmo Wi-Fi.** O cartão lembra disso: *"O celular e este computador precisam estar no mesmo Wi-Fi."*
 4. No celular, abra a câmera e aponte para o QR code, ou digite o endereço no navegador. Abre a página **Fila do karaokê**.
 
+O mesmo QR code aparece na [tela da TV](19-tela-da-tv.md), entre as músicas. Quem fechar a página no celular precisa escanear de novo: aberta sem o código, ela diz *"Escaneie o QR code na tela Fila do computador ou na TV, entre as músicas. Se você fechou esta página, é só escanear de novo."*
+
 O acesso vem **desligado** e não liga sozinho quando o app abre: ligue a cada festa.
 
 ![Cartão Celular ligado: o QR code de exemplo, "Ou digite no navegador do celular:" com um endereço de exemplo, o aviso "O celular e este computador precisam estar no mesmo Wi-Fi." e os botões Gerar novo código e Desligar.](media/celular-qr.png)
@@ -118,11 +120,16 @@ Assim, o celular só consegue falar com o app na rede de casa, nunca numa rede p
 
 Na página **Fila do karaokê**, os convidados podem:
 
-- **ver a fila**: quem está **Cantando agora**, e cada pedido com a posição, quem canta, a música e a situação (os mesmos selos do computador). A página se atualiza sozinha a cada 2 segundos;
-- **pedir uma música** em **Adicionar música**: digitar em **Quem vai cantar**, escolher **Da biblioteca** ou **Do YouTube** (buscar ou colar um link) e tocar em **Adicionar**. Aparece *"Pronto! <nome> entrou na fila."* O celular lembra o nome para o próximo pedido;
+- **ver a fila**: quem está **Cantando agora**, e cada pedido com a posição, quem canta, a música e a situação (os [mesmos selos do computador](#o-que-cada-situação-significa)). A página se atualiza sozinha a cada 2 segundos;
+- **achar a própria vez**: depois do primeiro pedido, o celular lembra o nome e mostra no alto da página onde a pessoa está: *"<nome>: a sua próxima música é a 3ª da fila; faltam 2 músicas antes."*, *"<nome>: a sua música é a próxima."* ou *"É a sua vez, <nome>!"*. Na lista, os pedidos dela vêm com **(você)**;
+- **pedir uma música** em **Adicionar música**: digitar em **Quem vai cantar**, escolher **Da biblioteca** ou **Do YouTube** (buscar ou colar um link) e tocar em **Adicionar**. A resposta aparece num aviso que some sozinho: *"Pronto! <nome> entrou na fila, na 4ª posição."* O celular lembra o nome para o próximo pedido;
 - **escolher o clipe oficial** de um karaokê: na hora de pedir (ou **Adicionar sem o clipe**) ou depois, com **Escolher clipe oficial** num pedido marcado **Precisa do clipe oficial**.
 
-O celular **não pode** remover nem reordenar pedidos, tocar músicas, mudar ajustes nem ver arquivos do computador. Isso fica só no computador.
+O celular **não pode** remover nem reordenar pedidos, tocar músicas, mudar ajustes nem ver arquivos do computador. Isso fica só no computador. Um pedido que **Falhou** também só se resolve lá, e o celular diz *"Peça a quem está no computador."*
+
+As janelas da página (como a do clipe oficial) têm um **✕** no alto para fechar, útil quando a janela não cabe inteira na tela do celular.
+
+**Se o celular perder a conexão** (saiu do Wi-Fi, o computador dormiu, o app fechou ou o acesso foi desligado), a página mostra *"Não foi possível falar com o computador. Confira se o celular está no mesmo Wi-Fi e se o app está aberto."* e avisa de quando é a fila na tela (*"A fila abaixo é de 30 segundos atrás."*). Enquanto isso, o formulário fica desativado. Veja [O celular não abre a página da fila](13-problemas-e-faq.md#o-celular-não-abre-a-página-da-fila).
 
 Se as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas) não estiverem instaladas no computador, a página avisa *"A busca no YouTube não está disponível: as ferramentas não estão instaladas no computador. Cole um link do YouTube ou escolha da biblioteca."*, e o campo vira **Colar um link do YouTube**.
 
@@ -132,12 +139,12 @@ Se as [ferramentas do YouTube](15-musicas-do-youtube.md#instalar-as-ferramentas)
 
 ### Limites
 
-Para ninguém encher a fila sem querer (ou de propósito), cada celular pode fazer até **20 pedidos por minuto** e **10 buscas no YouTube por minuto**. Passou disso, a página mostra *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Os pedidos seguem os mesmos limites da fila: nome de até 40 letras e até 100 pedidos esperando.
+Para ninguém encher a fila sem querer (ou de propósito), cada celular pode fazer até **20 pedidos por minuto** e **10 buscas no YouTube por minuto**. Escolher o clipe oficial conta como pedido, e as sugestões de clipe contam como busca. Passou disso, a página mostra *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Os pedidos seguem os mesmos limites da fila: nome de até 40 caracteres (um nome com símbolos estranhos é recusado: *"O nome tem caracteres não permitidos."*) e até 100 pedidos esperando.
 
 ### Gerar novo código e desligar
 
-- **Gerar novo código** troca o QR code (*"Novo código gerado. Os celulares precisam escanear de novo."*). Quem entrou com o código antigo vê no celular *"Este código não vale mais. Escaneie de novo o QR code da tela Fila do computador."* Use se alguém de fora da festa fotografou o QR, ou para tirar todos os celulares de uma vez.
-- **Desligar** fecha a porta para os celulares (*"Acesso pelo celular desligado."*). A página no celular mostra *"O acesso pelo celular foi desligado no computador."*
+- **Gerar novo código** troca o QR code (*"Novo código gerado. Os celulares precisam escanear de novo."*). Quem entrou com o código antigo vê no celular *"Este código não vale mais. Escaneie o QR code na tela Fila do computador ou na TV, entre as músicas. Se você fechou esta página, é só escanear de novo."* Use se alguém de fora da festa fotografou o QR, ou para tirar todos os celulares de uma vez.
+- **Desligar** fecha a porta para os celulares (*"Acesso pelo celular desligado."*). A página no celular mostra *"Não foi possível falar com o computador. Confira se o celular está no mesmo Wi-Fi e se o app está aberto."* (a mesma mensagem de quando o celular perde a conexão, porque de lá não dá para saber a diferença).
 - O código também muda toda vez que você liga o acesso de novo.
 
 ### Segurança, em resumo

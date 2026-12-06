@@ -318,9 +318,9 @@ Confira, nesta ordem:
 
 Abra a **Segurança do Windows**, entre em **Firewall e proteção de rede** e escolha a opção de **permitir um aplicativo pelo firewall**. Libere a edição das configurações, encontre o Master Of Notes na lista e deixe marcada só a coluna de redes **privadas**, desmarcando a de redes **públicas**. Os nomes exatos variam um pouco conforme a versão do Windows.
 
-### O celular mostra "Escaneie o QR code da Fila no computador, ou da TV, para entrar."
+### O celular mostra "Escaneie o QR code na tela Fila do computador ou na TV, entre as músicas."
 
-A página foi aberta sem o código de acesso (por exemplo, pelo endereço digitado sem o final, ou por um favorito antigo). Leia o QR code do cartão **Celular** da Fila (ou o da tela da TV, entre as músicas), ou digite o endereço completo que aparece embaixo dele.
+A mensagem termina com *"Se você fechou esta página, é só escanear de novo."* A página foi aberta sem o código de acesso: ela foi fechada e aberta de novo, ou o endereço foi digitado sem o final, ou veio de um favorito antigo. Leia o QR code do cartão **Celular** da Fila (ou o da tela da TV, entre as músicas), ou digite o endereço completo que aparece embaixo dele.
 
 ### "Nenhuma rede local encontrada. Conecte o computador ao mesmo Wi-Fi dos celulares."
 
@@ -332,15 +332,15 @@ O acesso pelo celular usa uma dessas portas, e outros programas estão usando to
 
 ### O celular mostra "Este código não vale mais"
 
-A mensagem completa é *"Este código não vale mais. Escaneie de novo o QR code da tela Fila do computador."* Alguém clicou em **Gerar novo código**, ou o acesso foi desligado e ligado de novo (o código muda a cada vez). Escaneie o QR code que está na tela agora.
+A mensagem completa é *"Este código não vale mais. Escaneie o QR code na tela Fila do computador ou na TV, entre as músicas. Se você fechou esta página, é só escanear de novo."* Alguém clicou em **Gerar novo código**, ou o acesso foi desligado e ligado de novo (o código muda a cada vez). Escaneie o QR code que está na tela agora.
 
-### O celular mostra "O acesso pelo celular foi desligado no computador."
+### O celular mostra "Não foi possível falar com o computador."
 
-O celular não conseguiu falar com o computador. Normalmente alguém clicou em **Desligar** ou fechou o app: ligue de novo e escaneie o QR code novo. Se o acesso está ligado, o celular pode ter saído do Wi-Fi da casa (veja [O celular não abre a página da fila](#o-celular-não-abre-a-página-da-fila)).
+A mensagem completa é *"Não foi possível falar com o computador. Confira se o celular está no mesmo Wi-Fi e se o app está aberto."* O celular não teve resposta: saiu do Wi-Fi, o computador dormiu, o app fechou ou alguém clicou em **Desligar**. A página avisa de quando é a fila na tela e desativa o formulário até voltar. Se o acesso foi desligado ou o app fechou, ligue de novo e escaneie o QR code novo. Se o acesso está ligado, o celular pode ter saído do Wi-Fi da casa (veja [O celular não abre a página da fila](#o-celular-não-abre-a-página-da-fila)).
 
 ### O celular diz que passei do limite
 
-A mensagem é *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Cada celular pode fazer até 20 pedidos e 10 buscas no YouTube por minuto.
+A mensagem é *"Muitos pedidos em pouco tempo. Espere um minuto e tente de novo."* Cada celular pode fazer até 20 pedidos e 10 buscas no YouTube por minuto. Escolher o clipe oficial conta como pedido, e as sugestões de clipe contam como busca.
 
 ## Pontuação pela letra
 
