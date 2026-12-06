@@ -918,16 +918,13 @@ impl Session {
         let reason = if !self.started_competitive {
             None
         } else if self.seeked {
-            Some(
-                "A música foi avançada ou voltada durante a performance. Esta performance conta como treino."
-                    .to_owned(),
-            )
+            Some("Você avançou ou voltou a música: esta apresentação conta como treino.".to_owned())
         } else if self.guided {
             Some(REASON_GUIDE.to_owned())
         } else if gappy {
             let pct = format!("{:.1}", missing_ratio * 100.0).replace('.', ",");
             Some(format!(
-                "O áudio do microfone teve falhas ({pct}% do áudio não chegou). Esta performance conta como treino."
+                "O áudio do microfone teve falhas ({pct}% do áudio não chegou): esta apresentação conta como treino."
             ))
         } else {
             None
@@ -1342,7 +1339,7 @@ mod tests {
         assert!(!sum.competitive);
         assert!(
             sum.reason
-                .is_some_and(|m| m.contains("avançada ou voltada"))
+                .is_some_and(|m| m.contains("avançou ou voltou a música"))
         );
         assert_eq!((r.notes_total, r.notes_hit), (2, 2));
         assert!(r.score >= 99.0, "{r:?}");
@@ -1506,7 +1503,7 @@ mod tests {
         assert_eq!(
             bad.reason.as_deref(),
             Some(
-                "O áudio do microfone teve falhas (8,3% do áudio não chegou). Esta performance conta como treino."
+                "O áudio do microfone teve falhas (8,3% do áudio não chegou): esta apresentação conta como treino."
             )
         );
         // A run that was never competitive keeps the start reason (none here).
@@ -1542,7 +1539,7 @@ mod tests {
         let sum = s.summary(96_000);
         assert!(
             sum.reason
-                .is_some_and(|m| m.contains("avançada ou voltada"))
+                .is_some_and(|m| m.contains("avançou ou voltou a música"))
         );
         assert!(sum.lyrics_reason.is_none());
         // Never competitive from the start: the start reason covers it (none here).
