@@ -119,3 +119,4 @@ Critérios:
   - **`clip_mismatch`:** o cartão mostra a mensagem do Rust sem o botão de instalar (caso no Vitest).
   - **Q10:** o preparo é cancelado quando a TV começa a cantar (ver SPEC-021).
 - 2026-12-06 — Coordenador: integrado e **publicado na v0.4.0** (tag 45970a2). Todas as tarefas `done`.
+- 2026-12-06 — T-022-20 (Agente 2): voz guia gravada de voz real separada (acapellas CC + acompanhamento sintético, 13,9 min), AAC → decodificação do ffmpeg: 0,00 ms contra a voz original em todas as janelas de 10 s (meta 30 ms); a separação também 0,00 ms. Teste ignorado `guide::tests::real_separated_voice_stays_in_sync`. Limite conhecido: o modelo de separação trata instrumento com vibrato de voz como voz (notas falsas na referência gerada); aviso no guia (caps. 05 e 13).
