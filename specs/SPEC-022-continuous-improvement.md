@@ -267,3 +267,14 @@ Vale para a UI, as mensagens do Rust e o guia:
      - Limite: depende de o notify relatar o erro quando o volume some. Um disco que sai e volta dentro de um mesmo tick sem erro continua sem detecção.
   3. **WARNING acima do ERROR:** um "nsig extraction failed" acima de um ERROR de conexão virava "atualize o yt-dlp". Agora decide a última linha `ERROR:`, e o tail inteiro é o reserva.
   - O E2E real do rearm foi repetido (build `e2etest`): 7/7.
+- 2026-12-06, Agente 1: T-022-35 em `review` (`agent-1/single-instance`).
+  - **Experimento com duas cópias do build `e2etest`:** a instância A "baixando" um job sintético (linha `downloading` + `.part` em `downloads/<id>`); depois a B abre.
+  - **Dano real:**
+    - o `resume` da B voltou o job da A para waiting e apagou o `downloads/` da A;
+    - o worker da B rodou o job de novo (falhou só por não haver ferramentas na instalação de teste);
+    - as duas ficaram abertas.
+  - **Sem dano:** servidor da rede local (a 2ª pegaria a próxima porta de 41420–41429; não foi ligado no teste) e microfone (modo compartilhado). O watcher também não faz estrago: os dois escaneariam o mesmo banco, com upsert por id. Mesmo assim, só uma instância evita a confusão.
+  - **Correção:** o plugin oficial `tauri-plugin-single-instance`, registrado como primeiro plugin. A 2ª execução foca a janela principal da 1ª e sai antes do setup.
+    - Mesmo experimento depois: a B sai com código 0, o job continua `downloading` e o temporário continua lá.
+    - No Cargo.lock entrou só o crate do plugin.
+    - A trava vale por identifier: o build `e2etest` e o app instalado do proprietário não se enxergam.
