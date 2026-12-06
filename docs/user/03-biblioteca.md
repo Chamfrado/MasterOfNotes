@@ -39,6 +39,7 @@ Se um vídeo não tocar, ele ganha o selo **Formato incompatível**, o botão **
 
 ## A lista de músicas
 
+<!-- Recapturar media/biblioteca-grade.png: o selo "Referência experimental" agora é "Referência a conferir" (T-022-05, UX-05). -->
 ![Biblioteca em grade: cada cartão mostra título, artista, selos (situação da referência, formato, duração) e os botões Cantar, Referência e Editar.](media/biblioteca-grade.png)
 
 Cada música mostra:
@@ -49,9 +50,10 @@ Cada música mostra:
   | Selo | Significa |
   |---|---|
   | **Sem referência** | Ainda não tem a melodia. Dá para cantar, mas sem nota. |
-  | **Referência experimental** | Tem a melodia, mas o alinhamento ainda não foi conferido. Apresentações viram treino. |
+  | **Processando referência** | A melodia está sendo gerada ou gravada. Apresentações viram treino. |
+  | **Referência a conferir** | Tem a melodia, mas o alinhamento ainda não foi conferido. Apresentações viram treino. |
   | **Referência validada** | Pronta para competir e entrar no ranking. |
-  | **Referência inválida** | Alguém marcou a referência como errada. Importe outra. |
+  | **Referência inválida** | Alguém marcou a referência como errada. Prepare outra. |
 
 - **Formato** (MP4, MKV…) e **duração**. A duração aparece depois que o vídeo toca pela primeira vez.
 - Botões **Cantar** (abre o player), **Referência** (abre a referência melódica) e **Editar** (muda título e artista).
@@ -86,7 +88,7 @@ Clique no título de uma música para abrir a tela dela.
 
 - **Informações**: corrija título e artista e clique em **Salvar alterações**. Abaixo, o nome do arquivo, o formato, a duração e o tamanho.
 - **Reprodução**: se o vídeo abre neste computador.
-- **Referência melódica**: a situação da referência e o botão **Importar referência** (ou **Abrir referência**, se já existir uma).
+- **Referência melódica**: a situação da referência, uma frase sobre o que fazer e o botão **Preparar referência** (sem referência ou com a referência inválida) ou **Abrir referência**. Sem referência, a frase é *"Sem a linha melódica não há pontuação. O app pode gerá-la a partir da voz do vídeo."*; com a referência inválida, *"A referência foi marcada como inválida: prepare outra."*
 - **Letra**: a letra da música, para a [pontuação pela letra](17-pontuacao-pela-letra.md#a-letra-da-música): **Buscar letra**, **Legendas do YouTube** (só músicas do YouTube), **Gerar da voz** (só músicas da biblioteca), **Colar letra** / **Editar**, ajuste de tempo e **Validar letra**.
 - **Recordes**: as 5 melhores notas da música na dificuldade atual. Em **Recorde pessoal de**, escolha um cantor para ver a melhor nota dele.
 - **Suas apresentações**: as últimas 10 vezes que alguém cantou esta música. O selo **Treino** marca as que não valeram ranking, e **Versão anterior** marca as que foram pontuadas com outra versão da referência ou do cálculo (veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior)).

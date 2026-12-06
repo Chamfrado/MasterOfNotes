@@ -59,19 +59,27 @@ Com a tela da TV aberta, todo **Cantar** do app (na Biblioteca, na tela da músi
 
 Enquanto a TV não está entre músicas (da contagem até o fim do Resultado), o notebook mostra uma **barra de controle** fixa embaixo, em qualquer tela do app. Ela mostra *Na TV:* com o nome da música, o momento (*Começando*, *Tocando*, *Pausado*, *Analisando a letra…*, *Resultado*), o tempo e o placar. Se a vez virou treino, o motivo aparece logo abaixo.
 
-![Barra de controle no notebook: "Na TV: Música de teste — Tocando 0:06 de 0:31", a pontuação 80, Pausar, Volume, Voz guia, Painel, Encerrar, Pular e Sair.](media/tv-barra.png)
+<!-- Recapturar media/tv-barra.png: os botões agora são Terminar e ver a nota, Pular (sem nota) e Sair (sem nota) (T-022-05, UX-03). -->
+![Barra de controle no notebook: "Na TV: Música de teste — Tocando 0:06 de 0:31", a pontuação 80, Pausar, Volume, Voz guia, Painel, Terminar e ver a nota, Pular (sem nota) e Sair (sem nota).](media/tv-barra.png)
 
-Os controles de **Pausar** a **Pular** só aparecem com a música tocando ou pausada:
+Os controles de **Pausar** a **Pular (sem nota)** só aparecem com a música tocando ou pausada:
 
 | Controle | O que faz |
 |---|---|
 | **Pausar** / **Continuar** | Pausa e retoma a música na TV. |
-| **Encerrar** | Termina a música agora e dá a nota. Com menos da metade da música tocada, a apresentação vira treino, como sempre. |
-| **Pular** | Descarta a música sem salvar. Na fila, marca a música como pulada e a TV conta 10 segundos para a próxima. Fora da fila, é como **Sair**. |
-| **Sair** | Descarta a música sem salvar e volta a TV para a tela entre músicas, sem contagem. Aparece em todos os momentos, menos durante *Analisando a letra…* |
+| **Terminar e ver a nota** | Termina a música agora e dá a nota. Com menos da metade da música tocada, a apresentação vira treino, como sempre. |
+| **Pular (sem nota)** | Descarta a música sem salvar. Na fila, marca a música como pulada e a TV conta 10 segundos para a próxima. Fora da fila, é como **Sair**. Pergunta antes (veja abaixo). |
+| **Sair (sem nota)** | Descarta a música sem salvar e volta a TV para a tela entre músicas, sem contagem. Pergunta antes (veja abaixo). Na contagem e no Resultado, o botão se chama só **Sair** e não pergunta. Aparece em todos os momentos, menos durante *Analisando a letra…* |
 | **Volume** e **Voz guia** | O volume do vídeo e o da [voz guia](18-voz-guia.md), na TV. **Voz guia** só aparece nas músicas que têm voz guia, e pede a mesma confirmação de treino do player (**Ligar a voz guia?**). |
 | **Painel** | Troca o modo do painel na TV (completo, compacto, oculto), como a tecla H no player. |
 | **Pular análise da letra** | Durante *Analisando a letra…*, como no [player](17-pontuacao-pela-letra.md#cantando-no-modo-letra). |
+
+Com a música tocando ou pausada, **Pular (sem nota)** e **Sair (sem nota)** pausam a música e perguntam antes, porque a apresentação se perde:
+
+- **Pular sem salvar?** *"Esta apresentação é descartada (não fica nota nem histórico) e a fila passa para a próxima música."*
+- **Sair sem salvar?** *"Esta apresentação é descartada: não fica nota nem histórico."*
+
+**Continuar cantando** fecha a pergunta e a música continua; **Pular sem salvar** ou **Sair sem salvar** confirma. Para guardar a nota antes do fim, use **Terminar e ver a nota**.
 
 Você pode navegar pelo app à vontade enquanto a TV canta: montar a fila, ver o ranking, procurar músicas.
 
