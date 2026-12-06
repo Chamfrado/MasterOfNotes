@@ -33,6 +33,7 @@ import { useNav } from "../nav";
 import { useAsync } from "../useAsync";
 import { startVideoSync, warn } from "../player/sync";
 import { GuideVocalControl } from "../components/guide";
+import { useTv } from "../tv/remote";
 import { withSongAudio } from "../songAudio";
 import { formatDuration, referenceLabel } from "./Library";
 
@@ -590,6 +591,7 @@ function SingCapture({
   onCancel: () => void;
 }) {
   const toast = useToast();
+  const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
   const video = useRef<HTMLVideoElement>(null);
   const open = useRef(false); // a Rust capture is open and must be finished or aborted
   const [state, setState] = useState<CaptureStep>({ step: "intro" });
@@ -701,12 +703,13 @@ function SingCapture({
         {recording && <MicMeter frame={frame} />}
         <GuideVocalControl video={video} song={song} />
         <div aria-live="polite">
+          {tvBusy && (state.step === "intro" || state.step === "failed") && <p className="text-sm text-warning">{tvBusy}</p>}
           {state.step === "saving" && <p className="font-semibold">Salvando as notas…</p>}
           {state.step === "failed" && <p className="text-danger">{state.reason}</p>}
         </div>
         <div className="flex flex-wrap gap-3">
           {(state.step === "intro" || state.step === "failed") && (
-            <Button variant="primary" autoFocus onClick={begin}>
+            <Button variant="primary" autoFocus disabled={!!tvBusy} onClick={begin}>
               {state.step === "failed" ? "Gravar de novo" : "Começar"}
             </Button>
           )}

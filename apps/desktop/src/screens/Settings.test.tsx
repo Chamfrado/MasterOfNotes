@@ -182,7 +182,7 @@ describe("Settings", () => {
     expect(document.documentElement.dataset.reducedMotion).toBe("on");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Reduzir movimento" }), "system");
     expect(document.documentElement.dataset.reducedMotion).toBeUndefined();
-    await userEvent.click(screen.getByRole("switch", { name: /Modo TV/ }));
+    await userEvent.click(screen.getByRole("switch", { name: /Texto grande/ }));
     expect(document.documentElement.dataset.tv).toBe("on");
     expect(ipc.updateSettings).toHaveBeenCalledWith({ tvMode: true });
   });
@@ -190,9 +190,9 @@ describe("Settings", () => {
   it("undoes TV mode on screen when Rust rejects it", async () => {
     vi.mocked(ipc.updateSettings).mockRejectedValue({ code: "invalid_setting", message: "Valor inválido." });
     wrap(<Settings />);
-    await userEvent.click(await screen.findByRole("switch", { name: /Modo TV/ }));
+    await userEvent.click(await screen.findByRole("switch", { name: /Texto grande/ }));
     expect(await screen.findByText("Valor inválido.")).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /Modo TV/ })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /Texto grande/ })).not.toBeChecked();
     expect(document.documentElement.dataset.tv).toBeUndefined();
   });
 
@@ -236,7 +236,7 @@ describe("Home update consent", () => {
     await screen.findByRole("heading", { name: "Preparação" });
     expect(screen.queryByRole("region", { name: "Atualizações automáticas" })).not.toBeInTheDocument();
     wrap(<Settings />);
-    expect(await screen.findByRole("switch", { name: /Modo TV/ })).toBeChecked();
+    expect(await screen.findByRole("switch", { name: /Texto grande/ })).toBeChecked();
   });
 });
 

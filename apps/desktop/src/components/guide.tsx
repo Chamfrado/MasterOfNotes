@@ -9,6 +9,7 @@ import {
   type Song,
 } from "../lib/ipc";
 import { useNav } from "../nav";
+import { useTv } from "../tv/remote";
 import { useGuideVocal } from "../player/guide";
 import { warn } from "../player/sync";
 import { withSongAudio } from "../songAudio";
@@ -29,10 +30,11 @@ type PrepareState = { step: "idle" } | { step: "working"; stage: Stage; fraction
 /**
  * R3: "Preparar voz guia". Library songs upload the video's audio (as "Gerar automaticamente"); YouTube songs pass no
  * token (Rust downloads the source again). Progress per stage; "Cancelar" and leaving the screen cancel.
- * `blocked`: why it can't run now (the TV is singing, SPEC-021 R8).
+ * Off while the TV is singing (SPEC-021 R8: it would compete for the CPU).
  */
-export function PrepareGuideVocal({ song, onPrepared, blocked }: { song: Song; onPrepared: (s: Song) => void; blocked?: string | null }) {
+export function PrepareGuideVocal({ song, onPrepared }: { song: Song; onPrepared: (s: Song) => void }) {
   const { navigate } = useNav();
+  const blocked = useTv().busy;
   const [state, setState] = useState<PrepareState>({ step: "idle" });
   const job = useRef<{ abort: AbortController; started: boolean } | null>(null);
 
@@ -112,7 +114,7 @@ export function PrepareGuideVocal({ song, onPrepared, blocked }: { song: Song; o
 }
 
 /** R6: "Voz guia" (local, starts at 50%) under a reference video; without a guide vocal, "Preparar voz guia". */
-export function GuideVocalControl({ video, song, blocked }: { video: RefObject<HTMLVideoElement | null>; song: Song; blocked?: string | null }) {
+export function GuideVocalControl({ video, song }: { video: RefObject<HTMLVideoElement | null>; song: Song }) {
   const [current, setCurrent] = useState(song);
   const [volume, setVolume] = useState(0.5);
   const guide = useGuideVocal(video, current, volume);
@@ -120,7 +122,7 @@ export function GuideVocalControl({ video, song, blocked }: { video: RefObject<H
     return (
       <div className="flex flex-col gap-2">
         <p className="text-sm text-muted">Ouça a voz original junto com o vídeo para ver onde o cantor entra.</p>
-        <PrepareGuideVocal song={current} onPrepared={setCurrent} blocked={blocked} />
+        <PrepareGuideVocal song={current} onPrepared={setCurrent} />
       </div>
     );
   return (
@@ -142,7 +144,7 @@ export function GuideVocalControl({ video, song, blocked }: { video: RefObject<H
 }
 
 /** Song page (R4): has one → "Apagar voz guia"; otherwise "Preparar voz guia". */
-export function GuideVocalCard({ song, onSong, blocked }: { song: Song; onSong: (s: Song) => void; blocked?: string | null }) {
+export function GuideVocalCard({ song, onSong }: { song: Song; onSong: (s: Song) => void }) {
   const toast = useToast();
   const [deleting, setDeleting] = useState(false);
   const has = song.guideOffsetMs != null;
@@ -173,7 +175,7 @@ export function GuideVocalCard({ song, onSong, blocked }: { song: Song; onSong: 
           Apagar voz guia
         </Button>
       ) : (
-        <PrepareGuideVocal song={song} onPrepared={onSong} blocked={blocked} />
+        <PrepareGuideVocal song={song} onPrepared={onSong} />
       )}
     </Card>
   );

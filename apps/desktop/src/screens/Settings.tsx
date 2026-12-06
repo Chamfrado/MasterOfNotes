@@ -31,6 +31,7 @@ import { applyReducedMotion, applyTvMode } from "../display";
 import { useNav, type Route } from "../nav";
 import { useAsync } from "../useAsync";
 import { PhoneAccess } from "./Queue";
+import { TvSettings } from "../tv/remote";
 
 type SettingsSection = NonNullable<Extract<Route, { name: "settings" }>["section"]>;
 
@@ -111,8 +112,8 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
       <Card className="flex flex-col gap-5">
         <h2 className="font-display text-2xl font-semibold">Tela e acessibilidade</h2>
         <Toggle
-          label="Modo TV"
-          hint="Textos e botões maiores, para ver de longe."
+          label="Texto grande"
+          hint="Textos e botões maiores, para ver de longe. A tela da TV usa sempre texto grande."
           checked={s.tvMode}
           onChange={(v) => patch({ tvMode: v })}
         />
@@ -157,6 +158,7 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
         focus={section === "autoReference"}
       />
       <LyricsScoring s={s} patch={patch} onModel={(m) => setS((cur) => ({ ...cur, speechModel: m }))} focus={section === "lyrics"} />
+      <TvSettings />
       <GuideVocals />
       <YoutubeTools focus={section === "youtube"} />
       <PhoneAccess />
