@@ -17,13 +17,13 @@ use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Manager};
 
-use crate::analysis::{self, AnalysisState};
+use crate::analysis::{self, AnalysisState, remove_file};
 use crate::commands::{AppState, blocking};
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, Song, lock};
 use crate::live::LiveState;
-use crate::prepare::{self, JobStage};
+use crate::prepare::{self, JobStage, mono};
 use crate::reference::Reference;
 use crate::tools::{self, ProcError};
 use crate::youtube;
@@ -61,7 +61,7 @@ fn guides_dir(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("guides"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// Song ids are hex (blake3); anything else never reaches the file system.
@@ -141,10 +141,7 @@ fn store(
     cancel: &AtomicBool,
 ) -> AppResult<()> {
     if vocals.is_empty() {
-        return Err(AppError::new(
-            "no_voice",
-            "Não encontramos uma voz clara nesta música: não há voz guia para guardar.",
-        ));
+        return Err(no_voice());
     }
     let file = file_in(dir, song_id)?;
     let tmp = file.with_extension("m4a.tmp");
@@ -246,13 +243,6 @@ pub(crate) fn follow_reference_offset(
         )?;
     }
     Ok(())
-}
-
-fn remove_file(path: &Path) -> AppResult<()> {
-    match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
-    }
 }
 
 /// Column first: never a column pointing at a missing file.
@@ -411,10 +401,6 @@ fn check(cancel: &AtomicBool) -> AppResult<()> {
     Ok(())
 }
 
-fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
-    left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
-}
-
 /// R3: "Preparar voz guia". Library songs separate the uploaded audio (`audio_token`); YouTube
 /// songs download their source again (`reference_source_url` for a karaoke + clip, else
 /// `source_url`) into `downloads/`, deleted at the end. Same slot and cancel as the reference
@@ -441,12 +427,7 @@ pub async fn prepare_guide_vocal(
         };
         let song = library::get_song(&lock(app.state::<AppState>().db()?), &song_id)?;
         let tools = tools::installed(&app)?;
-        let (model_path, model) = analysis::installed_model(&app)?.ok_or_else(|| {
-            AppError::new(
-                "model_not_installed",
-                "Instale o modelo de separação em Ajustes → Referência automática.",
-            )
-        })?;
+        let (model_path, model) = analysis::required_model(&app)?;
         let separate = |mix: &[f32]| {
             prepare::separate(
                 &model_path,
@@ -469,7 +450,7 @@ pub async fn prepare_guide_vocal(
                 let tmp = app
                     .path()
                     .app_data_dir()
-                    .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))?
+                    .map_err(crate::error::data_dir_err)?
                     .join("downloads")
                     .join(format!("guide-{}", song.id));
                 let result = (|| {
@@ -810,5 +791,98 @@ mod tests {
         let click_ms = click as f64 / 44.1 - 1000.0;
         eprintln!("ffmpeg decode: duration {err_ms:+.1} ms, click {click_ms:+.1} ms");
         assert!(click_ms.abs() <= 5.0, "click at {click_ms:+.1} ms");
+    }
+
+    /// T-022-20 (b): a real voice separated from a mix (written by song-analysis's
+    /// `real_voice` test in SA_OUT), through this module's encoder and ffmpeg's decoder, is
+    /// located every 30 s against the clean voice and against itself before the AAC.
+    /// SPEC-020 target: |error| ≤ 30 ms, drift ≤ 50 ms in 5 min.
+    #[test]
+    #[ignore = "needs ffmpeg.exe in MON_TOOLS_DIR and the stems in SA_OUT"]
+    fn real_separated_voice_stays_in_sync() {
+        let dir = PathBuf::from(std::env::var("SA_OUT").expect("SA_OUT"));
+        let read = |name: &str| -> Vec<f32> {
+            std::fs::read(dir.join(name))
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f32::from_le_bytes(*c))
+                .collect()
+        };
+        let (clean, sep) = (read("clean.f32"), read("sep_+3.f32"));
+        let ffmpeg = PathBuf::from(std::env::var("MON_TOOLS_DIR").expect("MON_TOOLS_DIR"))
+            .join("ffmpeg.exe");
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("g.m4a");
+        encode(&ffmpeg, &sep, &file, &AtomicBool::new(false)).unwrap();
+        let t = tools::Tools {
+            yt_dlp: PathBuf::new(),
+            ffmpeg,
+        };
+        let (guide, _) = tools::decode_stereo_44k(&t, &file, &AtomicBool::new(false)).unwrap();
+        let sr = SAMPLE_RATE as usize;
+        let err_ms = (guide.len() as f64 - sep.len() as f64) * 1000.0 / sr as f64;
+        // Normalised cross-correlation of a 5 s window, ±50 ms: coarse on 10-sample means,
+        // then exact within ±4 ms of the coarse peak: the decimated peak may land one pitch
+        // period off on a voice (each lag computed once).
+        let ncc = |x: &[f32], y: &[f32]| {
+            let (mut xy, mut xx, mut yy) = (0.0f64, 0.0f64, 0.0f64);
+            for (&a, &b) in x.iter().zip(y) {
+                xy += a as f64 * b as f64;
+                xx += a as f64 * a as f64;
+                yy += b as f64 * b as f64;
+            }
+            xy / (xx * yy).sqrt().max(1e-12)
+        };
+        let argmax = |v: Vec<(isize, f64)>| v.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        let means = |x: &[f32]| -> Vec<f32> {
+            x.chunks(10)
+                .map(|c| c.iter().sum::<f32>() / c.len() as f32)
+                .collect()
+        };
+        let lag = |x: &[f32], y: &[f32], at: usize| -> Option<f64> {
+            let (w, max) = (5 * sr, sr / 20);
+            if at < max || at + w + max > x.len().min(y.len()) {
+                return None;
+            }
+            let (xd, yd) = (means(&x[at..at + w]), means(&y[at - max..at + w + max]));
+            let coarse = argmax(
+                (0..=2 * max / 10)
+                    .map(|k| (k as isize * 10 - max as isize, ncc(&xd, &yd[k..])))
+                    .collect(),
+            )?
+            .0;
+            let (l, c) = argmax(
+                (coarse - 180..=coarse + 180)
+                    .map(|l| (l, ncc(&x[at..at + w], &y[(at as isize + l) as usize..])))
+                    .collect(),
+            )?;
+            (c >= 0.5).then(|| l as f64 * 1000.0 / sr as f64)
+        };
+        eprintln!(
+            "decoded {:.1} min, duration {err_ms:+.1} ms",
+            guide.len() as f64 / sr as f64 / 60.0
+        );
+        for (name, reference) in [("voz limpa", &clean), ("voz separada antes do AAC", &sep)] {
+            let lags: Vec<(usize, f64)> = (0..clean.len())
+                .step_by(30 * sr)
+                .filter_map(|at| lag(reference, &guide, at).map(|l| (at / sr, l)))
+                .collect();
+            let (lo, hi) = lags
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l.1), b.max(l.1)));
+            let first4 = lags.iter().filter(|l| l.0 < 240).map(|l| l.1);
+            let (lo4, hi4) = first4.fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+            eprintln!(
+                "guia × {name}: {} janelas; {lo:+.2} a {hi:+.2} ms (4 min: {lo4:+.2} a {hi4:+.2} ms)",
+                lags.len()
+            );
+            assert!(
+                lo.abs().max(hi.abs()) <= 30.0,
+                "{name}: {lo:+.2}..{hi:+.2} ms"
+            );
+            assert!(hi - lo <= 50.0, "{name}: drift {:.2} ms", hi - lo);
+        }
     }
 }

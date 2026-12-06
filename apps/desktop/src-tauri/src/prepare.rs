@@ -76,7 +76,7 @@ pub fn prepare_song(
             "Áudio inválido: os canais têm tamanhos diferentes.".into(),
         ));
     }
-    let mono: Vec<f32> = left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect();
+    let mono = mono(left, right);
     let vocals = separate(model_path, model, &mono, progress, cancel)?;
     from_vocals(vocals, &mono, left, right, progress, cancel)
 }
@@ -107,6 +107,11 @@ pub(crate) fn intra_threads() -> usize {
 }
 
 /// The separator is dropped on return (~1.2 GB) before transcription.
+/// Stereo → mono, the mean of the channels.
+pub(crate) fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
+    left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
+}
+
 pub(crate) fn separate(
     model_path: &Path,
     model: &KnownModel,
