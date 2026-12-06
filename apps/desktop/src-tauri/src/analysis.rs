@@ -33,14 +33,13 @@ const MIN_NOTES: usize = 3;
 /// How long a new job waits for a cancelled one to stop (it checks between ~4 s chunks).
 pub(crate) const CANCELLED_JOB_WAIT: Duration = Duration::from_secs(30);
 /// SPEC-012 R3 (QA M3): the voice may be missing or just too quiet.
-const REASON_NO_VOICE: &str = "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um MIDI.";
+const REASON_NO_VOICE: &str = "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar).";
 
 /// Separated voice too far below the mix (R3). NaN counts as no voice (never "has voice").
 pub(crate) fn no_voice(voice_level_db: f32) -> bool {
     voice_level_db.is_nan() || voice_level_db < song_analysis::NO_VOICE_DB
 }
-const REASON_FEW_NOTES: &str =
-    "Quase nenhuma nota foi encontrada na voz do vídeo. Use Gravar cantando ou importe um MIDI.";
+const REASON_FEW_NOTES: &str = "Quase nenhuma nota foi encontrada na voz do vídeo. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar).";
 
 /// Mirrors `KnownSeparationModel` in ipc.ts.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -166,20 +165,33 @@ impl Drop for JobGuard<'_> {
     }
 }
 
+/// The decoded audio the WebView sent can't be used (MSG-21).
+const AUDIO_UNREADABLE: &str = "Não foi possível ler o áudio deste vídeo. Tente de novo; se continuar, converta o vídeo para MP4 (H.264 e AAC).";
+
+/// The app's text with a way out; the technical detail (ONNX Runtime, paths) goes to the
+/// log only (T-022-14, MSG-20).
 pub fn analysis_err(e: AnalysisError) -> AppError {
-    match e {
-        AnalysisError::Cancelled => AppError::new("cancelled", "Geração cancelada."),
-        e => {
-            log::error!("song analysis failed: {e}");
-            AppError::new("analysis_failed", e.to_string())
+    let message = match &e {
+        AnalysisError::Cancelled => return AppError::new("cancelled", "Geração cancelada."),
+        AnalysisError::Runtime(_) => {
+            "Falta um componente do app para separar a voz. Reinstale o Master Of Notes."
         }
-    }
+        AnalysisError::Model(_) => {
+            "O modelo de separação não funcionou. Remova e instale de novo em Ajustes → Referência automática."
+        }
+        AnalysisError::Inference(_) => {
+            "Não foi possível separar a voz desta música. Tente de novo."
+        }
+        AnalysisError::Input(_) => AUDIO_UNREADABLE,
+    };
+    log::warn!("song analysis failed: {e}");
+    AppError::new("analysis_failed", message)
 }
 
 /// f32 little-endian mono samples; rejects empty, ragged, oversized or non-finite input.
 fn parse_audio(bytes: &[u8]) -> AppResult<Vec<f32>> {
     if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
-        return Err(AppError::new("audio_invalid", "Áudio inválido."));
+        return Err(AppError::new("audio_invalid", AUDIO_UNREADABLE));
     }
     if bytes.len() / 4 > MAX_AUDIO_SAMPLES {
         return Err(AppError::new(
@@ -194,7 +206,7 @@ fn parse_audio(bytes: &[u8]) -> AppResult<Vec<f32>> {
         .map(|c| f32::from_le_bytes(*c))
         .collect();
     if samples.iter().any(|s| !s.is_finite()) {
-        return Err(AppError::new("audio_invalid", "Áudio inválido."));
+        return Err(AppError::new("audio_invalid", AUDIO_UNREADABLE));
     }
     Ok(samples)
 }
@@ -396,7 +408,7 @@ pub async fn upload_song_audio(
         .ok_or_else(|| AppError::new("audio_invalid", "Música não informada."))?
         .to_owned();
     let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(AppError::new("audio_invalid", "Áudio inválido."));
+        return Err(AppError::new("audio_invalid", AUDIO_UNREADABLE));
     };
     let samples = parse_audio(bytes)?;
     library::get_song(&lock(state.db()?), &song_id)?;
@@ -746,8 +758,44 @@ mod tests {
         assert!(no_voice(f32::NAN), "NaN never reads as voice");
         assert_eq!(
             REASON_NO_VOICE,
-            "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um MIDI."
+            "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)."
         );
+    }
+
+    #[test]
+    fn analysis_errors_reach_the_screen_without_the_technical_detail() {
+        // T-022-14 (MSG-20/21): the crate's text (ONNX Runtime, paths) goes to the log only.
+        let detail = r"C:\x\onnxruntime.dll: ONNX Runtime falhou (formato inesperado)";
+        let cases = [
+            (
+                AnalysisError::Runtime(detail.into()),
+                "Reinstale o Master Of Notes.",
+            ),
+            (
+                AnalysisError::Model(detail.into()),
+                "Ajustes → Referência automática",
+            ),
+            (AnalysisError::Inference(detail.into()), "Tente de novo."),
+            (
+                AnalysisError::Input(detail.into()),
+                "converta o vídeo para MP4",
+            ),
+        ];
+        for (e, way_out) in cases {
+            let shown = analysis_err(e);
+            assert_eq!(shown.code, "analysis_failed");
+            assert!(shown.message.contains(way_out), "{}", shown.message);
+            for word in [
+                "onnxruntime",
+                "ONNX",
+                "C:\\",
+                "formato inesperado",
+                "falhou",
+            ] {
+                assert!(!shown.message.contains(word), "{word} in {}", shown.message);
+            }
+        }
+        assert_eq!(analysis_err(AnalysisError::Cancelled).code, "cancelled");
     }
 
     #[test]
