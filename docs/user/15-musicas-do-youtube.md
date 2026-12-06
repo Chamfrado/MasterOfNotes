@@ -99,7 +99,7 @@ Se o resultado escolhido em **Adicionar do YouTube** já parece karaokê (o tít
 
 ### Depois do preparo: revise e valide
 
-A referência criada a partir do YouTube **nunca é validada sozinha**. Antes de valer ranking, confira as notas sobre o vídeo e clique em **Validar alinhamento**, como em [Revise antes de validar](05-referencia-melodica.md#revise-antes-de-validar). As notas já vêm no tempo do vídeo, por isso essas músicas não têm o botão **Alinhar automaticamente**. Se precisar, ajuste o atraso das notas à mão, como em [Alinhar com o vídeo](05-referencia-melodica.md#alinhar-com-o-vídeo).
+A referência criada a partir do YouTube **nunca é validada sozinha**. Antes de valer ranking, confira as notas sobre o vídeo e clique em **Validar alinhamento**, como em [Revise antes de validar](05-referencia-melodica.md#revise-antes-de-validar). As notas já vêm no tempo do vídeo, por isso essas músicas não têm o botão **Alinhar automaticamente**. Se precisar, ajuste o atraso das notas à mão, como em [Alinhar com o vídeo](05-referencia-melodica.md#alinhar-com-o-vídeo). Se sobraram notas num trecho sem canto (um solo, uma fala), [apague as notas desse trecho](05-referencia-melodica.md#apagar-notas-de-um-trecho).
 
 E o contrário também vale: **uma referência que você validou nunca é substituída pelo preparo automático**, nem com **Tentar de novo**. Se quiser outra, troque-a você mesmo na [tela da referência](05-referencia-melodica.md).
 

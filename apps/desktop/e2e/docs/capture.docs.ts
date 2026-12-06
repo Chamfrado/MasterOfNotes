@@ -444,6 +444,66 @@ test("05 referência melódica — alinhar e validar", async ({ page }) => {
   await shot(page, "referencia-validar", { fullPage: true });
 });
 
+test("05 referência melódica — apagar notas de um trecho", async ({ page }) => {
+  // A generated reference that took an instrumental solo (12.6–16 s, nobody sings) for the voice: 4 false notes.
+  const solo = [13_000, 13_700, 14_400, 15_100].map((startMs, i) => ({ startMs, durMs: 600, midi: [67, 69, 67, 65][i], lyric: null }));
+  const withSolo = [...NOTES, ...solo].sort((a, b) => a.startMs - b.startMs);
+  const generated = (extra: Partial<MelodyReference> = {}) => reference({ source: "extracted", status: "experimental", notes: withSolo, ...extra });
+  await open(page, {
+    get_reference: { ok: generated() },
+    set_reference_notes: { ok: generated({ notes: NOTES, revision: 2 }) },
+    set_reference_status: { ok: generated({ notes: NOTES, revision: 2, status: "validated" }) },
+  });
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Referência de Música de teste" }).click();
+  const panel = page.getByRole("region", { name: "Apagar notas de um trecho" });
+  await seekTo(page, 12.8);
+  await panel.getByRole("button", { name: "Marcar início" }).click();
+  await seekTo(page, 15.9);
+  await panel.getByRole("button", { name: "Marcar fim" }).click();
+  await expect(panel.getByText("Início 0:12 · fim 0:15")).toBeVisible();
+  await seekTo(page, 14.2); // the marked stretch and its false notes in the middle of the preview
+  await pause(page, 500);
+  await panel.scrollIntoViewIfNeeded();
+  await shot(panel.locator(".."), "referencia-trecho-marcar");
+
+  await panel.getByRole("button", { name: "Apagar notas deste trecho" }).click();
+  const confirm = page.getByRole("dialog", { name: /^Apagar 4 notas entre 0:12 e 0:15\?$/ });
+  await expect(confirm).toBeVisible();
+  await pause(page, 600); // the dialog slides in
+  await shot(confirm, "referencia-trecho-apagar");
+  await confirm.getByRole("button", { name: "Apagar", exact: true }).click();
+  const pending = page.getByText(`4 notas apagadas, ainda não salvas. Sobram ${NOTES.length}.`);
+  await expect(pending).toBeVisible();
+  await shot(pending.locator(".."), "referencia-trecho-salvar");
+
+  // 200% zoom (1280×800 → 640×400 CSS px): no sideways scroll, the panel, the pending notes and the dialog fit.
+  await page.setViewportSize({ width: 640, height: 400 });
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+  await fits();
+  for (const name of ["Marcar início", "Marcar fim", "Apagar notas deste trecho", "Salvar notas", "Desfazer"]) {
+    const b = page.getByRole("button", { name, exact: true }).first();
+    await b.scrollIntoViewIfNeeded();
+    await expect(b).toBeInViewport();
+  }
+  await page.screenshot({ path: "e2e/docs/test-results/zoom200-trecho.png", fullPage: true });
+  await seekTo(page, 1);
+  await panel.getByRole("button", { name: "Marcar início" }).click();
+  await seekTo(page, 3.5);
+  await panel.getByRole("button", { name: "Marcar fim" }).click();
+  await panel.getByRole("button", { name: "Apagar notas deste trecho" }).click();
+  const zoomed = page.getByRole("dialog", { name: /^Apagar \d+ notas? entre/ });
+  for (const name of ["Fechar", "Cancelar", "Apagar"]) await expect(zoomed.getByRole("button", { name, exact: true })).toBeInViewport();
+  await fits();
+  await page.screenshot({ path: "e2e/docs/test-results/zoom200-dialogo.png" });
+  await zoomed.getByRole("button", { name: "Cancelar" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Validate saves the notes too and says so.
+  await page.getByRole("button", { name: "Validar alinhamento" }).click();
+  await expect(page.getByText("Notas salvas e referência validada: as apresentações valem ranking.")).toBeVisible();
+});
+
 test("05 referência melódica — gravar cantando", async ({ page }) => {
   const sung = reference({ id: 2, source: "manual", status: "experimental" });
   await open(

@@ -119,7 +119,7 @@ Se o app detectar **menos de 3 notas** (microfone mudo, voz baixa demais, silên
 Uma referência cantada entra **a conferir**, igual a um arquivo importado. Antes de valer ranking:
 
 1. Dê play e confira as notas sobre o vídeo, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo). Se as barras estiverem todas adiantadas ou atrasadas, ajuste o atraso das notas.
-2. Se as notas estiverem erradas (nota fora da melodia, trecho faltando), grave de novo: quando a referência ativa é cantada, o botão se chama **Gravar de novo**.
+2. Se sobraram notas onde você não cantou (uma tosse, um barulho), [apague as notas desse trecho](#apagar-notas-de-um-trecho). Se as notas estiverem erradas (nota fora da melodia, trecho faltando), grave de novo: quando a referência ativa é cantada, o botão se chama **Gravar de novo**.
 3. Quando estiver tudo certo, clique em **Validar alinhamento**. Veja [Validar](#validar).
 
 ## Gerar automaticamente (a partir do vídeo)
@@ -132,7 +132,7 @@ Se o vídeo tem a **voz do cantor**, o app pode criar a referência sozinho: ele
 - **Quase nenhuma nota.** Se a voz é separada, mas rende menos de 3 notas, o app também não salva nada e avisa: *"Quase nenhuma nota foi encontrada na voz do vídeo. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)."*
 - **Voz fraca.** Se a voz existe, mas está fraca, o app gera a referência e, logo em seguida, mostra um aviso abaixo do título e dos botões da tela da referência. O aviso volta sempre que você abre a referência, até validá-la ou trocá-la por outra: *"A voz deste vídeo está fraca: a referência pode ter ficado incompleta. Revise as notas com atenção antes de validar."* Nesse caso, faltam notas com mais frequência.
 - **A voz do vídeo vira o gabarito.** Se o cantor original enfeita, improvisa ou sai da melodia num trecho, a referência gerada copia isso.
-- **Solos de instrumento podem virar notas.** Um solo com vibrato parecido com o da voz (sax, violino, gaita ou teclado imitando voz) pode ser confundido com o cantor, e as notas dele entram na referência, no começo ou no meio da música. Acordes, baixo, bateria e piano não passam. Ao revisar sobre o vídeo, confira os trechos sem canto: se houver notas onde ninguém canta, prefira **Gravar cantando** ou importe um arquivo (MIDI ou UltraStar).
+- **Solos de instrumento podem virar notas.** Um solo com vibrato parecido com o da voz (sax, violino, gaita ou teclado imitando voz) pode ser confundido com o cantor, e as notas dele entram na referência, no começo ou no meio da música. Acordes, baixo, bateria e piano não passam. Ao revisar sobre o vídeo, confira os trechos sem canto: se houver notas onde ninguém canta, [apague as notas desse trecho](#apagar-notas-de-um-trecho).
 - Coro, segunda voz ou muito efeito na voz também podem gerar notas erradas. Por isso a revisão no fim é obrigatória.
 
 ### Instalar o modelo de separação
@@ -179,9 +179,35 @@ Se o app não encontra uma voz clara, o painel mostra o motivo, e nada é salvo:
 
 1. Dê play e acompanhe as notas sobre o vídeo do começo ao fim, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 2. Se as notas acompanham a voz, clique em **Validar alinhamento**.
-3. Se houver erros, prefira outro caminho. O app não tem editor de notas: dá para ajustar o atraso das notas, mas não corrigir uma nota de cada vez. Use **Gravar cantando** ou importe um arquivo (MIDI ou UltraStar).
+3. Se houver notas onde ninguém canta (um solo, uma fala, um efeito), [apague as notas desse trecho](#apagar-notas-de-um-trecho) e valide.
+4. Se os erros estão no canto (notas faltando ou na altura errada), prefira outro caminho: o app não corrige uma nota de cada vez. Use **Gravar cantando** ou importe um arquivo (MIDI ou UltraStar).
 
 O áudio do vídeo é analisado na memória e descartado. Ficam guardadas só as notas e a [voz guia](18-voz-guia.md) (a voz do cantor separada, cerca de 3 MB).
+
+### Apagar notas de um trecho
+
+Use quando a referência tem notas num trecho em que ninguém canta: um [solo de instrumento](#quando-funciona) que a separação confundiu com a voz, uma fala, um efeito ou um eco. Vale para qualquer referência (gerada, cantada ou importada). O app não corrige uma nota de cada vez: ele apaga todas as notas do trecho que você marca no vídeo.
+
+1. Na tela da referência, toque o vídeo e pause um pouco antes do trecho. Em **Apagar notas de um trecho**, clique em **Marcar início**.
+2. Avance até o fim do trecho e clique em **Marcar fim**. Ao lado aparece o trecho marcado (*"Início 0:12 · fim 0:15"*), e ele fica destacado sobre as notas do vídeo. Para corrigir, marque de novo.
+3. Clique em **Apagar notas deste trecho**. A janela diz quantas notas saem, por exemplo *"Apagar 4 notas entre 0:12 e 0:15?"*, e lembra que o atraso das notas, a letra e a voz guia não mudam. Clique em **Apagar**.
+4. As notas somem da prévia na hora, mas ainda não estão salvas: *"4 notas apagadas, ainda não salvas. Sobram 25."* Repita para outros trechos, se precisar. **Desfazer** devolve o último trecho apagado; clicando de novo, o anterior.
+5. Clique em **Salvar notas** (*"Notas salvas. Confira e valide de novo."*). A referência volta a ficar **a conferir**. Ou pule este passo: **Validar alinhamento** salva as notas e valida de uma vez.
+
+![Prévia da referência pausada em 0:14, num trecho instrumental: o trecho de 0:12 a 0:15 aparece destacado sobre as notas, com quatro notas falsas dentro dele. Abaixo, o painel Apagar notas de um trecho, com Marcar início, Marcar fim, "Início 0:12 · fim 0:15" e o botão Apagar notas deste trecho.](media/referencia-trecho-marcar.png)
+
+![Janela "Apagar 4 notas entre 0:12 e 0:15?" com o texto "Dá para desfazer até salvar. O atraso das notas, a letra e a voz guia não mudam." e os botões Cancelar e Apagar.](media/referencia-trecho-apagar.png)
+
+![Aviso "4 notas apagadas, ainda não salvas. Sobram 25." com os botões Salvar notas e Desfazer.](media/referencia-trecho-salvar.png)
+
+*Notas de exemplo, na música de teste do projeto.*
+
+Bom saber:
+
+- Entra no trecho a nota cujo meio fica entre o início e o fim, do jeito que ela aparece sobre o vídeo (com o atraso das notas atual). Se o trecho não tem nenhuma nota, o botão fica desativado e aparece *"Nenhuma nota neste trecho."*
+- A referência precisa de pelo menos 3 notas. Se sobrarem menos, **Salvar notas** e **Validar alinhamento** ficam desativados: *"A referência precisa de pelo menos 3 notas: desfaça para poder salvar."*
+- Enquanto as notas apagadas não forem salvas, elas voltam se você sair da tela, clicar em **Salvar atraso** ou aplicar um atraso proposto. Salve as notas primeiro, ou ajuste o atraso e valide: **Validar alinhamento** salva os dois.
+- Notas salvas não voltam com **Desfazer**. Se apagou demais, prepare a referência de novo.
 
 ## Alinhar com o vídeo
 
@@ -225,7 +251,7 @@ Se o atraso atual já estiver certo, o app só avisa: *"O alinhamento atual já 
 
 Quando as notas acompanharem a voz do vídeo, clique em **Validar alinhamento**. A referência passa a **Referência validada** e as apresentações dessa música **valem ranking** (desde que o [teste de vazamento](04-microfone.md#teste-de-vazamento) esteja aprovado): *"Referência validada: as apresentações valem ranking."*
 
-Se você mexeu no atraso e ainda não salvou, **Validar alinhamento** salva e valida de uma vez: *"Atraso salvo e referência validada: as apresentações valem ranking."*
+Se você mexeu no atraso ou [apagou notas](#apagar-notas-de-um-trecho) e ainda não salvou, **Validar alinhamento** salva e valida de uma vez, e a mensagem diz o que salvou: *"Atraso salvo e referência validada…"*, *"Notas salvas e referência validada…"* ou *"Atraso e notas salvos e referência validada: as apresentações valem ranking."*
 
 ![Referência validada: selos Referência validada, JSON e 25 notas, e o aviso "Referência validada: as apresentações valem ranking."](media/referencia-validar.png)
 
@@ -233,14 +259,14 @@ Se a referência estiver errada (trilha errada, música diferente), clique em **
 
 ## A conferir x validada
 
-| | A conferir | Validada |
+| Pergunta | A conferir | Validada |
 |---|---|---|
 | Dá para cantar? | Sim | Sim |
 | Mostra pontuação? | Sim | Sim |
 | Vale ranking? | **Não** (treino) | **Sim** |
 | Aparece em Festa, Duelo e Desafio? | Não | Sim |
 
-Importar outra referência (ou gravar cantando, ou gerar automaticamente) cria uma referência nova, e salvar um novo atraso das notas cria uma nova **revisão** dela (o número não aparece na tela). A referência anterior fica guardada no histórico. Notas feitas com uma referência ou revisão antiga ficam no histórico como **Versão anterior** e não se misturam com o ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
+Importar outra referência (ou gravar cantando, ou gerar automaticamente) cria uma referência nova. Salvar um novo atraso das notas ou salvar notas apagadas cria uma nova **revisão** dela (o número não aparece na tela). A referência anterior fica guardada no histórico. Notas feitas com uma referência ou revisão antiga ficam no histórico como **Versão anterior** e não se misturam com o ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
 
 ---
 

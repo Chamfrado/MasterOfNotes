@@ -113,6 +113,8 @@ pub struct ScoreResult { pub score: f32 /*0..100*/, pub pitch: f32, pub rhythm: 
 /// SPEC-006 item 9: sem referência, só métricas exploratórias (não competitivas, nunca vão para ranking).
 pub struct ExploratoryMetrics { pub voiced_ratio: f32 /* 0..1 */, pub pitch_stability: f32 /* 0..1: 1 - min(1, desvio absoluto mediano em cents dentro de trechos sustentados / 100) */ }
 pub fn exploratory_metrics(frames: &[VoiceFrame]) -> ExploratoryMetrics;
+/// T-022-41, só exibição: um salto de ~oitava (≥ 10 st, a até 2 st de oitavas inteiras) volta para a oitava do último valor mostrado até o valor seguinte confirmar; None limpa o salto pendente.
+pub struct OctaveHold; impl OctaveHold { pub fn show(&mut self, sung_midi: Option<f32>) -> Option<f32>; }
 ```
 Tipos públicos com `Serialize` em camelCase (`FeedbackLabel`: `"veryGood"`, `"notDetected"`…).
 
@@ -148,6 +150,7 @@ pub fn night_scoreboard(records: &[PerformanceRecord]) -> Vec<NightScore>;
 pub struct PerformanceConfig { pub reference: Option<(MelodyReference, i32 /*offset_ms*/)>, pub competitive: bool /* ref validated */, pub difficulty: Difficulty, pub latency_offset_ms: f64, pub device_id: Option<String>, pub capture: CaptureConfig }
 pub struct MicFrame { rms_dbfs, f0_hz, confidence, voiced, clipped }   // camelCase; From<&AnalysisFrame>; reusado pelo start_mic_monitor
 pub struct LiveTick { pub mic: MicFrame, pub feedback: Option<LiveFeedback> } // enviado à UI a ~30 Hz; o Scorer recebe todos os frames
+// `feedback.sungMidi`: posição mostrada da nota cantada (MIDI, sem dobra de oitava), com histerese de oitava (T-022-41, `scoring_engine::OctaveHold`): um salto de ~oitava (≥ 10 semitons, a até 2 de oitavas inteiras) só aparece quando o tick seguinte o confirma; movimentos menores aparecem na hora. Só exibição: a pontuação usa a altura do Scorer, sem histerese. Os demais campos de `feedback` são os do Scorer.
 pub struct LivePerformance;
 impl LivePerformance {
     /// Abre o mic; frames são descartados até o 1º sync(playing=true).

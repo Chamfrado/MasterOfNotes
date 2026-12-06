@@ -21,6 +21,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - Uma partida ou noite de fila começada antes de atualizar e continuada depois mistura notas das duas versões no placar. Um Duelo em que cada lado cantou numa versão fica sem vencedor.
 
 ### Melhorado
+- Na revisão da referência, dá para **apagar as notas de um trecho** marcado no vídeo (um solo de instrumento, uma fala ou um efeito que a separação confundiu com a voz), com desfazer antes de salvar; ao validar, o aviso diz o que foi salvo (atraso, notas ou os dois).
+- O rastro da voz na tela **não pisca mais uma oitava acima ou abaixo** quando a leitura de um instante erra a oitava; uma troca de oitava de verdade aparece um instante depois. A pontuação não muda.
+- O resultado sai **mais rápido no fim da música** em computadores com vários núcleos, com a mesma nota de antes.
 - **Telas mais claras para quem começa:**
   - a referência melódica vazia oferece **Gerar automaticamente** (recomendado), **Gravar cantando** e **Importar arquivo**, e toda referência nova aparece como **Referência a conferir**;
   - o ajuste passa a se chamar **atraso das notas**, e validar a referência é um clique só;
@@ -63,7 +66,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
 - **Arquivo de dados danificado:** o app abre e explica como restaurar a cópia de segurança, sem apagar nada. Um ajuste ilegível volta ao padrão, em vez de travar todas as telas.
 - **Disco externo desconectado:** as músicas dele não são mais marcadas como "Formato incompatível", e o player diz que o arquivo não foi encontrado e pede para conectar o disco. Basta conectar o disco de novo.
 - **Duas cópias do app abertas:** abrir o app de novo com ele já aberto apagava os arquivos temporários de uma música do YouTube em preparo e começava o mesmo preparo duas vezes. Agora a segunda abertura só traz a janela que já está aberta para a frente.
-- **Computador ocupado:** quando o Windows perde pedacinhos do som do microfone (por exemplo, com o computador muito carregado), o app agora percebe a falha e não deixa o tempo da voz escorregar em relação ao vídeo. Esses trechos contam como áudio faltando, não como silêncio.
+- **Computador ocupado:** quando o Windows perde pedacinhos do som do microfone (por exemplo, com o computador muito carregado), o app agora percebe a falha e não deixa o tempo da voz escorregar em relação ao vídeo. Esses trechos contam como áudio faltando, não como silêncio. Quando vários pedaços se perdem em sequência, as notas também não ficam mais adiantadas por um instante: o app espera a confirmação antes de reajustar o tempo.
 - O registro técnico (log) guarda até cerca de 4 MB em 4 arquivos, em vez de apagar tudo a cada 40 KB.
 - **Música do YouTube retomada depois de fechar o app:** quem fechava o app no fim do preparo (enquanto a letra era reconhecida ou a voz guia gravada) podia ter dois problemas ao abrir de novo. O preparo terminava com "Este vídeo é de karaokê (sem voz)" numa música já pronta, ou a referência boa era trocada por uma ruim. Agora a referência é mantida.
 - **Biblioteca em outro disco:** adicionar uma música do YouTube travava a fila, a biblioteca e o celular enquanto o vídeo era copiado. Agora a cópia acontece sem travar o app.

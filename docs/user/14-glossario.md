@@ -78,7 +78,7 @@
 
 **Referência melódica** — A lista das notas que devem ser cantadas na música, com início e duração. Sem ela não há pontuação. Veja [Referência melódica](05-referencia-melodica.md).
 
-**Revisão** — Número que aumenta cada vez que o atraso das notas de uma referência é salvo.
+**Revisão** — Número que aumenta cada vez que o atraso das notas de uma referência é salvo, ou quando você salva depois de [apagar as notas de um trecho](05-referencia-melodica.md#apagar-notas-de-um-trecho). Uma revisão nova volta a ficar [a conferir](#a-conferir), e as notas feitas com a anterior viram [versão anterior](09-ranking-e-historico.md#versão-anterior).
 
 **Ritmo** — O quanto você começou cada nota na hora certa. Vale 20% da nota final.
 

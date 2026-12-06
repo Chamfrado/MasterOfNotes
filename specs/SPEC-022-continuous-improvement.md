@@ -58,9 +58,12 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-36 | **Orçamento de CPU** em 1 núcleo e prioridade baixa: análise ao vivo 1,5–3,2% de um núcleo; `finish` 0,27–1,28 s numa música de 5 min com 1000 notas. | Agente 2 | done |
 | T-022-37 | **Atualização do banco desde cada versão publicada** (0.1.0 … 0.4.0): sem perda, `bak-vN` idêntico, rankings filtram pela versão. | Agente 1 | done |
 | T-022-38 | **Atraso do feedback ao vivo da afinação** (mediana centrada): estudo de uma "nota provisória" para a UI, sem mudar produção. | Agente 2 | done |
-| T-022-39 | **Âncora no app real com `MON_ANCHOR_LOG=1`**: build `e2etest`, vídeo sintético de 62 s, 6 execuções via CDP só na janela principal, sem LAN; carga da máquina anotada. Resultado vai ao Agente 4, que decide a tolerância (40 ou 20 ms). | Agente 1 | doing |
+| T-022-39 | **Âncora no app real com `MON_ANCHOR_LOG=1`**: build `e2etest`, vídeo sintético de 62 s, 6 execuções via CDP só na janela principal, sem LAN; carga da máquina anotada. Resultado vai ao Agente 4, que decide a tolerância (40 ou 20 ms). | Agente 1 | done |
 | T-022-40 | **Passeio de "primeira noite"** contra o fake: da biblioteca vazia à fila pelo celular, em 1280×720, 200% de zoom e só pelo teclado; atrito listado por prioridade, P1 e P2 baratos corrigidos com teste. | Agente 3 | doing |
-| T-022-41 | **Histerese de oitava só na tela** (achado do T-022-38): um salto de ~oitava no `sungMidi` do tick volta para a oitava do último ponto mostrado, salvo se o tick seguinte confirmar. Pontuação intacta (golden 33/33); picos de oitava de 6–12/min para 0–2/min nas vozes reais. | Agente 2 | doing |
+| T-022-41 | **Histerese de oitava só na tela** (achado do T-022-38): um salto de ~oitava no `sungMidi` do tick volta para a oitava do último ponto mostrado, salvo se o tick seguinte confirmar. Pontuação intacta (golden 33/33); picos de oitava de 6–12/min para 0–2/min nas vozes reais. | Agente 2 | done |
+| T-022-42 | **Voz baixa e ruído de notebook**: vozes a1–a4 com ruído sintético de sala/ventilador (SNR 20/10/5 dB) e ganho −20 dB; queda do placar, falsas notas no silêncio, momento do aviso de microfone. Só estudo + propostas com prova; sem mudar a pontuação no v6. | Agente 2 | doing |
+| T-022-43 | **Pacotes e relógios de drivers reais** no mic-path: tamanhos 441/480/512/1024 e alternados, 44,1/48/96 kHz, entrega em grupos, relógio do dispositivo ±0,1%; e o MON_ANCHOR_LOG sem a linha por pacote. | Agente 4 | doing |
+| T-022-44 | **Portão robusto e mais curto**: o vitest tolera a máquina carregada (início do worker) e a medição de `isolate: false` (−116 s?) só se os resultados forem os mesmos. | Agente 1 | doing |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -329,6 +332,10 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Proposta:**
     - histerese de oitava só na tela: picos de oitava de 5,9–11,6 para 0–2 por minuto, sem atraso de melodia;
     - opcional, `TICK_EVERY` 1: −10 ms em média, ao custo de IPC.
+- 2026-12-06, Agente 2: T-022-41 em `review` (`agent-2/improve-octavehold`, sobre `agent-2/improve-livelag`). Histerese de oitava só na tela.
+  - **O que faz:** `scoring_engine::OctaveHold` muda o `sungMidi` do `LiveTick` em `Session::on_frame`. Um salto de ~oitava (≥ 10 st, a até 2 st de oitavas inteiras) volta para a oitava do último valor mostrado, a não ser que o valor seguinte confirme.
+  - **Vozes reais a1–a4:** picos de oitava caem de 5,9–11,6 para 0–2 por minuto, e os picos > 100 c caem em a1, a2 e a4. O atraso não muda (80 ms da troca de nota até a tela).
+  - **Pontuação e resultado iguais:** golden 33/33, e o teste confere que só o `sungMidi` do tick muda.
 
 - 2026-12-06, Agente 1: T-022-35 em `review` (`agent-1/single-instance`).
   - **Experimento com duas cópias do build `e2etest`:** a instância A "baixando" um job sintético (linha `downloading` + `.part` em `downloads/<id>`); depois a B abre.
@@ -366,6 +373,7 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Correção:** uma sincronia fora do `RESYNC_MS` fica de lado até a seguinte confirmar o salto. Revisa o T-022-11: um salto real é seguido 250 ms depois.
   - **Diagnóstico:** `set_aside` no `MON_ANCHOR_LOG` (linha por sincronia e total no resumo).
   - **Teste:** `bursts_of_lost_packets_keep_the_anchor` (falha sem a correção). Evidência em `docs/testing/evidence/sync-anchor.md` §7.
+- 2026-12-06, coordenador: T-022-39 feita pelo Agente 1, build release de fdccfc2, ainda sem a correção das rajadas. Não houve CPU ociosa. Com carga moderada: p95−p5 do offset bruto ~23 ms (máx 27,8), restarts 1. Com carga pesada: 35–54 ms, restarts 7–20 e lacunas preenchidas de até 7 s por apresentação. A tolerância 40 × 20 fica com o Agente 4, e a leitura do coordenador é manter 40. O log por pacote com MON_ANCHOR_LOG estoura a rotação, e só os saltos > 1 ms ficam (T-022-43).
 - 2026-12-06, Agente 4: T-022-43 em `review` (`agent-4/mic-drivers`, sobre `agent-4/burst-anchor`).
   - **O que mudou:** o harness do T-022-24 ganhou um `MicRig` (pacotes de 441, 512, 1024 e 480/512; 44,1, 48 e 96 kHz; chegada em grupos de 2–4; cristal ±0,1% em 4 min; atraso das sincronias).
   - **Resultado:** em todos os casos a rodada é competitiva, com restarts = 2 (início + retomada), `set_aside` = 0 e Δ ≤ 0,1 para os cantores dentro da tolerância.
