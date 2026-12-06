@@ -118,6 +118,18 @@ describe("Library", () => {
     expect(await screen.findByText("3 músicas encontradas (3 novas, 0 removidas)")).toBeInTheDocument();
   });
 
+  it("MSG-42: the folder picker failing says so in pt-BR, not the plugin's English text", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([]);
+    vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));
+    vi.mocked(open).mockRejectedValue("dialog plugin: failed to open the file dialog");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    renderLibrary();
+    await userEvent.click((await screen.findAllByRole("button", { name: "Escolher pasta" }))[0]);
+    expect(await screen.findByText("Não foi possível abrir a janela de escolha de arquivo.")).toBeInTheDocument();
+    expect(screen.queryByText(/failed to open/)).toBeNull();
+    warn.mockRestore();
+  });
+
   it("shows the real backend error with retry", async () => {
     vi.mocked(ipc.listSongs).mockRejectedValueOnce({ code: "db", message: "Banco de dados indisponível." });
     vi.mocked(ipc.getSettings).mockResolvedValue(settings(null));

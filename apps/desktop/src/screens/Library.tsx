@@ -1,7 +1,7 @@
 // SPEC-002 T-002-04: library screen. Data only from ipc.ts; search is local over listSongs (R10).
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Badge, Button, Card, Dialog, ErrorState, Input, LoadingState, Progress, errorMessage, useToast, type Tone } from "../components/ui";
+import { Badge, Button, Card, Dialog, ErrorState, Input, LoadingState, Progress, PICKER_FAILED, errorMessage, pluginFailed, useToast, type Tone } from "../components/ui";
 import { ClipChooser, JobStatusView, YoutubeFinder, wantsClip } from "../components/youtube";
 import {
   addYoutubeSong,
@@ -90,7 +90,7 @@ export function Library() {
     try {
       dir = await open({ directory: true, multiple: false, title: "Escolha a pasta dos seus vídeos de karaokê" });
     } catch (e) {
-      toast(errorMessage(e), "error");
+      pluginFailed(PICKER_FAILED, toast)(e);
       return;
     }
     if (!dir) return;

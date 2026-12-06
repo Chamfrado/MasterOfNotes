@@ -114,7 +114,7 @@ function MicSetup({ devices, initial }: { devices: Awaited<ReturnType<typeof lis
           <h2 className="font-semibold">Nível ao vivo</h2>
           <p className="text-muted">
             Cante uma nota: o selo “Voz detectada” deve acender e a nota aparecer. Use fones de ouvido — se o microfone
-            captar a música durante a partida, avisamos na tela.
+            captar a música durante a apresentação, avisamos na tela.
           </p>
           {monitorError ? (
             <p role="alert" className="text-danger">

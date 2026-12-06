@@ -124,7 +124,7 @@ describe("Player", () => {
     await vi.waitFor(() => expect(ipc.onAudioError).toHaveBeenCalled()); // registered by an effect
     const onError = vi.mocked(ipc.onAudioError).mock.calls[0][0];
     act(() => onError({ code: "audio_device", message: "Problema com o microfone: desconectado." }));
-    expect(screen.getByText("A partida foi interrompida. Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");
+    expect(screen.getByText("A apresentação foi interrompida. Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");
     expect(video.paused).toBe(true);
     // Rust already dropped the run: nothing to finish or abort.
     video.unmountPlayer();
@@ -140,6 +140,20 @@ describe("Player", () => {
     expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: " " });
     expect(video.paused).toBe(false);
+  });
+
+  it("MSG-40: a resume that fails stays paused with a pt-BR way out (the English DOMException goes to the console)", async () => {
+    const video = await renderToPlaying();
+    fireEvent.keyDown(window, { key: " " });
+    expect(video.paused).toBe(true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    video.play = () => Promise.reject(new DOMException("play() failed because the user didn't interact", "NotAllowedError"));
+    fireEvent.keyDown(window, { key: " " });
+    expect(await screen.findByText("O vídeo não voltou a tocar. Clique em Continuar para tentar de novo.")).toBeInTheDocument();
+    expect(screen.queryByText(/user didn't interact/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeInTheDocument(); // the run is still there
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("asks before a seek turns a competitive run into practice", async () => {

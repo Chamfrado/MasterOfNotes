@@ -87,7 +87,7 @@ export function Result({ songId, outcome, round }: { songId: string; outcome: Pe
             <Card className="flex max-w-xl flex-col gap-4">
               <section aria-labelledby="exploratory-title" className="flex flex-col gap-3">
                 <h2 id="exploratory-title" className="font-semibold">
-                  Métricas exploratórias <span className="text-muted">(fora do ranking)</span>
+                  Medidas do treino <span className="text-muted">(fora do ranking)</span>
                 </h2>
                 <dl className="grid grid-cols-2 gap-4">
                   {(

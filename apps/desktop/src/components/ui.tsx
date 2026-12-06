@@ -21,8 +21,16 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 export function errorMessage(e: unknown): string {
   if (typeof e === "string") return e;
   if (e && typeof e === "object" && "message" in e && typeof e.message === "string") return e.message;
-  return "Erro desconhecido.";
+  return "Algo deu errado. Tente de novo; se continuar, feche e abra o app."; // MSG-42: never a dead end
 }
+
+/** MSG-42: the dialog/opener plugins reject with English text: say it in pt-BR, the details go to the console. */
+export const PICKER_FAILED = "Não foi possível abrir a janela de escolha de arquivo.";
+export const BROWSER_FAILED = "Não foi possível abrir o navegador.";
+export const pluginFailed = (text: string, toast: (text: string, tone?: "error") => void) => (e: unknown) => {
+  console.warn(text, e);
+  toast(text, "error");
+};
 
 // ---------- Button ----------
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";

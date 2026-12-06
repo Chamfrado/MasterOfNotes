@@ -77,7 +77,7 @@ describe("Result", () => {
     });
     expect(screen.getByText("Esta música não tem referência melódica.")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Preparar referência" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Métricas exploratórias.*fora do ranking/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Medidas do treino.*fora do ranking/ })).toBeInTheDocument();
     expect(screen.getByText("62%")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
     expect(screen.queryByText(/pontos/)).not.toBeInTheDocument();

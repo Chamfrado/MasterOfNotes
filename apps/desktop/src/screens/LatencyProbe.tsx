@@ -108,7 +108,7 @@ export function LatencyProbe({ onFinished }: { onFinished: () => void }) {
             </>
           ) : (
             <p className="text-danger">
-              {phase.verdict.reason ?? "Não deu para medir."} O ajuste atual foi mantido.
+              {phase.verdict.reason ?? "Não deu para medir. Bata palmas secas junto com os cliques e tente de novo."} O ajuste atual foi mantido.
             </p>
           ))}
         {phase.name === "error" && <p className="text-danger">{errorMessage(phase.error)}</p>}

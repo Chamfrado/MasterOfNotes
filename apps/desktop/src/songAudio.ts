@@ -11,7 +11,7 @@ let cached: { songId: string; token: string } | null = null;
 /** fetch → decodeAudioData (resamples to the context rate) → downmix to mono. The encoded file is released as soon as it is decoded. */
 export async function decodeMono44k(src: string, signal?: AbortSignal): Promise<Float32Array> {
   const res = await fetch(src, { signal });
-  if (!res.ok) throw new Error(`Não foi possível ler o vídeo (HTTP ${res.status}).`);
+  if (!res.ok) throw new Error("Não foi possível ler o vídeo desta música. Confira se o arquivo ainda está na pasta e tente de novo.");
   let encoded: ArrayBuffer | null = await res.arrayBuffer();
   // decodeAudioData detaches `encoded`; dropping our reference lets the (possibly huge) video bytes be collected.
   let decoded: AudioBuffer;

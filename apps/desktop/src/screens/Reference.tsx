@@ -4,7 +4,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { MicMeter, formatMB } from "../components/game";
-import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, Slider, errorMessage, useToast } from "../components/ui";
+import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, Slider, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
   abortPerformance,
   autoAlignReference,
@@ -197,7 +197,7 @@ function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial:
         filters: [{ name: "MIDI, JSON ou UltraStar (.txt)", extensions: ["mid", "midi", "json", "txt"] }],
       });
     } catch (e) {
-      toast(errorMessage(e), "error");
+      pluginFailed(PICKER_FAILED, toast)(e);
       return;
     }
     if (!path) return;
@@ -552,7 +552,7 @@ function AutoGenerate({
       if (job.current !== j) return; // cancelled meanwhile
       job.current = null;
       if (out.reference) onDone(out.reference, out.elapsedMs);
-      else setState({ step: "failed", reason: out.reason ?? "Nenhuma nota foi encontrada. Nada foi salvo." });
+      else setState({ step: "failed", reason: out.reason ?? "Nenhuma nota foi encontrada. Nada foi salvo. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)." });
     } catch (e) {
       if (job.current !== j) return; // cancelled: the panel is already closed
       job.current = null;
@@ -699,7 +699,7 @@ function SingCapture({
     try {
       const outcome = await finishPerformance();
       if (outcome.capturedReference) onDone(outcome.capturedReference);
-      else setState({ step: "failed", reason: outcome.reason ?? "Poucas notas detectadas. Nada foi salvo." });
+      else setState({ step: "failed", reason: outcome.reason ?? "Poucas notas detectadas. Nada foi salvo. Cante mais perto do microfone, de fones, e grave de novo." });
     } catch (e) {
       setState({ step: "failed", reason: errorMessage(e) });
     }

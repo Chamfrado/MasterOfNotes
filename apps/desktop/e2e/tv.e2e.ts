@@ -210,7 +210,7 @@ test("Preparar voz guia em andamento para quando a TV começa a cantar (QA Q10)"
   await card.getByRole("button", { name: "Preparar voz guia" }).click();
   await expect(card.getByRole("progressbar", { name: "Preparo da voz guia" })).toBeVisible();
   await main.getByRole("button", { name: "Cantar", exact: true }).click(); // plays on the TV; the song page stays
-  await expect(card.getByText("A TV começou a cantar: cancelamos o processamento para não disputar o processador. Tente de novo entre as músicas.")).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText("A TV começou a cantar, então o preparo foi cancelado para a música não travar. Tente de novo entre as músicas.")).toBeVisible({ timeout: 15_000 });
   await expect(card.getByRole("progressbar", { name: "Preparo da voz guia" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Tentar de novo" })).toBeDisabled();
   await expect(card.getByText("A TV está cantando agora: espere a música acabar ou encerre pela barra da TV.")).toBeVisible();

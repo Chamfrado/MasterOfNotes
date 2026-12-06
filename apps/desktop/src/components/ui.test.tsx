@@ -172,6 +172,6 @@ describe("ErrorState / errorMessage", () => {
   it("handles strings, Errors and unknowns", () => {
     expect(errorMessage("command list_songs not found")).toBe("command list_songs not found");
     expect(errorMessage(new Error("boom"))).toBe("boom");
-    expect(errorMessage(42)).toBe("Erro desconhecido.");
+    expect(errorMessage(42)).toBe("Algo deu errado. Tente de novo; se continuar, feche e abra o app."); // MSG-42: with a way out
   });
 });

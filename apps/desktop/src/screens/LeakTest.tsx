@@ -65,7 +65,7 @@ export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFi
     let stopSync = () => {};
     try {
       const ref = await getReference(song.id);
-      if (!ref || ref.notes.length === 0) throw new Error("A referência desta música não tem notas.");
+      if (!ref || ref.notes.length === 0) throw new Error(`A música do teste (${song.title}) está com a referência vazia. Prepare a referência de novo e repita o teste.`);
       await stopMicMonitor(); // the run opens its own capture
       if (v.readyState < HTMLMediaElement.HAVE_METADATA) {
         await new Promise<void>((ok, fail) => {
@@ -141,7 +141,7 @@ export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFi
         )}
         {phase.name === "done" &&
           (phase.passed ? (
-            <p className="text-success">Aprovado: partidas com este microfone valem ranking até este volume.</p>
+            <p className="text-success">Aprovado: as apresentações com este microfone valem ranking até este volume.</p>
           ) : (
             <div className="text-danger">
               {/* Rust's reason already says what to do; the generic hint is only for when it has none. */}

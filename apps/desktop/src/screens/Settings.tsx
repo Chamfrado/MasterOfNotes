@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 import { difficultyOptions, formatMB } from "../components/game";
 import { lyricsModeText } from "../components/lyrics";
-import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
+import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, BROWSER_FAILED, PICKER_FAILED, errorMessage, pluginFailed, useToast } from "../components/ui";
 import {
   deleteAllGuideVocals,
   getGuideVocalUsage,
@@ -252,7 +252,7 @@ function AutoReference({
         filters: [{ name: "Modelo ONNX", extensions: ["onnx"] }],
       });
     } catch (e) {
-      toast(errorMessage(e), "error");
+      pluginFailed(PICKER_FAILED, toast)(e);
       return;
     }
     if (!path) return;
@@ -321,7 +321,7 @@ function AutoReference({
                         Arquivo {m.fileName} · SHA-256 {m.id}
                       </p>
                     </details>
-                    <Button className="self-start" onClick={() => openUrl(m.pageUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
+                    <Button className="self-start" onClick={() => openUrl(m.pageUrl).catch(pluginFailed(BROWSER_FAILED, toast))}>
                       Abrir página do projeto
                     </Button>
                   </div>
@@ -331,7 +331,7 @@ function AutoReference({
                 <p className="font-semibold">2. Baixe o arquivo do modelo pelo navegador.</p>
                 {/* Order matters: credits/terms first, then the file (the browser downloads it, never the app). */}
                 {known.data.map((m) => (
-                  <Button key={m.id} onClick={() => openUrl(m.sourceUrl).catch((e: unknown) => toast(errorMessage(e), "error"))}>
+                  <Button key={m.id} onClick={() => openUrl(m.sourceUrl).catch(pluginFailed(BROWSER_FAILED, toast))}>
                     {known.data.length > 1 ? `Baixar ${m.name}` : "Baixar o arquivo do modelo"}
                   </Button>
                 ))}
@@ -423,7 +423,7 @@ function LyricsScoring({
   return (
     <Card className="flex flex-col gap-5">
       <h2 ref={title} tabIndex={-1} className="font-display text-2xl font-semibold">
-        Pontuação da letra
+        Pontuação pela letra
       </h2>
       <p className="text-muted">
         Opcional: além da afinação, o app confere se você cantou a letra certa. Precisa de uma letra na página da música e do
@@ -492,7 +492,7 @@ function LyricsScoring({
                     href={m.pageUrl}
                     onClick={(e) => {
                       e.preventDefault();
-                      openUrl(m.pageUrl).catch((err: unknown) => toast(errorMessage(err), "error"));
+                      openUrl(m.pageUrl).catch(pluginFailed(BROWSER_FAILED, toast));
                     }}
                     className="self-start text-sm break-all text-info underline"
                   >
@@ -610,7 +610,7 @@ function YoutubeTools({ focus }: { focus: boolean }) {
                 href={t.sourceUrl}
                 onClick={(e) => {
                   e.preventDefault();
-                  openUrl(t.sourceUrl).catch((err: unknown) => toast(errorMessage(err), "error"));
+                  openUrl(t.sourceUrl).catch(pluginFailed(BROWSER_FAILED, toast));
                 }}
                 className="self-start text-sm break-all text-info underline"
               >

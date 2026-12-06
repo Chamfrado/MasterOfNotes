@@ -423,6 +423,6 @@ describe("Settings → Pontuação da letra (SPEC-018 R6/R10, SPEC-019 R2)", () 
 
   it("focuses the section when opened from the song page", async () => {
     wrap(<Settings section="lyrics" />);
-    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Pontuação da letra" })).toHaveFocus());
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Pontuação pela letra" })).toHaveFocus());
   });
 });
