@@ -16,6 +16,7 @@ vi.mock("../lib/ipc", () => ({
   updateSong: vi.fn(() => Promise.resolve()),
   updateSettings: vi.fn(() => Promise.resolve()),
   onAudioError: vi.fn(() => Promise.resolve(() => {})),
+  getGuideVocal: vi.fn(() => Promise.resolve(new ArrayBuffer(8))),
   videoSrc: () => "asset://song.mp4",
 }));
 vi.mock("@tauri-apps/api/window", () => ({
@@ -58,6 +59,8 @@ beforeEach(() => {
   };
   proto.requestVideoFrameCallback = () => 1;
   proto.cancelVideoFrameCallback = () => {};
+  URL.createObjectURL = vi.fn(() => "blob:guide");
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -94,7 +97,7 @@ describe("Player", () => {
     expect(ipc.updateSong).toHaveBeenCalledWith("s1", { durationMs: 120_000, playable: "yes" });
     expect(ipc.startPerformance).toHaveBeenCalledWith({ songId: "s1", roundId: null, participantId: null }, expect.any(Function));
     expect(video.paused).toBe(false);
-    expect(ipc.syncPerformance).toHaveBeenCalledWith(0, true, false);
+    expect(ipc.syncPerformance).toHaveBeenCalledWith(0, true, false, false);
     expect(await screen.findByRole("button", { name: "Pausar" })).toBeInTheDocument();
     expect(video.volume).toBe(0.8);
   });
@@ -115,7 +118,7 @@ describe("Player", () => {
     const video = await renderToPlaying();
     fireEvent.keyDown(window, { key: " " });
     expect(video.paused).toBe(true);
-    expect(ipc.syncPerformance).toHaveBeenLastCalledWith(0, false, false);
+    expect(ipc.syncPerformance).toHaveBeenLastCalledWith(0, false, false, false);
     expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: " " });
     expect(video.paused).toBe(false);
@@ -254,5 +257,56 @@ describe("Player", () => {
     const video = await renderToPlaying();
     video.unmountPlayer();
     expect(ipc.abortPerformance).toHaveBeenCalledTimes(1);
+  });
+
+  describe("voz guia (SPEC-020 R7/R8)", () => {
+    const guideSong = { ...song, guideOffsetMs: 0 };
+    const slider = () => screen.getByRole("slider", { name: "Voz guia (G)" });
+    const guideSyncs = () => vi.mocked(ipc.syncPerformance).mock.calls.filter((c) => c[3] === true);
+
+    it("starts at 0; the first raise of a competitive run asks; declining keeps it at 0 and competitive", async () => {
+      vi.mocked(ipc.listSongs).mockResolvedValue([guideSong]);
+      await renderToPlaying();
+      expect(await screen.findByRole("slider", { name: "Voz guia (G)" })).toHaveValue("0");
+      expect(ipc.getGuideVocal).toHaveBeenCalledWith("s1");
+      fireEvent.change(slider(), { target: { value: "0.4" } });
+      expect(screen.getByRole("dialog", { name: "Ligar a voz guia?" })).toHaveTextContent(
+        "Com a voz guia, esta vez vira treino e não entra no ranking.",
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Continuar valendo" }));
+      expect(slider()).toHaveValue("0");
+      expect(guideSyncs()).toHaveLength(0);
+      expect(screen.queryByText("Treino — fora do ranking")).toBeNull();
+
+      fireEvent.change(slider(), { target: { value: "0.4" } });
+      fireEvent.click(screen.getByRole("button", { name: "Ligar e virar treino" }));
+      expect(slider()).toHaveValue("0.4");
+      expect(guideSyncs().length).toBeGreaterThan(0); // Rust hears it at once (training + no lyrics analysis)
+      expect(screen.getByText("Treino — fora do ranking")).toBeInTheDocument();
+      // Turning it back down keeps the run training, and no second question.
+      fireEvent.change(slider(), { target: { value: "0" } });
+      fireEvent.change(slider(), { target: { value: "0.2" } });
+      expect(screen.queryByRole("dialog", { name: "Ligar a voz guia?" })).toBeNull();
+      expect(screen.getByText("Treino — fora do ranking")).toBeInTheDocument();
+    });
+
+    it("G toggles 50%/0; already training (not competitive) it does not ask", async () => {
+      vi.mocked(ipc.listSongs).mockResolvedValue([guideSong]);
+      vi.mocked(ipc.startPerformance).mockResolvedValue({ competitive: false, reason: "Treino." });
+      await renderToPlaying();
+      await screen.findByRole("slider", { name: "Voz guia (G)" });
+      fireEvent.keyDown(window, { key: "g" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(slider()).toHaveValue("0.5");
+      fireEvent.keyDown(window, { key: "G" });
+      expect(slider()).toHaveValue("0");
+    });
+
+    it("a song without a guide vocal has no slider and loads nothing", async () => {
+      await renderToPlaying();
+      await screen.findByRole("button", { name: "Pausar" });
+      expect(screen.queryByRole("slider", { name: "Voz guia (G)" })).toBeNull();
+      expect(ipc.getGuideVocal).not.toHaveBeenCalled();
+    });
   });
 });

@@ -22,12 +22,14 @@ import {
 import { useNav, type RoundContext } from "../nav";
 import { createLeakMonitor, leakCheckState } from "../player/leak";
 import { initialPlayerState, playerReducer } from "../player/playerMachine";
+import { useGuideVocal } from "../player/guide";
 import { startVideoSync, warn } from "../player/sync";
 import { useAsync } from "../useAsync";
 
 const COUNTDOWN_S = 3;
 const SEEK_STEP_S = 5;
 const VOLUME_STEP = 0.05;
+const GUIDE_ON = 0.5; // G turns the guide vocal on at 50% (SPEC-020 R7)
 const CONTROLS_HIDE_MS = 3000;
 export const CODEC_HINT =
   "Este vídeo não pode ser reproduzido (formato ou codec não suportado). Converta para MP4 com vídeo H.264 e áudio AAC.";
@@ -102,7 +104,14 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   const active = useRef(false); // a Rust performance is open and must be finished or aborted
   const leakMonitor = useRef(createLeakMonitor());
   const [leak, setLeak] = useState(false);
-  const practice = seekedAway || (perf != null && !perf.competitive);
+  // SPEC-020 R7: the guide vocal always starts at 0 and is never saved; once audible the run is training (R8).
+  const [guideVolume, setGuideVolume] = useState(0);
+  const [guideUsed, setGuideUsed] = useState(false);
+  const [pendingGuide, setPendingGuide] = useState<number | null>(null); // raise waiting for the training confirmation
+  const guide = useGuideVocal(video, song, guideVolume);
+  const guideOn = useRef(false);
+  guideOn.current = guideVolume > 0;
+  const practice = seekedAway || guideUsed || (perf != null && !perf.competitive);
   const lyricsOn = perf?.lyricsMode != null && perf.lyricsMode !== "off";
   const [analysis, setAnalysis] = useState<number | null>(null); // SPEC-018 R7: end-of-song lyrics analysis, 0..1
   // Re-QA N7: an abort that reaches Rust before finish_performance took the run drops the whole run.
@@ -156,7 +165,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   useEffect(() => {
     const v = video.current;
     if (state.status !== "playing" || !v || !perf) return;
-    return startVideoSync(v);
+    return startVideoSync(v, () => guideOn.current);
   }, [state.status, perf]);
 
   // Controls fade out while singing; pointer or key activity brings them back.
@@ -168,7 +177,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
 
   const sync = (playing: boolean, seeked: boolean) => {
     const v = video.current;
-    if (v && active.current) syncPerformance(v.currentTime, playing, seeked).catch(warn("sync_performance"));
+    if (v && active.current) syncPerformance(v.currentTime, playing, seeked, guideOn.current).catch(warn("sync_performance"));
   };
 
   const start = async () => {
@@ -243,6 +252,24 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
     updateSettings({ videoVolume: next }).catch(warn("update_settings"));
   };
 
+  const applyGuide = (next: number) => {
+    setGuideVolume(next);
+    if (next > 0) setGuideUsed(true);
+    const v = video.current;
+    // Tell Rust now (not at the next 250 ms sync): the first audible moment makes the run training.
+    if (next > 0 && v && active.current) syncPerformance(v.currentTime, !v.paused, false, true).catch(warn("sync_performance"));
+  };
+  /** R7: the first raise of a competitive run asks first. */
+  const changeGuide = (value: number) => {
+    const next = Math.round(Math.max(0, Math.min(1, value)) * 100) / 100;
+    if (next > 0 && !practice) setPendingGuide(next);
+    else applyGuide(next);
+  };
+  const confirmGuide = () => {
+    if (pendingGuide != null) applyGuide(pendingGuide);
+    setPendingGuide(null);
+  };
+
   const cycleOverlay = () => {
     const next = overlayModes[(overlayModes.indexOf(overlay) + 1) % overlayModes.length];
     setOverlay(next);
@@ -256,7 +283,7 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       setControls(true);
-      if (pendingSeek != null) return; // the confirmation dialog owns the keyboard
+      if (pendingSeek != null || pendingGuide != null) return; // the confirmation dialog owns the keyboard
       const t = e.target;
       if (t instanceof HTMLInputElement) return; // sliders handle their own arrows
       if (t instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter")) return;
@@ -272,6 +299,11 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
         case "h":
         case "H":
           cycleOverlay();
+          break;
+        case "g":
+        case "G":
+          if (!guide.available || !live) return;
+          changeGuide(guideVolume > 0 ? 0 : GUIDE_ON);
           break;
         case "ArrowUp":
           changeVolume(volume + VOLUME_STEP);
@@ -408,6 +440,21 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
                 className="h-12 w-32 cursor-pointer"
               />
             </label>
+            {guide.available && (
+              <label className="flex items-center gap-3 px-2">
+                <span className="text-sm text-muted">Voz guia (G)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={VOLUME_STEP}
+                  value={guideVolume}
+                  aria-valuetext={`${Math.round(guideVolume * 100)}%`}
+                  onChange={(e) => changeGuide(Number(e.currentTarget.value))}
+                  className="h-12 w-32 cursor-pointer"
+                />
+              </label>
+            )}
             {practice && <Badge tone="warning">Treino — fora do ranking</Badge>}
             {lyricsOn && <Badge tone="info">Modo letra</Badge>}
             <span className="flex-1" />
@@ -464,6 +511,18 @@ function Stage({ song, settings, round }: { song: Song; settings: AppSettings; r
           </div>
         </div>
       )}
+
+      <Dialog open={pendingGuide != null} onClose={() => setPendingGuide(null)} title="Ligar a voz guia?">
+        <p className="mb-6 text-muted">Com a voz guia, esta vez vira treino e não entra no ranking.</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={() => setPendingGuide(null)}>
+            Continuar valendo
+          </Button>
+          <Button variant="primary" onClick={confirmGuide}>
+            Ligar e virar treino
+          </Button>
+        </div>
+      </Dialog>
 
       <Dialog open={pendingSeek != null} onClose={() => setPendingSeek(null)} title="Pular trecho?">
         <p className="mb-6 text-muted">
