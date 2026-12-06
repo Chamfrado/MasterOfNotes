@@ -54,6 +54,8 @@ O ritmo só conta nas notas que você cantou afinado. Entrar na hora certa canta
 
 Notas muito curtas (menos de 0,12 segundo, comuns em trechos rápidos) aceitam um pequeno atraso extra, de até 30 ms, porque nelas qualquer atraso pesa muito.
 
+O app também perdoa o pequeno atraso entre o vídeo e o microfone que ele mesmo causa: até 40 ms (milésimos de segundo), igual na música inteira, descontado no fim da música. Como ele não distingue esse atraso de um atraso seu, quem canta sempre um pouco atrasado também ganha um pouco.
+
 Se o ritmo parece sempre baixo mesmo cantando no tempo, provavelmente falta ajustar a [latência](04-microfone.md#5-latência-atraso).
 
 ### Sustentação

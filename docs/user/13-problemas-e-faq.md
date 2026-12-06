@@ -80,6 +80,16 @@ O mesmo problema, detectado durante a música. Use fones ou baixe o volume.
 
 A mensagem completa é *"A apresentação foi interrompida. O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone)."* O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a apresentação e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
 
+### "O áudio do microfone teve falhas (N% do áudio não chegou): esta apresentação conta como treino."
+
+O Windows perdeu pedaços do som do microfone durante a música. Acontece com o computador muito ocupado ou com um microfone USB com mau contato. Até 5% de áudio perdido não conta contra você: esses pedaços são tratados como áudio faltando, não como silêncio. Acima disso, a nota não seria confiável, e a apresentação vira treino. Para a próxima:
+
+- confira o cabo; num microfone USB, troque de porta e evite extensões e hubs;
+- feche os programas pesados (jogos, gravação de tela, navegador com muitas abas);
+- num notebook, ligue na tomada.
+
+Veja [Quando a apresentação valeu como treino](06-cantar.md#quando-a-apresentação-valeu-como-treino) e [Regras que muita gente pergunta](07-pontuacao.md#regras-que-muita-gente-pergunta).
+
 ### Posso cantar em dupla, com dois microfones ao mesmo tempo?
 
 Não. O app ouve um microfone e uma voz por vez. No **Duelo**, cada pessoa canta na sua vez.
@@ -188,6 +198,20 @@ O app detectou menos de 3 notas. Confira se o microfone certo está escolhido e 
 
 Esses modos só mostram músicas com **referência validada** e que tocam neste computador. Valide a referência da música. Sem nenhuma música assim, a lista diz *"Nenhuma música disponível para este modo."* Se a referência de uma música escolhida deixar de estar validada antes de a partida ser criada, aparece *"… ainda não tem referência melódica validada; ela é necessária para pontuação competitiva."*, com o nome da música no começo Valide a referência dela ou escolha outra música. Veja [Modos de jogo](08-modos-de-jogo.md).
 
+### Atualizei o app e o ranking da música recomeçou
+
+É o esperado na versão 0.4.1: a pontuação mudou (versão 6 do cálculo), e comparar notas antigas com novas não seria justo. Nenhuma nota foi apagada. As antigas continuam no histórico da música (**Suas apresentações**, na tela da música) com o selo **Versão anterior**, mas saem do ranking atual, que recomeça com as notas feitas a partir desta versão. Veja [Versão anterior](09-ranking-e-historico.md#versão-anterior).
+
+### Cantei igual e a nota mudou depois de atualizar
+
+Na versão 0.4.1, o app passou a perdoar o pequeno atraso entre o vídeo e o microfone que ele mesmo causa (até 40 ms). Por isso:
+
+- quem canta no tempo pode tirar um pouco mais, sobretudo em músicas com notas curtas;
+- quem canta sempre um pouco atrasado também ganha um pouco;
+- a mesma voz varia menos de uma apresentação para outra.
+
+Errar a nota custa o mesmo de antes. A nota final também pode sair um pouco acima da parcial mostrada durante a música, porque esse desconto e o ajuste ao seu tom são feitos no fim. Veja [Ritmo](07-pontuacao.md#ritmo) e [Regras que muita gente pergunta](07-pontuacao.md#regras-que-muita-gente-pergunta).
+
 ### Minha nota não aparece no ranking
 
 - O ranking é **por dificuldade**: confira se está olhando a mesma dificuldade em que você cantou.
@@ -197,6 +221,15 @@ Esses modos só mostram músicas com **referência validada** e que tocam neste 
 ### Cantei uma oitava abaixo do cantor. Perdi pontos?
 
 Não. Oitava acima ou abaixo vale igual. Veja [Como a pontuação funciona](07-pontuacao.md#regras-que-muita-gente-pergunta).
+
+### Cantei a música inteira em outro tom. Quanto perco?
+
+Depende da distância. Um tom diferente da referência (que não seja oitava) é desafinação, e custa na afinação, que vale 65% da nota. O ritmo e a sustentação são medidos no seu tom, então o mesmo erro não é cobrado três vezes. No **Normal**, cantando bem:
+
+- meio tom acima ou abaixo: a nota fica perto de 50;
+- um tom inteiro: a afinação zera, e a nota fica perto de 0.
+
+No **Fácil** a tolerância é maior; no **Difícil**, menor (veja a tabela em [Afinação e os "cents"](07-pontuacao.md#afinação-e-os-cents)). Isso vale para um desvio igual na música inteira: errar notas soltas continua tirando ritmo e sustentação delas. Para achar o tom, ouça a introdução com atenção ou ensaie com a [voz guia](18-voz-guia.md) (com ela ligada, a apresentação vale como treino).
 
 ### Cantar mais alto dá mais pontos?
 
@@ -592,6 +625,10 @@ O Windows não abriu a janela de escolher arquivo ou pasta, ou o navegador padr�
 ### "Não foi possível abrir o banco de dados em …. Nenhum dado foi apagado."
 
 O app não conseguiu abrir o arquivo de dados. Se a mensagem disser *"…foi criado por uma versão mais nova do Master Of Notes. Atualize o aplicativo."* (em versões antigas, com o nome escrito junto: "MasterOfNotes"), você está abrindo uma versão mais antiga do app depois de usar uma mais nova: instale a versão mais recente (veja [Atualizações](11-atualizacoes.md#versões-que-atualizam-os-seus-dados)). Nos outros casos, feche e abra o app de novo. Se continuar, confira se há espaço livre no disco e se a pasta indicada na mensagem existe. Seus dados não foram apagados.
+
+### Abri o app de novo e nada aconteceu
+
+O app abre uma cópia só. Se ele já está aberto, abrir de novo só traz a janela que já existe para a frente (e a tira da barra de tarefas, se estava minimizada). Não abre uma segunda janela nem recomeça os preparos em andamento. Se nenhuma janela aparecer, o app pode estar travado: abra o Gerenciador de Tarefas (Ctrl+Shift+Esc), escolha **Master Of Notes**, clique em **Finalizar tarefa** e abra o app de novo.
 
 ### O app não abre ou mostra uma tela em branco
 
