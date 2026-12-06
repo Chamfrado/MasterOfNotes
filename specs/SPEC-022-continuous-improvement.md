@@ -86,3 +86,7 @@ Vale para a UI, as mensagens do Rust e o guia:
     - separar o `SYNC_TOLERANCE_MS` (15–20 ms) do `RESYNC_MS` (40 ms);
     - confirmar no app real e com as acapellas;
     - isso pede `ALGORITHM_VERSION` 7, então fica fora deste ciclo.
+- 2026-12-06 — T-022-14, parte do Agente 4 (`agent-4/improve-messages`): MSG-30, 31 e 32 corrigidas.
+  - **MSG-30:** a falha do microfone vai para o log com o texto do driver. A tela mostra o texto do app com a saída: ao abrir, "Conecte-o ou escolha outro na tela Microfone"; no meio da música, "Confira o cabo e se o Windows libera o microfone…".
+  - **MSG-31 e MSG-32:** os textos apontam para a tela Microfone, e "(ou use fones)" saiu.
+  - **Falta no guia (Agente 5):** `docs/user/06-cantar.md`, `13-problemas-e-faq.md`, `17-pontuacao-pela-letra.md` e `e2e/docs/capture.docs.ts` ainda citam os textos antigos.
