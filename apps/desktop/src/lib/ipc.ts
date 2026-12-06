@@ -399,6 +399,7 @@ export const generateReference = (songId: string, audioToken: string, onProgress
   ch.onmessage = onProgress;
   return invoke<AutoReferenceOutcome>("generate_reference", { songId, audioToken, onProgress: ch });
 };
+/** Cancels the running analysis job: generateReference, generateLyrics or prepareGuideVocal (one shared slot). */
 export const cancelGenerateReference = () => invoke<void>("cancel_generate_reference");
 
 export interface AlignProposal {
@@ -657,7 +658,7 @@ export const onLyricsChanged = (cb: (songId: string) => void): Promise<UnlistenF
 // ---------- Guide vocal (SPEC-020, ADR-0008) ----------
 // The separated song voice, kept as app_data/guides/<songId>.m4a (never microphone audio).
 // Errors: not_found (no guide / unknown song), busy (another generation running or a lyrics run singing),
-// tools_missing (ffmpeg not installed: offer the YouTube tools install), source_unavailable (YouTube video gone),
+// tools_not_installed (ffmpeg missing: offer the YouTube tools install), video_unavailable (YouTube video gone),
 // no_voice (nothing to keep), audio_token_invalid, cancelled, analysis_failed.
 export interface GuideVocalProgress {
   stage: "download" | "decode" | "separate" | "encode";
@@ -665,7 +666,8 @@ export interface GuideVocalProgress {
 }
 /** AAC (.m4a) bytes, to play from a Blob URL in a hidden <audio> synced to the video. */
 export const getGuideVocal = (songId: string) => invoke<ArrayBuffer>("get_guide_vocal", { songId });
-/** Library songs: `audioToken` from uploadSongAudio. YouTube songs: null (the app downloads the source again). Returns the updated song. */
+/** Library songs: `audioToken` from uploadSongAudio. YouTube songs: null (the app downloads the source again). Returns the updated song.
+ * Same job slot as generateReference/generateLyrics: cancel with cancelGenerateReference (rejects with `cancelled`). */
 export const prepareGuideVocal = (songId: string, audioToken: string | null, onProgress: (p: GuideVocalProgress) => void) => {
   const ch = new Channel<GuideVocalProgress>();
   ch.onmessage = onProgress;

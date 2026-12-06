@@ -6,6 +6,16 @@ use serde_json::{Map, Value};
 
 use crate::error::{AppError, AppResult};
 
+/// Every settings write emits `settings://changed` (payload `AppSettings`, SPEC-021) once this
+/// is set at startup; tests leave it unset.
+// ponytail: one process-wide handle so the six modules that write settings emit without
+// threading an AppHandle through each of them.
+static EMITTER: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+pub fn emit_changes(app: &tauri::AppHandle) {
+    let _ = EMITTER.set(app.clone());
+}
+
 /// Same enum the scorer uses; serializes as "easy" | "normal" | "hard".
 pub use scoring_engine::Difficulty;
 
@@ -256,6 +266,11 @@ pub fn write(conn: &mut Connection, patch: Map<String, Value>) -> AppResult<AppS
         )?;
     }
     tx.commit()?;
+    if let Some(app) = EMITTER.get()
+        && let Err(e) = tauri::Emitter::emit(app, "settings://changed", &settings)
+    {
+        log::warn!("emit settings://changed: {e}");
+    }
     Ok(settings)
 }
 
