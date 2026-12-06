@@ -585,6 +585,15 @@ struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// SPEC-020 R2: the separated voice becomes the song's guide vocal (`offset_ms` = video time
+    /// of its first sample). Outside the database lock; a failure is only logged, never the job's.
+    fn save_guide(&self, song_id: &str, vocals: &[f32], offset_ms: i32) {
+        match crate::guide::save(self.app, song_id, vocals, offset_ms) {
+            Ok(()) => log::info!("job {}: guide vocal saved for {song_id}", self.id),
+            Err(e) => log::warn!("job {}: guide vocal of {song_id} not saved: {e}", self.id),
+        }
+    }
+
     fn status(
         &self,
         status: JobStatus,
@@ -964,6 +973,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
                         vocals,
                         ..
                     } => {
+                        ctx.save_guide(&song.id, &vocals, 0);
                         ctx.vocals.set(Some(vocals));
                         ctx.store_reference(&song, notes, voice_level_db, None)
                     }
@@ -1005,12 +1015,13 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
                     vocals,
                 } => {
                     drop((l, r));
-                    ctx.vocals.set(Some(vocals));
                     ctx.progress(JobStage::Remux, 0.0);
                     let out = tmp.join("instrumental.mp4");
                     tools::remux_audio(&tools, &video, &left, &right, &out)?;
                     drop((left, right));
                     let song = ctx.add_song(&root, &out, &meta, &job.source_url)?;
+                    ctx.save_guide(&song.id, &vocals, 0);
+                    ctx.vocals.set(Some(vocals));
                     return ctx.store_reference(&song, notes, voice_level_db, None);
                 }
                 Prepared::NoVoice { .. } => {
@@ -1062,12 +1073,16 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
             );
             Ok(done(JobStatus::NoReference, Some(MSG_MISMATCH)))
         }
-        Some(c) => ctx.store_reference(
-            &song,
-            c.notes,
-            c.voice_level_db,
-            Some((c.offset_ms, clip_url)),
-        ),
+        // Only an accepted clip: a rejected one's offset would put the guide out of sync.
+        Some(c) => {
+            ctx.save_guide(&song.id, &c.vocals, c.offset_ms);
+            ctx.store_reference(
+                &song,
+                c.notes,
+                c.voice_level_db,
+                Some((c.offset_ms, clip_url)),
+            )
+        }
     }
 }
 

@@ -68,7 +68,7 @@ Critérios:
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | todo |
+| T-021-01 | Rust da janela: `open/close_tv_window`, `tv_window_open`, monitor, `on_window_event` (fechar junto; abortar a execução), `capabilities/tv.json`, `settings://changed` | Agente 1 | review |
 | T-021-02 | `queue://changed` depois do `finish_performance`; `lan://changed` (start/stop/regenerar) | Agente 4 | todo |
 | T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | todo |
 | T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | todo |
@@ -77,3 +77,20 @@ Critérios:
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
+- 2026-12-05, Agente 1: T-021-01 em `review` (em main desde 393eb22).
+  - **`tv_window.rs`:**
+    - `open_tv_window` cria a janela invisível, move para o 1º monitor que não é o principal (em pixels físicos), põe em tela cheia, mostra e devolve o foco ao `main`. O tao sempre ativa uma janela que entra em tela cheia;
+    - um monitor só → `single_monitor`;
+    - já aberta → volta para a frente, e o foco fica no notebook;
+    - `close_tv_window`, `tv_window_open`;
+    - a escolha do monitor é uma função pura, com teste.
+  - **Ciclo de vida:** `main` destruída → a `tv` também; `tv` destruída → `live::abort_performance` + `tv://closed`.
+  - **Capability `tv`:** `core:event:default` + `core:window:allow-set-fullscreen`.
+  - **`settings://changed`:** emitido no `settings::write`, por onde passam todas as gravações.
+  - **Teste real** (build `e2etest` + CDP, DISPLAY5 em −1920), 14/14:
+    - posição e tamanho 1920×1080 na DISPLAY5, tela cheia, `tv.html` carregada;
+    - reabrir não duplica a janela;
+    - `close_tv_window` → `tv://closed` uma vez;
+    - fechar o `main` fecha a TV e encerra o app;
+    - a TV não tomou o teclado.
+    - Não exercitado: "o `main` com foco continua com foco". O app de teste começa sem foco (trava de foreground do Windows), e precisa de clique humano.

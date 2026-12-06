@@ -54,7 +54,7 @@ Critérios:
 |---|---|---|---|
 | T-020-01 | `guide.rs` (codificar, gravar atômico, ler bytes, apagar, uso) + ganchos em `analysis.rs`/`prepare.rs` + `prepare_guide_vocal` | Agente 2 | review |
 | T-020-02 | Medição da sincronia do AAC + compensação do priming | Agente 2 | review |
-| T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | todo |
+| T-020-03 | Teste da migração 006; gancho do guia no `jobs.rs` (dois caminhos) | Agente 1 | review |
 | T-020-04 | `sync_performance(guide)` → treino + pular a letra | Agente 4 | todo |
 | T-020-05 | UI: `useGuideVocal`, sliders (Reference/Player), confirmação, Preparar/Apagar, uso em Ajustes, fake + testes | Agente 3 | todo |
 | T-020-06 | Guia: "Voz guia", Privacidade, CHANGELOG | Agente 5 | todo |
@@ -68,3 +68,15 @@ Critérios:
 - 2026-12-05 — T-020-02 em review (Agente 2):
   - O priming do AAC é descartado pelo WebView, então não há compensação.
   - Ao vivo: 0,0 ms em 5 min com uma busca, e +8,7 ms quando a voz começa no meio do vídeo ([performance.md §g](../docs/testing/performance.md)).
+- 2026-12-05, Agente 1: T-020-03 em `review`.
+  - **Teste da migração 006:** banco da 0.3.0 (v5, com letra e execução no modo letra) → v6.
+    - as mesmas linhas, com `songs.guide_offset_ms` = NULL;
+    - `.bak-v5` igual ao banco antes da migração;
+    - a coluna aceita 0, valores negativos e NULL;
+    - reabrir a v6 não faz novo backup.
+  - **Gancho no `jobs.rs`** (`Ctx::save_guide` → `guide::save`, fora da trava do banco; falha = `log::warn`, o job segue) nos três caminhos com voz:
+    - vídeo novo com voz → offset 0, depois do `add_song` (o id da música só existe ali);
+    - música já na biblioteca sem original (retry) → offset 0;
+    - karaokê + clipe → `ClipReference.vocals` com `offset_ms` do clipe, **só** quando o clipe passa no teste de confiança e de offset. Com `MSG_MISMATCH`, nada é gravado, porque o offset não vale.
+  - A voz guia é gravada antes da etapa da letra, que reusa os mesmos vocais (`&[f32]`, sem cópia).
+  - **Testes:** `cargo test -p master-of-notes` 193 passed, 0 failed; clippy e fmt ok. O gancho não tem teste automático: o `guide::save` exige o `AppHandle` real. Fica para o E2E real de um job.

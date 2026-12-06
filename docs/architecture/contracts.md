@@ -313,11 +313,10 @@ pub enum SpeechError { Model(String), Input(String), Cancelled }   // Display pt
 ### 2.11 Voz guia (SPEC-020, ADR-0008) — `guide.rs` (Agente 2)
 ```rust
 // app_data/guides/<song_id>.m4a: AAC mono a 96 kbps, codificado pelo ffmpeg (tools.rs). Gravação atômica (.tmp → rename), depois songs.guide_offset_ms.
-pub fn save(app: &AppHandle, song_id: &str, vocals_44k: &[f32], offset_ms: i32) -> AppResult<()>; // sem &Connection: o ffmpeg leva segundos; a trava do banco só no UPDATE final // offset: tempo do vídeo da amostra 0 (+ compensação do priming do AAC, T-020-02)
-pub fn path(app: &AppHandle, song_id: &str) -> PathBuf;
+pub fn save(app: &AppHandle, song_id: &str, vocals_44k: &[f32], offset_ms: i32) -> AppResult<()>; // sem &Connection: o ffmpeg leva segundos; a trava do banco só no UPDATE final // offset: tempo do vídeo da amostra 0 (sem compensação: o WebView descarta o priming do AAC, medido na T-020-02)
 ```
 - Comandos: `get_guide_vocal(songId) -> tauri::ipc::Response` (bytes), `prepare_guide_vocal(songId, audioToken | null, onProgress)`, `delete_guide_vocal`, `get_guide_vocal_usage`, `delete_all_guide_vocals`. Erros em `ipc.ts`.
-- Ganchos (falha ao gravar = log, nunca derruba a referência ou a letra): `analysis.rs` (`generate_reference`, `generate_lyrics`), `jobs.rs` (os dois caminhos do YouTube; `ClipReference` carrega a voz, com offset = o do clipe).
+- Ganchos (falha ao gravar = log, nunca derruba a referência ou a letra): `analysis.rs` (`generate_reference`, `generate_lyrics`; só músicas da biblioteca sem voz guia, porque o arquivo de uma música do YouTube costuma ser o instrumental), `jobs.rs` (os dois caminhos do YouTube; `ClipReference` carrega a voz, com offset = o do clipe).
 - `sync_performance(.., guide)`: a 1ª chamada com `true` → `competitive = false`, motivo "Voz guia ligada: esta vez é treino." (entre a busca e o áudio faltando), e a análise da letra é pulada.
 
 ## 3. Esquema SQLite (migrações 001 a 006)
