@@ -143,8 +143,9 @@ struct GapLog {
 }
 
 impl GapLog {
-    /// Records `p` and returns its log line.
-    fn packet(&mut self, p: Packet, rate: u32) -> String {
+    /// Records `p`; returns its log line only for a gap over `FILL_MIN_MS` or a fill (one line
+    /// per packet, ~6500 a song, would rotate the summaries out of the log).
+    fn packet(&mut self, p: Packet, rate: u32) -> Option<String> {
         let ms = p.gap * 1000.0 / f64::from(rate.max(1));
         self.packets += 1;
         self.elapsed_s = p.t;
@@ -152,11 +153,14 @@ impl GapLog {
         self.fills += u64::from(p.fill > 0);
         self.max_gap = self.max_gap.max(p.gap);
         self.min_gap = self.min_gap.min(p.gap);
+        let jump = ms.abs() > FILL_MIN_MS || p.fill > 0;
         self.gaps_over_1ms += u64::from(ms.abs() > FILL_MIN_MS);
-        format!(
-            "capture packet: sample {} at {:.3} s gap {:+.1} samples ({ms:+.2} ms) filled {}",
-            p.counted, p.t, p.gap, p.fill
-        )
+        jump.then(|| {
+            format!(
+                "capture packet: sample {} at {:.3} s gap {:+.1} samples ({ms:+.2} ms) filled {}",
+                p.counted, p.t, p.gap, p.fill
+            )
+        })
     }
 
     fn summary(&self, rate: u32) -> String {
@@ -342,7 +346,9 @@ fn run<P: FnMut(u64, &[f32])>(
     while !stop.load(Ordering::Relaxed) {
         if let Some(rx) = &mut packets {
             while let Ok(p) = rx.pop() {
-                log::info!("{}", gaps.packet(p, sample_rate));
+                if let Some(line) = gaps.packet(p, sample_rate) {
+                    log::info!("{line}");
+                }
             }
         }
         if error.lock().map(|e| e.is_some()).unwrap_or(true) {
@@ -697,11 +703,16 @@ mod tests {
             gap,
             fill,
         };
-        g.packet(p(0.0, 0.0, 0), 48_000);
-        g.packet(p(0.01, 1440.0, 0), 48_000);
-        let line = g.packet(p(0.02, 1440.0, 1440), 48_000);
+        assert_eq!(g.packet(p(0.0, 0.0, 0), 48_000), None, "no gap, no line");
+        assert_eq!(
+            g.packet(p(0.005, 40.0, 0), 48_000),
+            None,
+            "jitter under 1 ms"
+        );
+        assert!(g.packet(p(0.01, 1440.0, 0), 48_000).is_some());
+        let line = g.packet(p(0.02, 1440.0, 1440), 48_000).unwrap_or_default();
         assert!(line.contains("(+30.00 ms) filled 1440"), "{line}");
-        g.packet(p(0.03, -96.0, 0), 48_000);
+        assert!(g.packet(p(0.03, -96.0, 0), 48_000).is_some());
         let s = g.summary(48_000);
         assert!(
             s.contains("filled 1440 samples (30.00 ms) in 1 fills")
@@ -801,8 +812,7 @@ mod tests {
         let mut g = GapLog::default();
         let mut rx = rx.expect("gap queue");
         while let Ok(p) = rx.pop() {
-            let line = g.packet(p, rate);
-            if g.packets <= 3 || p.gap.abs() * 1000.0 / f64::from(rate) > FILL_MIN_MS {
+            if let Some(line) = g.packet(p, rate) {
                 println!("{line}");
             }
         }
