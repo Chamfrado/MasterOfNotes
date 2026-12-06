@@ -570,7 +570,7 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           const leakPassed = !!leak?.passed && leak.deviceId === st?.inputDeviceId && (st?.videoVolume ?? 1) <= leak.videoVolume + 0.05 + 1e-9;
           // Same order and texts as live.rs resolve_lyrics: leak check → active lyrics → speech model.
           const lyricsReason = !leakPassed
-            ? "Faça o teste de vazamento (Ajustes) para pontuar pela letra."
+            ? "Faça o teste de vazamento na tela Microfone para pontuar pela letra."
             : !activeLyrics(db, a.songId)
               ? "Esta música não tem letra ativa: a nota desta apresentação é só de afinação."
               : !db.speechModel

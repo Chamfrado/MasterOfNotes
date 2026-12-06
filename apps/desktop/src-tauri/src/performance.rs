@@ -268,6 +268,17 @@ pub struct LivePerformance {
     session: Arc<Mutex<Session>>,
 }
 
+const MIC_UNAVAILABLE: &str =
+    "Não foi possível abrir o microfone. Conecte-o ou escolha outro na tela Microfone.";
+const MIC_STOPPED: &str = "O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone).";
+
+/// Microphone failure at the IPC edge: the driver's text (lower-case, often cpal's English) goes
+/// to the log; the screen gets the app's text with a way out (T-022-14, MSG-30).
+fn mic_err(code: &'static str, text: &str, e: audio_engine::AudioError) -> AppError {
+    log::error!("{code}: {e}");
+    AppError::new(code, text)
+}
+
 impl LivePerformance {
     /// Opens the microphone. Frames are discarded until the first
     /// `sync(.., playing = true, ..)`. `on_tick` runs on the analysis thread.
@@ -302,7 +313,7 @@ impl LivePerformance {
                 }
             })
         }
-        .map_err(|e| AppError::new("mic_unavailable", e.to_string()))?;
+        .map_err(|e| mic_err("mic_unavailable", MIC_UNAVAILABLE, e))?;
         lock(&session).set_sample_rate(capture.sample_rate());
         Ok(Self { capture, session })
     }
@@ -327,7 +338,7 @@ impl LivePerformance {
     pub fn take_error(&self) -> Option<AppError> {
         self.capture
             .take_error()
-            .map(|e| AppError::new("mic_error", e.to_string()))
+            .map(|e| mic_err("mic_error", MIC_STOPPED, e))
     }
 
     pub fn finish(self) -> PerformanceSummary {
@@ -1108,6 +1119,17 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_mic_failure_shows_the_app_text_not_the_driver_text() {
+        let e = mic_err(
+            "mic_error",
+            MIC_STOPPED,
+            audio_engine::AudioError::Device("The requested device is no longer available".into()),
+        );
+        assert_eq!((e.code, e.message.as_str()), ("mic_error", MIC_STOPPED));
+        assert!(MIC_UNAVAILABLE.contains("tela Microfone"));
     }
 
     #[test]
