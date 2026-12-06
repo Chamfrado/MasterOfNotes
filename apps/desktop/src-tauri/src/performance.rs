@@ -2837,20 +2837,20 @@ mod tests {
     }
 
     /// T-022-24: end to end on the microphone path, without hardware. Synthetic singing goes
-    /// through the real analysis (`audio_engine::analyze_buffer`) into a `Session` fed like a
-    /// live run: the mic started 0.7 s before the video and loses one 10 ms buffer in `DROP_EVERY`
-    /// (the sample count falls behind the wall clock, so only the periodic syncs keep the anchor
-    /// right), 120 ms of latency, a reference offset, syncs every 250 ms with stale video times
-    /// (0–15 ms), and a 2 s pause between notes where the singer hums off key. The score must
+    /// through the real capture path (`audio_engine::analyze_packets`: gap fill, ring, analysis)
+    /// into a `Session` fed like a live run: the mic started 0.7 s before the video and the
+    /// driver loses one 10 ms packet in 25 (4%, under `MAX_MISSING_RATIO`; the gap fill keeps the
+    /// sample count on the wall clock), 120 ms of latency, a reference offset, syncs every 250 ms
+    /// with stale video times (0–15 ms), and a 2 s pause between notes where the singer hums off key. The score must
     /// match the `Scorer` fed directly with ideal frames in song time: a break between
     /// performance.rs (anchor, latency, discards, offset) and the scoring engine (sync search,
     /// key-relative rhythm) shows here even when each passes its own tests.
     #[test]
     fn mic_path_scores_like_the_scorer_in_song_time() {
-        mic_path_vs_scorer(200, 1.0);
+        mic_path_vs_scorer(25, 1.0);
     }
 
-    /// Runs the T-022-24 comparison; `drop_every` = one 10 ms buffer lost in that many.
+    /// Runs the T-022-24 comparison; `drop_every` = one 10 ms packet lost in that many.
     fn mic_path_vs_scorer(drop_every: u64, tolerance: f32) {
         const OFFSET: i32 = 250;
         const LATENCY_MS: f64 = 120.0;
@@ -2896,11 +2896,9 @@ mod tests {
                 .find(|n| t >= n.start_ms as f64 && t < (n.start_ms + n.dur_ms) as f64)
                 .map(|n| 440.0 * 2f64.powf((n.midi as f64 + cents / 100.0 - 69.0) / 12.0))
         };
-        // Both stale sync times (mean 7.5 ms) and the lost buffers (the median of the offsets
-        // trails their drift by ~4 syncs) place frames early by a constant; the latency
+        // Stale sync times (mean 7.5 ms) place frames early by a constant; the latency
         // calibration runs through the same anchor and measures LATENCY_MS minus that bias.
-        let bias_ms = 7.5 + 4.0 * 250.0 / drop_every as f64;
-        let calibrated_ms = LATENCY_MS - bias_ms;
+        let calibrated_ms = LATENCY_MS - 7.5;
         let cfg = CaptureConfig::default();
         let win = window_len(SR) as u64;
         let wall_end = PLAY_AT + PAUSE_S + video_end_s;
@@ -2921,8 +2919,7 @@ mod tests {
             let direct = scorer.finish();
 
             // The room: what reaches the mic at sample n (wall time n / SR), sung LATENCY_MS
-            // earlier; during the pause the singer hums off key. The mic delivers all but one
-            // buffer in `drop_every`.
+            // earlier; during the pause the singer hums off key.
             let room = sing((wall_end * SR as f64) as usize, SR as f64, |n| {
                 let w = n as f64 / SR as f64 - LATENCY_MS / 1000.0;
                 match video(w) {
@@ -2931,13 +2928,13 @@ mod tests {
                     _ => None,
                 }
             });
-            let mic: Vec<f32> = room
+            // 10 ms packets stamped on the wall clock; the driver loses one in `drop_every`.
+            let packets = room
                 .chunks(HOP as usize)
                 .enumerate()
-                .filter(|(i, _)| *i as u64 % drop_every != drop_every - 1)
-                .flat_map(|(_, c)| c.iter().copied())
-                .collect();
-            let frames = audio_engine::analyze_buffer(&mic, SR, &cfg);
+                .filter(|(k, _)| *k as u64 % drop_every != drop_every - 1)
+                .map(|(k, c)| (k as f64 * HOP as f64 / SR as f64, c));
+            let (frames, counts) = audio_engine::analyze_packets(packets, SR, &cfg);
             let mut s = Session::new(&PerformanceConfig {
                 reference: Some((reference.clone(), OFFSET)),
                 competitive: true,
@@ -2954,8 +2951,10 @@ mod tests {
             let (mut next, mut was_playing, mut seed) = (0, false, 0xA11CE_u64);
             for k in 0..((wall_end - PLAY_AT) / 0.25) as u32 {
                 let w = PLAY_AT + k as f64 * 0.25;
-                let buffers = (w * SR as f64) as u64 / HOP; // 10 ms buffers the room has filled
-                let now = (buffers - buffers / drop_every) * HOP; // delivered so far
+                let buffers = (w * SR as f64) as u64 / HOP; // 10 ms packets the room has filled
+                let delivered = (buffers - buffers / drop_every) as usize;
+                let (now, dropped) = counts[delivered.min(counts.len()) - 1];
+                s.dropped = dropped;
                 // The analysis thread trails the capture by ~5 buffers.
                 while next < frames.len() && frames[next].sample_index + win + 5 * HOP <= now {
                     s.on_frame(&frames[next]);
@@ -2980,7 +2979,9 @@ mod tests {
             for f in &frames[next..] {
                 s.on_frame(f);
             }
-            let sum = s.summary(mic.len() as u64);
+            let (end, dropped) = counts[counts.len() - 1];
+            s.dropped = dropped;
+            let sum = s.summary(end);
             let live = sum.result.expect("scored run");
             let worst_note = live
                 .notes
@@ -3003,8 +3004,9 @@ mod tests {
                 "{cents} c, {late_ms} ms late: session {live:?} vs direct {direct:?}"
             );
             assert_eq!(live.notes_hit, direct.notes_hit, "{cents} c, {late_ms} ms");
+            // A lost packet at the edge of a late singer's note moves its points either way.
             assert!(
-                worst_note <= 0.04,
+                worst_note <= if drop_every < 100 { 0.06 } else { 0.04 },
                 "{cents} c, {late_ms} ms late: a note moved {worst_note}"
             );
         }
