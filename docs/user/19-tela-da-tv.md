@@ -79,21 +79,21 @@ Você pode navegar pelo app à vontade enquanto a TV canta: montar a fila, ver o
 
 Algumas coisas disputariam o microfone ou o processador com quem está cantando. Por isso, elas ficam desativadas até a música acabar, com o motivo embaixo do botão (*"A TV está cantando agora: espere a música acabar ou encerre pela barra da TV."*):
 
-- o [teste de vazamento](04-microfone.md#teste-de-vazamento) e o [teste de latência](04-microfone.md#5-latência-atraso);
+- o [teste de vazamento](04-microfone.md#teste-de-vazamento) e a [medição da latência](04-microfone.md#5-latência-atraso);
 - a [gravação cantada da referência](05-referencia-melodica.md#gravar-cantando);
 - **Cantar**: qualquer **Cantar** do app mostra o mesmo aviso, e o **Cantar** da Fila fica desativado;
 - **[Preparar voz guia](18-voz-guia.md#preparar-voz-guia)**.
 
-## O som na TV: refaça o teste de latência
+## O som na TV: refaça a medição da latência
 
 O app toca o som na **saída de som padrão do Windows**. Se ela for a TV (pelo HDMI), o som sai nas caixas da TV, e o atraso muda: TVs costumam atrasar o som mais que as caixas do notebook.
 
 Sempre que trocar a saída de som (das caixas do notebook para a TV, ou o contrário):
 
-1. refaça a **[medição de latência](04-microfone.md#medir-automaticamente-recomendado)**, com o som saindo por onde vai sair na hora de cantar;
+1. refaça a **[medição da latência](04-microfone.md#medir-automaticamente-recomendado)**, com o som saindo por onde vai sair na hora de cantar;
 2. refaça também o **[teste de vazamento](04-microfone.md#teste-de-vazamento)**, porque as caixas e o volume mudaram.
 
-Faça isso com a tela da TV fechada, ou entre uma música e outra: durante a música, esses testes ficam bloqueados.
+Faça isso com a tela da TV fechada, ou entre uma música e outra: durante a música, a medição e o teste ficam bloqueados.
 
 ---
 
