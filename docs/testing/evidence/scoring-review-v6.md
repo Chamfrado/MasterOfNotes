@@ -35,7 +35,12 @@ No `Scorer::finish`, a nota final passa a ser **a melhor entre os frames desloca
 - `scoring_engine::SYNC_TOLERANCE_MS` (novo, público) e o `RESYNC_MS` do `performance.rs` agora são a mesma constante. Se a tolerância de reancoragem mudar, a busca muda junto.
 - **Custo:** 8 pontuações a mais no fim da música. Música de 5 min com 1000 notas: v5 0,16 ms, **v6 324 ms** (P9). O `finish` já roda fora da tela, antes da análise da letra, que leva segundos.
 
-O que o v6 deixa de distinguir: quem canta **sempre** até 40 ms atrasado (ou adiantado) é tratado como se a culpa fosse do relógio. Isso é honesto, porque o sistema não consegue separar as duas coisas abaixo de 40 ms, e o ritmo já dava nota cheia até 80 ms por nota.
+**Intencional, e com custo conhecido:**
+
+- **Atraso próprio do cantor:** quem canta **sempre** até 40 ms atrasado (ou adiantado) deixa de pagar por isso, como se a culpa fosse do relógio. Abaixo de 40 ms o sistema não separa as duas coisas, e o ritmo já dava nota cheia até 80 ms por nota. Na voz real, um amador sempre 150 ms atrasado ganha de 6 a 7 pontos (seção "Voz real").
+- **Soma com o N4:** a busca global se soma ao `short_reach` das notas curtas. O alcance efetivo de uma nota < 120 ms passa a ser `short_reach` + 40 ms, ou seja, até 70 ms.
+- **Deriva:** entre um reancoramento e outro, o desvio deriva dentro de ±40 ms. A busca acha o melhor desvio **constante**, então absorve a maior parte, mas não zera (dente de serra no P1: 99,9–100).
+- **Critério de escolha:** a busca escolhe pelo total (0,65·P + 0,20·R + 0,15·S), não só pela afinação. O ritmo (onset) é o sinal mais sensível ao tempo, e por isso é o que melhor estima a sincronia. Efeito colateral medido na voz real: em 2 de 44 casos (20 da voz real e 24 sintéticos), o `pitch` no deslocamento escolhido fica abaixo do deslocamento 0. Na a1, de 0,8588 para 0,8538 (−0,005), com a nota +0,3; num amador, −0,003. São trocas pequenas e legítimas, e não empates, então o `pitch` como desempate não mudaria nada. Não adotei.
 
 ## Sondas (v5 × v6)
 
@@ -150,8 +155,48 @@ Os três testes de unidade de onset (simetria, entrada adiantada pela pausa curt
 
 O teste novo `a_constant_sync_offset_within_the_tolerance_costs_nothing` falha sem a busca: com a busca desligada, −40 ms dá 86,0.
 
+## Voz real (T-022-09)
+
+**Método.** Quatro acapellas CC (a1–a4, 44,1 kHz, 3 a 4 min cada), só locais em `C:/tmp`, nunca no repositório (Lei 19).
+
+- **Referência:** para cada voz, a referência sai da própria voz pelo caminho real de extração (`song_analysis::transcribe`, o mesmo do "Gerar automaticamente", sem a separação, porque a acapella já é a voz limpa).
+- **Execução:** a mesma voz é pontuada contra essa referência com desvios constantes de 0, ±20 e ±40 ms, no v5 e no v6.
+- **Teste:** `#[ignore]`, local (`crates/song-analysis/tests/qa_acapella_sync.rs`, precisa de `MON_ACAPELLA_DIR`), com cópia arquivada em [scoring-review-v6-acapella.rs](scoring-review-v6-acapella.rs). Executado: 1/1, 82 s.
+
+### A mesma voz, deslocada
+
+| Voz | Notas na referência | v5: −40 / −20 / 0 / +20 / +40 ms | v5: faixa | v6: −40 / −20 / 0 / +20 / +40 ms | v6: faixa | Viés do v6 em 0 ms |
+|---|---|---|---|---|---|---|
+| a1 | 299 | 77,5 / 81,0 / 82,7 / 83,0 / 79,1 | 77,5–83,0 (Δ 5,5) | 82,7 / 83,0 / 83,0 / 83,0 / 83,0 | Δ 0,3 | +0,3 |
+| a2 | 268 | 78,4 / 80,6 / 82,1 / 82,8 / 79,8 | 78,4–82,8 (Δ 4,4) | 82,1 / 83,4 / 83,4 / 83,4 / 83,4 | Δ 1,3 | +1,3 |
+| a3 | 343 | 58,8 / 64,0 / 65,4 / 65,0 / 62,2 | 58,8–65,4 (Δ 6,6) | 65,4 em todos | Δ 0,0 | 0,0 |
+| a4 | 269 | 91,3 / 93,6 / 94,3 / 92,9 / 89,7 | 89,7–94,3 (Δ 4,6) | 94,3 em todos | Δ 0,0 | 0,0 |
+
+**Leitura.**
+
+- **Estabilidade:** no v5, a mesma voz varia 4,4 a 6,6 pontos só pelo desvio de sincronia. No v6, varia de 0 a 1,3.
+- **Por que a a2 em −40 fica abaixo:** o melhor alinhamento natural dela está em +20 ms. Com os frames em −40, seria preciso deslocar +60 ms, além da busca.
+- **Viés do "melhor de 9" com desvio 0:** de 0 a +1,3 pontos. A própria referência gerada automaticamente fica de 0 a 20 ms fora do canto (o pico do v5 de a1/a2 está em +20 ms). Ou seja, o erro de tempo já existe também na extração, e não só na âncora.
+- **Nota absoluta:** a voz contra a própria referência não dá 100 (65–94). A referência automática não é perfeita (segmentação, ornamentos), e isso é igual no v5 e no v6.
+
+### Quem canta mal, na mesma referência (sintético)
+
+| Cantor sintético | v5: −40 / 0 / +40 ms | v6: −40 / 0 / +40 ms | Viés do v6 em 0 ms |
+|---|---|---|---|
+| a1: amador (+50 c, entra 150 ms atrasado, scoop de 150 c) | 55,7 / 48,8 / 42,6 | 58,3 / 55,7 / 48,8 | **+6,9** |
+| a2: amador | 60,3 / 54,2 / 48,5 | 62,6 / 60,3 / 54,2 | **+6,1** |
+| a3: amador | 55,1 / 47,7 / 39,1 | 56,8 / 55,1 / 47,7 | **+7,4** |
+| a4: amador | 62,1 / 56,2 / 50,2 | 64,4 / 62,1 / 56,2 | **+5,9** |
+| a1–a4: afinado e no tempo, mas erra 1 nota em 3 por um tom | 57,7–68,6 / 60,5–70,3 / 55,0–67,0 | 60,5–70,3 nos três desvios | **0,0** |
+
+**Leitura (o custo).**
+
+- **Nota errada:** a busca **não salva quem erra a nota**. O cantor que erra 1 nota em 3 ganha 0,0.
+- **Atraso constante:** quem entra **sempre** atrasado ganha 6 a 7 pontos, porque 40 ms do atraso de 150 ms viram "sincronia" e passam a contar como 110 ms. É o limite conhecido do v6: abaixo de 40 ms, o sistema não separa o atraso constante do cantor do erro do relógio.
+- **O que reduziria esse custo:** uma âncora mais precisa e uma tolerância menor, que andam juntas, porque o `RESYNC_MS` e o `SYNC_TOLERANCE_MS` são a mesma constante. Com ±20 ms, o ganho do atrasado cairia pela metade, mas a voz real voltaria a variar até cerca de 3 pontos, pela tabela do v5 acima.
+
 ## Não medido ❓
 
-- Voz real, ou seja, a confirmação do J2 e do J3 com gravações autorizadas.
+- Voz real para o J2 e o J3 (vibrato lírico e respiração): as acapellas CC não têm vibrato largo nem marcação de respiração para comparar.
 - O desvio residual real de cada execução no app. O E2E da v0.4.0 mediu a faixa (±40 ms), não a distribuição.
 - O `running_score` ao vivo comparado com a nota final em execuções reais.

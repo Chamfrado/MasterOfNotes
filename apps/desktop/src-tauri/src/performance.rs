@@ -25,8 +25,9 @@ use speech::Resampler16k;
 use std::sync::{Arc, Mutex};
 
 /// Re-anchor when the estimated song time drifts more than this from the video. A run
-/// may therefore carry a constant offset up to this bound, which the final score
-/// searches and forgives (scoring v6, T-022-02): the two move together.
+/// may therefore carry an offset up to this bound (drifting within it between
+/// re-anchors); the final score searches the best constant one (scoring v6,
+/// T-022-02), which absorbs most of it but not all: the two move together.
 const RESYNC_MS: f64 = scoring_engine::SYNC_TOLERANCE_MS;
 /// One UI tick every N analysis frames (10 ms each) ≈ 33 Hz. The scorer gets every frame.
 const TICK_EVERY: u64 = 3;

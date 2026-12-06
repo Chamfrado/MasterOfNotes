@@ -45,3 +45,7 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
   - **Notas que mudam** (mesma versão 6 do Agente 2): `delay_200` 73,1 → 79,8; `hold_previous_150` 72,6 → 81,9; `early_400` 68,1 → 70,6; `e1_trill_100` 26,5 → 27,3 (as duas mudanças juntas). Os exploits E1 seguem ≤ 50.
   - **Registrados, sem mudança:** vibrato de ±120–130 c (78/58, conflita com a meta E1), respiração e diminuendo no fim da nota.
   - **Pendente de decisão:** o passo 5 do `release-process.md` pede evidência de voz real para mudar a pontuação.
+- 2026-12-06 — T-022-09 em review (Agente 4, mesma branch): evidência com voz real do v6, em [scoring-review-v6.md](../docs/testing/evidence/scoring-review-v6.md), seção "Voz real". Quatro acapellas CC locais, com referência gerada da própria voz (`song_analysis::transcribe`).
+  - **Estabilidade:** com desvios de 0, ±20 e ±40 ms, a mesma voz varia 4,4–6,6 pontos no v5 e 0–1,3 no v6. O viés com desvio 0 vai de 0 a +1,3.
+  - **Quem canta mal:** quem erra notas ganha 0,0. Quem entra sempre 150 ms atrasado ganha 6–7 pontos: é o custo conhecido, porque 40 ms do atraso viram sincronia.
+  - **`pitch` no deslocamento escolhido:** fica abaixo do 0 em 2 de 44 casos (−0,005 e −0,003), trocas pequenas e não empates. Mantida a escolha pelo total.
