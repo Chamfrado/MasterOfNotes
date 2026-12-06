@@ -16,10 +16,10 @@ Decisão: [ADR-0008](../docs/adr/ADR-0008-guide-vocal-tv-screen.md). Contrato: [
   - Falhar ao gravar a voz guia **nunca** derruba a referência nem a letra: vai para o log.
 - **R3. "Preparar voz guia" sob demanda** (`prepare_guide_vocal`), para músicas sem voz guia:
   - **biblioteca:** o token do `uploadSongAudio` (o mesmo áudio do "Gerar automaticamente");
-  - **YouTube:** baixa de novo `reference_source_url` (karaokê + clipe) ou `source_url` para `downloads/`, separa e grava. Link morto → `source_unavailable` com a mensagem "O vídeo de origem não está mais disponível no YouTube.";
+  - **YouTube:** baixa de novo `reference_source_url` (karaokê + clipe) ou `source_url` para `downloads/`, separa e grava. Link morto → `video_unavailable` com a mensagem "O vídeo de origem não está mais disponível no YouTube.";
   - progresso por `Channel`, cancelável;
   - usa a mesma trava do `AnalysisState` (`busy` se houver outra geração). Não roda junto com o modo letra ao vivo (`lyrics_busy`);
-  - sem as ferramentas do YouTube → `tools_missing` (a UI oferece instalar, com o aceite de sempre);
+  - sem as ferramentas do YouTube → `tools_not_installed` (a UI oferece instalar, com o aceite de sempre);
   - sem voz na música → `no_voice`, nada gravado.
 - **R4. Apagar:**
   - `delete_guide_vocal(songId)` apaga o arquivo e zera a coluna;
