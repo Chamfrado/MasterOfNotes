@@ -75,7 +75,8 @@ Cantar direto pela **Biblioteca** também funciona, mas sem nome: no ranking apa
 - **Nome da festa** é obrigatório.
 - **Ordem das rodadas**: **Sorteada**, em que o app embaralha cantores e músicas, ou **Na ordem em que escolhi cantores e músicas**. Na ordem manual, os botões mostram a posição (1., 2., …).
 - **Mínimo de rodadas para entrar no ranking**: quem cantar menos rodadas que isso fica **Inelegível**. Vazio = o menor número de rodadas que algum cantor recebeu (a dica da tela: *"Deixe vazio para contar quem cantou menos vezes."*).
-- A classificação é pela **média** das rodadas concluídas de cada cantor. Durante a festa aparece o **Ranking parcial**; ao encerrar, a **Classificação final** e o **Vencedor da festa**.
+- A classificação é pela **média** das rodadas concluídas de cada cantor, do jeito que aparece na tela (com uma casa decimal). Médias iguais na tela empatam, e aí fica na frente quem somou mais pontos no total (quem cantou mais rodadas, com a mesma média). Quem está **Inelegível** fica depois de todos os elegíveis.
+- Durante a festa aparece o **Ranking parcial**; ao encerrar, a **Classificação final** e o **Vencedor da festa**.
 
 ![Festa encerrada: Vencedor da festa com nome e média, e a Classificação final.](media/festa-vencedor.png)
 
