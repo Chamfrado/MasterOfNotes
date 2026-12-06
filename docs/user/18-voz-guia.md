@@ -38,7 +38,7 @@ O que é preciso:
 - o **[modelo de separação](05-referencia-melodica.md#instalar-o-modelo-de-separação)**, que tira a voz da música. Sem ele, aparece *"Instale o modelo de separação em Ajustes → Referência automática."*;
 - **voz na música**: num vídeo de karaokê da biblioteca, que não tem a voz do cantor, não há o que guardar. Aparece *"Não encontramos uma voz clara nesta música: não há voz guia para guardar."* e nada é gravado.
 
-Preparar a voz guia pesa no computador. Por isso, não dá para preparar enquanto o app gera uma referência ou uma letra, enquanto alguém canta no [modo letra](17-pontuacao-pela-letra.md) (*"Espere a música com pontuação pela letra terminar para preparar a voz guia."*) ou enquanto a [tela da TV](19-tela-da-tv.md) toca uma música (o botão fica desativado, com o motivo embaixo). Espere terminar e tente de novo.
+Preparar a voz guia pesa no computador. Por isso, não dá para preparar enquanto o app gera uma referência ou uma letra, enquanto alguém canta no [modo letra](17-pontuacao-pela-letra.md) (*"Espere terminar a apresentação com pontuação pela letra e prepare a voz guia em seguida."*) ou enquanto a [tela da TV](19-tela-da-tv.md) toca uma música (o botão fica desativado, com o motivo embaixo). Espere terminar e tente de novo.
 
 ## Ouvir ao conferir a referência
 
