@@ -314,4 +314,10 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Mudança:** os 8 deslocamentos do `Scorer::finish` rodam em `std::thread::scope`, na mesma ordem e com a mesma regra de empate. São 9 linhas líquidas.
   - **Resultado bit a bit igual:** golden 33/33, e `parallel_sync_search_equals_the_serial_one` (10 execuções × 3 dificuldades) contra a busca serial.
   - **Tempo:** o `finish` no pior caso cai de 0,55 para 0,22 s sem limite. Em 2 núcleos fica em 0,38–0,54 s; em 1 núcleo não muda.
+- 2026-12-06, Agente 2: T-022-38 (estudo, sem mudar produção) em `review` (`agent-2/improve-livelag`, sobre `agent-2/improve-finish`). Detalhes em `scoring-accuracy.md` ("Atraso do feedback ao vivo na tela").
+  - **Hoje:** a troca de nota leva 80 ms (p90 90) até a tela, e a cabeça do rastro fica 49 ms atrás do quadro.
+  - **Nota provisória bruta:** ganha 20 ms, mas quase dobra os picos > 100 c nas vozes reais (a3: 16 → 37,6 por minuto). Recusada.
+  - **Proposta:**
+    - histerese de oitava só na tela: picos de oitava de 5,9–11,6 para 0–2 por minuto, sem atraso de melodia;
+    - opcional, `TICK_EVERY` 1: −10 ms em média, ao custo de IPC.
 
