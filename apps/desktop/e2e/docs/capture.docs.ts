@@ -36,6 +36,18 @@ const LIBRARY: Song[] = [
   file("h8", "valsa-do-quintal.mp4", "Valsa do Quintal", "Trio Varanda", { referenceStatus: "invalid", durationMs: 232_000 }),
 ];
 
+/** v0.4.0: the test song with a guide vocal (SPEC-020) and lyrics from its own syllables, one line per phrase (SPEC-021 R9). */
+const T1_GUIDE: Song[] = LIBRARY.map((x) => (x.id === "t1" ? { ...x, guideOffsetMs: 0 } : x));
+const T1_LINES = NOTES.reduce<(typeof NOTES)[]>((phrases, n, i) => {
+  const prev = NOTES[i - 1];
+  if (!prev || n.startMs - (prev.startMs + prev.durMs) >= 1000) phrases.push([]);
+  phrases[phrases.length - 1].push(n);
+  return phrases;
+}, []).map((p) => ({ startMs: p[0].startMs, endMs: p[p.length - 1].startMs + p[p.length - 1].durMs, text: p.map((n) => n.lyric ?? "lá").join(" ") }));
+const T1_LYRICS: SongLyrics[] = [
+  { id: 30, songId: "t1", source: "manual", language: "pt", lines: T1_LINES, status: "validated", revision: 1, active: true, offsetConfidence: null, sourceRef: null, createdMs: Date.UTC(2026, 11, 1, 20) },
+];
+
 const reference = (extra: Partial<MelodyReference> = {}): MelodyReference => ({
   id: 1,
   songId: "t1",
@@ -129,10 +141,10 @@ type FakeOptions = NonNullable<Parameters<typeof installFakeBackend>[2]>;
 async function open(
   page: Page,
   spec: MockSpec = {},
-  opts: { fake?: number[]; fakeOptions?: FakeOptions; delays?: Record<string, number>; video?: string } = {},
+  opts: { fake?: number[]; fakeOptions?: FakeOptions; delays?: Record<string, number>; video?: string; tv?: boolean } = {},
 ) {
   if (opts.fake || opts.fakeOptions) await installFakeBackend(page, opts.fake ?? [], opts.fakeOptions);
-  await mockTauri(page, fullSpec({ ...BASE, ...spec }));
+  await mockTauri(page, fullSpec({ ...BASE, ...spec }), opts.tv ? { label: "tv" } : undefined);
   await page.addInitScript(
     ({ delays, videoUrl }) => {
       window.__E2E_VIDEO_URL__ = videoUrl;
@@ -157,7 +169,7 @@ async function open(
     },
     { delays: opts.delays ?? {}, videoUrl: opts.video ?? SONG_URL },
   );
-  await page.goto("/");
+  await page.goto(opts.tv ? "/tv.html" : "/");
 }
 
 const nav = (page: Page, label: string) => page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: label }).click();
@@ -455,7 +467,7 @@ test("05 referência melódica — gravar cantando", async ({ page }) => {
     await feedTicks(page);
     await pause(page, 4500);
     await page.evaluate(() => window.__docsStop?.());
-    await page.getByRole("button", { name: "Parar" }).click();
+    await page.getByRole("button", { name: "Parar", exact: true }).click(); // "Preparar voz guia" also matches without exact
     await expect(page.getByText("Cantada", { exact: true })).toBeVisible({ timeout: 6000 });
     await pause(page, 1500);
   });
@@ -544,7 +556,7 @@ test("05 referência melódica — UltraStar", async ({ page }) => {
 
 test("06 cantar", async ({ page }) => {
   test.setTimeout(240_000);
-  await open(page);
+  await open(page, { list_songs: { ok: T1_GUIDE }, get_guide_vocal: { ok: [] }, get_lyrics: { ok: T1_LYRICS } });
   await gif(page, "cantar-comecar", async () => {
     await startSinging(page);
     await page.getByRole("button", { name: "Começar", exact: true }).click();
@@ -725,9 +737,9 @@ test("09 ranking", async ({ page }) => {
   await shot(page, "ranking");
 });
 
-// ---------- 10 ajustes e Modo TV ----------
+// ---------- 10 ajustes e Texto grande ----------
 
-test("10 ajustes e modo TV", async ({ page }) => {
+test("10 ajustes e texto grande", async ({ page }) => {
   await open(page, { get_settings: { ok: ready({ reducedMotion: "system" }) } }); // the real default
   await nav(page, "Ajustes");
   await shot(page, "configuracoes"); // the top only: the full page passed the PNG budget in v0.3.0; later cards have their own images
@@ -745,7 +757,7 @@ test("10 ajustes e modo TV", async ({ page }) => {
   });
 });
 
-test("10 modo TV", async ({ page }) => {
+test("10 texto grande", async ({ page }) => {
   await open(page, { get_settings: { ok: ready({ tvMode: true }) } });
   await expect(page.locator("html[data-tv=on]")).toHaveCount(1);
   await shot(page, "modo-tv");
@@ -1066,6 +1078,78 @@ test("17 pontuação pela letra — análise, resultado e ranking", async ({ pag
   await expect(page.getByLabel("Pontuação")).toHaveValue("combined");
   await expect(page.getByRole("table")).toBeVisible();
   await shot(page, "letra-ranking");
+});
+
+// ---------- 18 voz guia, 19 tela da TV (v0.4.0) ----------
+
+const GUIDE_SPEC: MockSpec = { list_songs: { ok: T1_GUIDE } };
+
+test("18 voz guia — preparar, referência, confirmação e Ajustes", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Música de teste has no guide vocal yet: "Preparar voz guia" on its page (library path: the video's own audio).
+  await open(page, {}, { fakeOptions: { tools: installedTools, lyricsStepMs: 1500, references: [reference()] } });
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Detalhes de Música de teste" }).click();
+  const card = page.getByRole("region", { name: "Voz guia" });
+  await card.scrollIntoViewIfNeeded();
+  await card.getByRole("button", { name: "Preparar voz guia" }).click();
+  await expect(card.getByText("Separando a voz…")).toBeVisible({ timeout: 30_000 });
+  await pause(page, 2000); // the fake reports 0, 50%, 100% per stage, 1.5 s apart: catch it at 50%
+  await shot(card, "voz-guia-preparar");
+  await expect(card.getByText("Pronta")).toBeVisible({ timeout: 30_000 });
+
+  // Now it has one: the reference adjustment shows "Voz guia" at 50%.
+  await page.getByRole("button", { name: "Abrir referência" }).click();
+  const slider = page.getByRole("slider", { name: "Voz guia" });
+  await expect(slider).toHaveValue("0.5");
+  await slider.scrollIntoViewIfNeeded();
+  await shot(page, "voz-guia-referencia");
+
+  // The Player: the first raise asks.
+  await nav(page, "Biblioteca");
+  await startSinging(page);
+  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await expect(page.getByRole("slider", { name: "Voz guia (G)" })).toHaveValue("0", { timeout: 10_000 });
+  await pause(page, 2500);
+  await page.keyboard.press("g");
+  await expect(page.getByRole("dialog", { name: "Ligar a voz guia?" })).toBeVisible();
+  await pause(page, 600); // the dialog slides in
+  await shot(page, "voz-guia-confirmar");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  await nav(page, "Ajustes");
+  for (const [name, id] of [["Tela da TV", "ajustes-tela-da-tv"], ["Voz guia", "ajustes-voz-guia"]] as const) {
+    const region = page.getByRole("region", { name });
+    await region.scrollIntoViewIfNeeded();
+    await expect(region.getByRole("button").first()).toBeVisible();
+    await shot(region, id);
+  }
+});
+
+test("19 tela da TV", async ({ context }) => {
+  test.setTimeout(120_000);
+  const spec: MockSpec = { ...GUIDE_SPEC, open_tv_window: { ok: null }, close_tv_window: { ok: null }, tv_window_open: { ok: false } };
+  const main = await context.newPage();
+  const tv = await context.newPage();
+  for (const page of [main, tv]) await fixHandlers(page, { get_lyrics: T1_LYRICS });
+  await fixHandlers(tv, { get_queue: NIGHT, get_lan_status: LAN_EXAMPLE });
+  await open(main, spec, { fakeOptions: { references: [reference()] }, fake: [84.6] });
+  await nav(main, "Ajustes");
+  await main.getByRole("region", { name: "Tela da TV" }).getByRole("button", { name: "Abrir na TV" }).click();
+  await open(tv, spec, { fakeOptions: { references: [reference()] }, fake: [84.6], tv: true });
+  await expect(tv.getByText("Aguardando o notebook para começar.")).toBeVisible();
+  await shot(tv, "tv-entre-musicas");
+
+  await startSinging(main);
+  const bar = main.getByRole("region", { name: "Controle da TV" });
+  await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 20_000 });
+  await feedTicks(tv);
+  await pause(tv, 6000);
+  await shot(tv, "tv-cantando");
+  await nav(main, "Fila"); // the notebook stays free while the TV sings
+  await shot(bar, "tv-barra");
+  await tv.evaluate(() => window.__docsStop?.());
 });
 
 // ---------- budget ----------

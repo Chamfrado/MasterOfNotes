@@ -128,7 +128,7 @@ Para tirar uma música do YouTube da biblioteca, apague o arquivo na subpasta `Y
 
 ## Espaço em disco
 
-Cada vídeo fica na pasta da biblioteca, em até 1080p. O tamanho varia muito com a duração e a qualidade do vídeo: conte com **dezenas de MB por música**, às vezes mais de 100 MB num vídeo longo em alta resolução. Durante o preparo, o app precisa de espaço extra temporário para o download. As ferramentas ocupam cerca de 140 MB.
+Cada vídeo fica na pasta da biblioteca, em até 1080p. O tamanho varia muito com a duração e a qualidade do vídeo: conte com **dezenas de MB por música**, às vezes mais de 100 MB num vídeo longo em alta resolução. Durante o preparo, o app precisa de espaço extra temporário para o download. As ferramentas ocupam cerca de 140 MB. A [voz guia](18-voz-guia.md) de cada música ocupa mais cerca de 3 MB, na pasta do app.
 
 Se o disco estiver quase cheio, o download falha com uma mensagem, e nada fica pela metade. Libere espaço (por exemplo, apagando vídeos que você não usa mais) e use **Tentar de novo**.
 

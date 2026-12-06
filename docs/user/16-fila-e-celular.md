@@ -57,6 +57,8 @@ Isso só pode ser feito no computador. O celular não pode remover, reordenar ne
 3. No fim, a tela **Resultado** mostra a nota. Clique em **Voltar para a fila**.
 4. A Fila mostra o cartão **Próxima música**: *"<nome> canta <música> em 10 s"*, contando os segundos. Quando chega a zero, a próxima música começa sozinha. Clique em **Cantar agora** para não esperar ou em **Cancelar** para parar a contagem.
 
+Com a [tela da TV](19-tela-da-tv.md) aberta, a música toca na TV, e o próximo da fila e a contagem aparecem lá. O notebook vira o controle.
+
 Pedidos que ainda não podem tocar ficam de fora da contagem. Se nenhum estiver pronto, o cartão diz *"A próxima música começa assim que uma estiver pronta."* e espera.
 
 ### Fechou o app no meio?

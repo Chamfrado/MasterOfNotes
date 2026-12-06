@@ -18,7 +18,7 @@ Abra o **Master Of Notes** pelo menu Iniciar ou pelo atalho da Área de Trabalho
 | **Biblioteca** | Suas músicas. Veja [Biblioteca](03-biblioteca.md). |
 | **Microfone** | Escolher, testar e calibrar o microfone. Veja [Microfone](04-microfone.md). |
 | **Ranking** | As melhores notas de cada música. Veja [Ranking e histórico](09-ranking-e-historico.md). |
-| **Ajustes** | Dificuldade, Modo TV e outras opções. Veja [Ajustes](10-ajustes-e-modo-tv.md). |
+| **Ajustes** | Dificuldade, Texto grande, Tela da TV e outras opções. Veja [Ajustes](10-ajustes-e-modo-tv.md). |
 
 Para voltar à tela anterior, aperte **Esc**.
 

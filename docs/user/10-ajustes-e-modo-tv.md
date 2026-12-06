@@ -1,10 +1,10 @@
-# 10. Ajustes, Modo TV e controle por setas
+# 10. Ajustes, Texto grande e controle por setas
 
 [← Ranking e histórico](09-ranking-e-historico.md) · [Índice](README.md) · [Próximo: Atualizações →](11-atualizacoes.md)
 
 Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão de salvar.
 
-![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Modo TV, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação da letra, YouTube e Celular.](media/configuracoes.png)
+![Início da tela Ajustes: as seções Jogo (Dificuldade, Painel de feedback no player) e Tela e acessibilidade (Texto grande, Reduzir movimento). Mais abaixo vêm Biblioteca, Atualizações, Referência automática, Pontuação da letra, Tela da TV, Voz guia, YouTube e Celular.](media/configuracoes.png)
 
 ## Jogo
 
@@ -13,12 +13,12 @@ Clique em **Ajustes** no menu. Cada mudança é salva na hora; não há botão d
 
 ## Tela e acessibilidade
 
-- **Modo TV**: *textos e botões maiores, para ver de longe.* Use quando o computador estiver ligado na TV da sala.
+- **Texto grande**: *textos e botões maiores, para ver de longe. A tela da TV usa sempre texto grande.* Nas versões anteriores, ele se chamava **Modo TV**. Para usar a TV como uma segunda tela, com o jogo nela e o controle no notebook, veja [Tela da TV](#tela-da-tv).
 - **Reduzir movimento**: diminui animações e transições.
   - **Seguir o sistema** (padrão): segue a opção de animações do Windows (*Configurações → Acessibilidade → Efeitos visuais → Efeitos de animação*).
   - **Sempre reduzir** ou **Nunca reduzir**: ignora o Windows.
 
-![Tela Início com o Modo TV ligado: menu, título e botões bem maiores.](media/modo-tv.png)
+![Tela Início com o Texto grande ligado: menu, título e botões bem maiores.](media/modo-tv.png)
 
 ## Biblioteca
 
@@ -44,6 +44,18 @@ Liga a [pontuação pela letra](17-pontuacao-pela-letra.md), opcional:
 ![Cartão Pontuação da letra: os três modos (Nota combinada marcado), o aviso de que sem o modelo de fala vale só a afinação, Buscar letras na internet ligado, o texto de privacidade e o modelo Whisper base (multilíngue) de 222 MB com o aceite e Instalar modelo de fala.](media/letra-ajustes.png)
 
 O cartão também explica o que acontece com a sua voz no modo letra: ela fica só na memória até o fim da música e depois é descartada. Veja [Privacidade](17-pontuacao-pela-letra.md#privacidade).
+
+## Tela da TV
+
+O texto lembra que a TV precisa estar ligada como tela estendida. **Abrir na TV** abre a [tela da TV](19-tela-da-tv.md): o jogo vai para a TV, e o notebook vira o controle. Com a tela da TV aberta, o botão vira **Fechar a tela da TV**. Com uma tela só, aparece *"Conecte a TV como tela estendida (Windows + P → Estender)."*
+
+![Cartão Tela da TV com o botão Abrir na TV.](media/ajustes-tela-da-tv.png)
+
+## Voz guia
+
+Mostra quantas músicas têm [voz guia](18-voz-guia.md) e o espaço que ocupam, por exemplo *12 músicas, 36,4 MB.* (cerca de 3 MB cada), ou *Nenhuma voz guia guardada.* O botão **Apagar todas** pede confirmação. As referências, as letras e o histórico ficam, e as vozes guia podem ser preparadas de novo pela página de cada música.
+
+![Cartão Voz guia com "1 música, 3 MB." e o botão Apagar todas.](media/ajustes-voz-guia.png)
 
 ## YouTube
 

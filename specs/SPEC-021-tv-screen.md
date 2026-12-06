@@ -73,7 +73,7 @@ Critérios:
 | T-021-03 | `NoteLane` + `LyricsLine` no Player (+ `rollLayout` comum) | Agente 4 | review |
 | T-021-04 | E2E com 2 janelas no fake (label no `mockTauri`, `emit`/`emit_to` por `BroadcastChannel`) | Agente 4 | review |
 | T-021-05 | UI: `tv.html` (Vite) + `TvApp` (4 estados), barra remota, "Cantar" → TV, bloqueios, Ajustes "Tela da TV", "Texto grande", testes + E2E | Agente 3 | review |
-| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | todo |
+| T-021-06 | Guia: "Tela da TV" (Windows + P, latência no HDMI), FAQ, CHANGELOG | Agente 5 | review |
 
 ## STATUS
 - 2026-12-05 — Criada (coordenador), no plano aprovado da v0.4.0.
@@ -133,4 +133,8 @@ Critérios:
   - **Testes:**
     - Vitest: `TvApp.test`, `remote.test`, e a faixa e a letra no `Player.test`;
     - `e2e/tv.e2e.ts` com 2 janelas (fluxo completo, bloqueios, TV fechada, fila com início automático, QR, um monitor só), com axe.
-
+- 2026-12-05 — Agente 5 (T-021-06, `agent-5/v040-docs`): rascunho do guia pela spec, com o cap. 19 "Tela da TV" (Windows + P → Estender, latência e vazamento ao trocar a saída de som), FAQ, glossário, "Modo TV" → "Texto grande" (o arquivo `10-ajustes-e-modo-tv.md` mantém o nome, para não quebrar links) e CHANGELOG. Faltam as capturas e a conferência dos rótulos com a UI do Agente 3.
+- 2026-12-05, Agente 5: T-021-06 em `review` (`agent-5/v040-docs`).
+  - Rótulos conferidos com a UI em main (dfe4d0b): **Abrir na TV** (Ajustes e Fila), **Fechar a tela da TV** (só em Ajustes), barra **Controle da TV** (Painel; Sair some durante a análise; Pular fora da fila = Sair), *Aguardando o notebook para começar.*, aviso do **Cantar** com a TV ocupada, *Começa em N s*, ordem dos cartões em Ajustes.
+  - Capturas novas (duas páginas, notebook + `tv.html`): `tv-entre-musicas`, `tv-cantando`, `tv-barra`, `ajustes-tela-da-tv`; `configuracoes` refeita com **Texto grande**.
+  - Achado: a `NoteLane` sai com ~350 px de largura (canvas com `inset-x-8` e largura automática fica na proporção 2:1). Avisado ao coordenador; corrigido em main (4d23728). Os grupos 06, 18 e 19 foram capturados de novo depois da correção, e a faixa ocupa a largura toda.
