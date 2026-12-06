@@ -51,10 +51,13 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 ### 05-referencia-melodica.md
 | ID | Tipo | Conteúdo | Estado do mock |
 |---|---|---|---|
-| referencia-vazia | P | "Sem referência" + **Importar referência** | `get_reference: null` |
+| referencia-vazia | P | "Sem referência" com Gerar automaticamente, Gravar cantando, **Importar arquivo** e Cantar sem nota (treino) | `get_reference: null` |
 | referencia-trilha | P | Diálogo **Qual trilha é a voz?** com 3 trilhas | `list_midi_tracks` com nomes inventados |
 | referencia-alinhar | G | Vídeo de teste tocando com as notas por cima; ajuste com **+100 ms** até alinhar; **Salvar offset** | música de teste + sua referência JSON |
 | referencia-validar | P | Após **Validar alinhamento**: selo **Referência validada** | `set_reference_status` → validated |
+| referencia-trecho-marcar | P (recorte) | Prévia pausada em 0:14 com o trecho 0:12–0:15 destacado sobre 4 notas falsas (solo instrumental) e o painel **Apagar notas de um trecho** | referência `extracted` com 4 notas a mais em 13–15,7 s |
+| referencia-trecho-apagar | P (recorte) | Diálogo "Apagar 4 notas entre 0:12 e 0:15?" | idem |
+| referencia-trecho-salvar | P (recorte) | "4 notas apagadas, ainda não salvas. Sobram 25." com **Salvar notas** e **Desfazer** | idem; o teste também confere 200% de zoom (640×400) |
 | referencia-cantar | P | Painel **Gravar cantando** (Começar/Cancelar) | `get_reference: null` |
 | referencia-cantar | G | Começar → 3-2-1 → **Gravando notas** com medidor → **Parar** → selos **Cantada** e **Referência experimental** | `finish_performance` com `capturedReference` (MockSpec do script); ticks injetados |
 | ajustes-modelo | P (recorte) | Ajustes → **Referência automática**: modelo conhecido com licença, SHA-256, **Abrir página do modelo**, aceite e **Escolher arquivo baixado…** | fake-backend (`knownModels` = dados reais de `known_models()`) |
