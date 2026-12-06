@@ -67,6 +67,8 @@ Entre você cantar e o app ouvir, e entre o vídeo tocar e o som sair, existe um
 3. Vão tocar **8 cliques**. **Bata uma palma junto com cada clique**, perto do microfone.
 4. Ao final, o app mostra o atraso medido e salva o ajuste sozinho.
 
+A medição toca os cliques junto com uma música da biblioteca (qualquer uma). Com a biblioteca vazia, o botão fica desativado e aparece *"A medição precisa de uma música na biblioteca (qualquer uma): adicione músicas primeiro."*, com o botão **Abrir biblioteca**.
+
 ![Resultado da medição: Latência medida: 142 ms (variação ±9 ms, 8 de 8 palmas). Ajuste salvo.](media/microfone-latencia-auto.png)
 
 *Valores ilustrativos.*
@@ -78,10 +80,14 @@ Se não der certo, o ajuste anterior é mantido e aparece o motivo:
 | Mensagem | O que fazer |
 |---|---|
 | *Não detectamos os cliques ou as palmas. Aumente o volume ou bata palmas mais forte.* | Suba o volume, bata palmas mais forte e mais perto do microfone. |
-| *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a sonda.* | Repita, batendo as palmas no tempo dos cliques. |
-| *Sonda curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
+| *A latência medida ficou fora da faixa de −500 a +500 ms. Repita a medição.* | Repita, batendo as palmas no tempo dos cliques. |
+| *Não foi possível tocar os cliques.* | O som dos cliques não tocou. Tente de novo; se continuar, feche e abra o app. |
+| *A medição terminou sem resultado. Tente de novo.* | Repita a medição. |
+| *Medição curta demais: deixe todos os cliques tocarem.* | Repita sem sair da tela. |
+| *A medição foi interrompida: deixe os cliques tocarem sem avançar ou voltar.* | Repita sem mexer na música até os cliques acabarem. |
+| *A medição da latência não deu resultado. Tente de novo, com palmas secas junto com os cliques.* | Repita, com palmas curtas e secas no tempo dos cliques. |
 
-> **Trocou a saída de som?** A latência depende de por onde o som sai. Se você passar a tocar o som pela TV (HDMI), por uma caixa Bluetooth ou de volta pelo notebook, meça de novo. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-o-teste-de-latência).
+> **Trocou a saída de som?** A latência depende de por onde o som sai. Se você passar a tocar o som pela TV (HDMI), por uma caixa Bluetooth ou de volta pelo notebook, meça de novo. Veja [O som na TV](19-tela-da-tv.md#o-som-na-tv-refaça-a-medição-da-latência).
 
 ### Ajustar à mão
 
@@ -95,7 +101,10 @@ Para uma apresentação **valer ranking**, o microfone **não pode captar a mús
 2. Clique em **Fazer teste** (ou **Testar de novo**).
 3. O app toca **10 segundos** de uma música da sua biblioteca, no volume atual. **Fique em silêncio.**
 
-O teste usa uma música que tenha referência melódica (de preferência validada). Se nenhuma tiver, aparece *"Importe uma referência melódica em alguma música da biblioteca para fazer o teste."* Veja [Referência melódica](05-referencia-melodica.md).
+O teste usa uma música que tenha referência melódica (de preferência validada). Se faltar, o app diz o quê e leva até lá:
+
+- biblioteca vazia: *"O teste toca uma música da biblioteca: adicione músicas primeiro."* e o botão **Abrir biblioteca**;
+- nenhuma música com referência: *"O teste toca uma música com referência melódica: prepare a referência de uma música primeiro."* e o botão **Preparar referência**, que abre a Biblioteca para você escolher a música. Veja [Referência melódica](05-referencia-melodica.md).
 
 | Selo | Significa |
 |---|---|
@@ -107,6 +116,14 @@ O teste usa uma música que tenha referência melódica (de preferência validad
 ![Teste de vazamento aprovado: "Aprovado: partidas com este microfone valem ranking até este volume."](media/microfone-vazamento-aprovado.png)
 
 ![Teste de vazamento reprovado, com a mensagem "O microfone está captando a voz ou a melodia da música. Use fones de ouvido ou abaixe o volume."](media/microfone-vazamento-reprovado.png)
+
+Se o teste não chegar ao fim, aparece o motivo:
+
+| Mensagem | O que fazer |
+|---|---|
+| *A referência desta música não tem notas.* | A referência da música escolhida para o teste está vazia. Prepare de novo a referência dela (veja [Referência melódica](05-referencia-melodica.md)). |
+| *Não foi possível abrir o vídeo da música do teste.* | O vídeo não abriu (formato incompatível ou disco externo desconectado). Veja [O vídeo não toca](13-problemas-e-faq.md#o-vídeo-não-toca--aparece-formato-incompatível). |
+| *O teste terminou sem resultado. Tente de novo.* | Faça o teste de novo. |
 
 Se reprovar: **use fones de ouvido** ou **baixe o volume da música** e teste de novo. Enquanto o teste não estiver aprovado, você ainda pode cantar, mas como **treino** (fora do ranking).
 

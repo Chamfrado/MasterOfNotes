@@ -32,7 +32,7 @@ Cada pedido mostra quem canta, a música e um selo com a situação:
 | **Baixando** / **Preparando** | O app está baixando o vídeo ou criando a referência. Ao lado, a etapa e a porcentagem (*baixando*, *separando a voz*, *escrevendo as notas*…). | Esperar. A música só pode ser tocada quando o preparo termina. |
 | **Pronta** | Pode tocar, com nota. | **Cantar**. |
 | **Pronta, sem nota (treino)** | Pode tocar, mas a música não tem [referência melódica](05-referencia-melodica.md): canta-se só por diversão. | **Cantar** mesmo assim, ou dar uma referência à música. |
-| **Sem referência** | Vídeo do YouTube que ficou sem referência. A mensagem embaixo diz o motivo, por exemplo *"Instale o modelo de separação em Ajustes para preparar a referência"* ou *"O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."* Pode tocar como treino. | Resolver o motivo e clicar em **Tentar de novo**, ou **Escolher clipe oficial** outra vez. |
+| **Sem referência** | Vídeo do YouTube que ficou sem referência. A mensagem embaixo diz o motivo, por exemplo *"Instale o modelo de separação em Ajustes → Referência automática para preparar a referência."* ou *"O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando."* Pode tocar como treino. | Resolver o motivo e clicar em **Tentar de novo**, ou **Escolher clipe oficial** outra vez. |
 | **Precisa do clipe oficial** | Vídeo de karaokê: o app precisa do videoclipe da música para criar a referência. Já pode tocar como treino. | **Escolher clipe oficial**: veja [Vídeo de karaokê](15-musicas-do-youtube.md#vídeo-de-karaokê-sem-a-voz). |
 | **Falhou** | Algo deu errado no download ou no preparo. A mensagem explica o quê. | **Tentar de novo**. Se o problema for o YouTube, veja [Atualizar yt-dlp](15-musicas-do-youtube.md#quando-parar-de-funcionar-atualizar-yt-dlp). |
 | **Cantando agora** | É a vez desta pessoa. | — |
@@ -79,7 +79,7 @@ O placar da noite e o [ranking](09-ranking-e-historico.md) da música **são coi
 
 Exemplo *(nomes e notas inventados)*: a Ana cantou duas vezes (60 e 80, uma delas como treino) e o Beto uma vez (70). O placar da noite mostra **Ana 80 (2 músicas)** e **Beto 70 (1 música)**. No ranking oficial da música, só entra a apresentação da Ana que valia ranking.
 
-Por isso, uma música baixada do YouTube que ainda está com a referência **experimental** pontua no placar da noite, mas não no ranking oficial. Para ela valer ranking, revise e valide a referência.
+Por isso, uma música baixada do YouTube que ainda está com a referência **a conferir** pontua no placar da noite, mas não no ranking oficial. Para ela valer ranking, revise e valide a referência.
 
 ### Encerrar a noite
 

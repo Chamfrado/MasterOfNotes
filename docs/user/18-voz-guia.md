@@ -67,7 +67,7 @@ Antes de o cantor entrar (na introdução, por exemplo), a voz guia fica em sil�
 
 Cada voz guia ocupa **cerca de 3 MB**. Elas ficam em `%APPDATA%\com.masterofnotes.karaoke\guides\`.
 
-- Para apagar a voz guia de uma música, use **Apagar voz guia** no cartão **Voz guia** da [página da música](03-biblioteca.md#tela-da-música-detalhes). Aparece *Voz guia apagada.*
+- Para apagar a voz guia de uma música, use **Apagar voz guia** no cartão **Voz guia** da [página da música](03-biblioteca.md#tela-da-música-detalhes). O app pergunta antes, **Apagar a voz guia?**: *"Para usar de novo, será preciso prepará-la outra vez, o que leva alguns minutos."* Clique em **Apagar voz guia** para confirmar (ou **Cancelar**). Aparece *Voz guia apagada.*
 - Em **[Ajustes](10-ajustes-e-modo-tv.md#voz-guia)**, o cartão **Voz guia** mostra quantas músicas têm voz guia e o espaço total (por exemplo, *12 músicas, 36,4 MB.*). O botão **Apagar todas** pede confirmação. As referências, as letras e o histórico ficam.
 
 ![Cartão Voz guia em Ajustes: o texto sobre os cerca de 3 MB por música, "1 música, 3 MB." e o botão Apagar todas.](media/ajustes-voz-guia.png)

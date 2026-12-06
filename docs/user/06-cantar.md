@@ -14,6 +14,8 @@ Cantando pela Biblioteca, a apresentação fica **sem nome de cantor** e aparece
 
 O player ocupa a janela toda (o menu some). Aparece o nome da música e o botão **Começar**. Clique nele: vem a contagem **3, 2, 1** e o vídeo começa.
 
+Se a apresentação não vai valer ranking, ou nem vai ter nota, o player avisa antes de começar e o botão vira **Começar como treino**. Veja [Avisos antes de começar](#avisos-antes-de-começar).
+
 ![Animação: na Biblioteca, clique em Cantar; o player mostra o título e o botão Começar; contagem 3-2-1; o vídeo começa com o painel de afinação e a pontuação no alto.](media/cantar-comecar.gif)
 
 *Animação com música de teste própria do projeto e notas ilustrativas.* Vídeo opcional do fluxo completo, do Começar ao Resultado: [cantar-fluxo-completo.webm](media/cantar-fluxo-completo.webm) (3 MB). O GitHub não toca o vídeo na própria página: clique em **View raw** ou no botão de download e abra o arquivo no navegador ou num reprodutor de vídeo.
@@ -66,7 +68,16 @@ Mexa o mouse ou aperte uma tecla para mostrar os controles. Eles somem sozinhos 
 | **Voz guia** | G | O volume da [voz guia](18-voz-guia.md), a voz do cantor original. Começa em 0 em cada música, e a tecla G liga (50%) e desliga. **Ligar faz a apresentação virar treino.** |
 | **Painel** | H | Troca o modo do painel. |
 | **Tela cheia** | F | Liga e desliga a tela cheia. |
-| **Sair** | Esc | Sai do player. **A apresentação é descartada: nada é salvo.** |
+| **Sair** | Esc | Sai do player. Com a música já começada, pergunta antes (veja abaixo). **Sair descarta a apresentação: nada é salvo.** |
+
+### Sair no meio da música
+
+Depois da contagem, **Sair** (ou Esc) pausa a música e pergunta **Sair sem salvar?**: *"Se sair agora, esta apresentação é descartada: não fica nota nem histórico."*
+
+- **Continuar cantando**: fecha a pergunta e a música continua de onde parou.
+- **Sair sem salvar**: sai do player. Não fica nota, nem histórico, nem treino.
+
+Antes da contagem, Esc sai direto. Para guardar a nota, deixe a música ir até o fim.
 
 ### Pular trecho = treino
 
@@ -94,10 +105,20 @@ Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o sel
 |---|---|
 | *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | [Valide o alinhamento](05-referencia-melodica.md#validar). |
-| *A referência desta música foi marcada como inválida: a apresentação é só treino.* | [Importe outra referência](05-referencia-melodica.md#importar). |
-| *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | [Importe uma referência](05-referencia-melodica.md#importar). |
+| *A referência desta música foi marcada como inválida: a apresentação é só treino.* | [Prepare outra referência](05-referencia-melodica.md). |
+| *Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.* | [Prepare uma referência](05-referencia-melodica.md). |
 
-Se a música tem referência validada mas o teste de vazamento não foi feito (ou precisa ser refeito), o player avisa antes de começar e troca o botão para **Começar como treino**. O botão **Fazer teste** leva à tela do Microfone.
+### Avisos antes de começar
+
+Antes do **Começar**, o player avisa o que impede a apresentação de valer, com um botão que leva à correção. Havendo aviso, o botão vira **Começar como treino**.
+
+| Aviso | Botão | Quando |
+|---|---|---|
+| *Esta música ainda não tem referência: você canta, mas não ganha nota.* | **Preparar referência** | A música não tem [referência melódica](05-referencia-melodica.md). |
+| *A referência desta música foi marcada como inválida: você canta, mas não ganha nota.* | **Preparar referência** | A referência foi [marcada como inválida](05-referencia-melodica.md#validar). |
+| *A referência desta música ainda está sendo preparada: esta vez é treino.* | — | A referência ainda está sendo gerada. |
+| *A referência ainda não foi conferida: esta vez é treino.* | **Conferir referência** | A referência está **a conferir**: [confira e valide](05-referencia-melodica.md#validar). |
+| *Para valer ranking, faça antes o teste de vazamento do microfone.* | **Fazer teste** | A referência está validada, mas o [teste de vazamento](04-microfone.md#teste-de-vazamento) não foi feito ou precisa ser refeito. |
 
 ![Antes de começar: aviso "Para valer ranking, faça antes o teste de vazamento do microfone.", botão Fazer teste e botão Começar como treino.](media/cantar-treino-vazamento.png)
 
@@ -137,20 +158,21 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 |---|---|---|
 | *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | **Fazer teste de vazamento** | Faça o [teste](04-microfone.md#teste-de-vazamento) e cante de novo. |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | **Abrir referência** | [Confira e valide o alinhamento](05-referencia-melodica.md#validar). |
-| *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Abrir referência** | [Importe outra referência](05-referencia-melodica.md#importar). |
-| *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | **Importar referência** | [Importe uma referência](05-referencia-melodica.md#importar). |
+| *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Preparar referência** | [Prepare outra referência](05-referencia-melodica.md). |
+| *Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar.* | **Preparar referência** | [Prepare uma referência](05-referencia-melodica.md). |
 | *A música foi avançada ou voltada durante a performance. Esta performance conta como treino.* | — | Cante de novo sem pular trechos. |
 | *O áudio do microfone teve falhas (N% do áudio não chegou). Esta performance conta como treino.* | — | Confira o cabo ou a conexão USB do microfone, feche programas pesados e cante de novo. |
 | *Menos da metade da música foi tocada: a apresentação valeu como treino.* | — | Cante a música até o fim. |
 
 ### Música sem referência
 
-Sem referência não há nota. O cartão de treino aparece com o botão **Importar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
+Sem referência não há nota. O cartão de treino aparece com o botão **Preparar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
 
 - **Tempo cantando**: em quanto da música o app ouviu voz;
 - **Estabilidade da afinação**: o quanto sua voz ficou firme, sem oscilar, em cada nota que você sustentou.
 
-![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há pontuação, só métricas de treino." e o botão Importar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
+<!-- Recapturar media/resultado-sem-referencia.png: o botão agora é Preparar referência (T-022-05, UX-04). -->
+![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
 
 *Valores ilustrativos.*
 

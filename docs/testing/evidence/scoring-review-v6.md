@@ -275,6 +275,79 @@ O teste novo `a_constant_sync_offset_within_the_tolerance_costs_nothing` falha s
   - `exact_frames_give_exact_metrics`: +60 c agora dá R = S = 0,8 e nota 76,7.
   - `vibrato_is_not_detune`: o vibrato em torno de +100 c continua com P < 0,5 e nota ≤ 55.
 
+## Tolerância de sincronia menor: harness e 1ª medição (T-022-11, passo 2)
+
+**Método.**
+- **Harness local** (cópia arquivada em [scoring-review-v6-tolerance-m1.rs](scoring-review-v6-tolerance-m1.rs)): o `scorer.rs` atual é copiado com só o `SYNC_TOLERANCE_MS` trocado (40 / 20 / 15 / 10 / 0). Nada muda no código de produção.
+- **Execução:** a mesma voz real é pontuada com desvios constantes de −40 a +40 ms. O `MON_OFFSETS` troca a lista quando sair a medição do app real.
+- **Medida:** a faixa da nota (máx − mín) entre os desvios dentro de ±5, ±10, ±20 e ±40 ms. É o resíduo da âncora que a busca precisa cobrir.
+- **Sintéticos** na referência de cada voz, com desvio 0. Executado: 1/1, 207 s (release).
+
+| Voz | Tolerância | Nota em 0 ms | Faixa ±5 | ±10 | ±20 | ±40 |
+|---|---|---|---|---|---|---|
+| a1 | 40 / 20 / 10 / 0 | 83,0 / 83,0 / 83,0 / 82,7 | 0,3 / 0,3 / 0,3 / 0,5 | 0,3 / 0,3 / 0,6 / 1,2 | 0,3 / 0,6 / 1,5 / 2,3 | 0,6 / 2,3 / 3,7 / 5,8 |
+| a2 | 40 / 20 / 10 / 0 | 83,4 / 83,4 / 83,4 / 82,1 | 0,2 / 0,2 / 0,2 / 1,2 | 0,2 / 0,2 / 1,3 / 2,2 | 0,2 / 1,3 / 2,2 / 2,8 | 1,3 / 2,8 / 3,5 / 5,0 |
+| a3 | 40 / 20 / 10 / 0 | 65,4 em todas | 0,3 / 0,3 / 0,3 / 0,4 | 0,3 / 0,3 / 0,3 / 0,8 | 0,3 / 0,3 / 0,8 / 1,4 | 0,3 / 1,4 / 3,2 / 6,6 |
+| a4 | 40 / 20 / 10 / 0 | 94,3 em todas | 0,1 / 0,1 / 0,1 / 0,5 | 0,1 / 0,1 / 0,1 / 0,7 | 0,1 / 0,1 / 0,7 / 1,5 | 0,1 / 1,5 / 3,2 / 4,7 |
+
+**15 ms é igual a 20 ms.** A busca anda em passos de 10 ms (`round(15/10) = 2` passos), e as tabelas de 15 e 20 saíram idênticas. As escolhas reais são 40, 20, 10 ou 0.
+
+| Sintético na referência da voz (desvio 0) | 40 | 20 | 10 | 0 ms |
+|---|---|---|---|---|
+| Afinado, sempre 30 ms atrasado (a1–a4) | 97,9–99,3 | 97,9–99,3 | 97,5–98,6 | 95,7–97,4 |
+| Afinado, sempre 150 ms atrasado | 79,2–84,5 | 75,5–81,3 | 73,0–79,4 | 65,2–74,2 |
+| Amador (+50 c, 150 ms, scoop) | 55,3–65,8 | 52,1–62,9 | 50,2–61,2 | 47,8–58,8 |
+| Erra 1 nota em 3 (um tom) | 60,5–70,3 | igual | igual | igual |
+
+**Leitura preliminar** (falta o resíduo medido no app real):
+- **Com o resíduo da âncora nova dentro de ±10 ms** (modelo do T-022-11: p95 de 3–5 ms em volta de um viés constante):
+  - em **20 ms**, a mesma voz varia 0,1–0,3, igual a 40 ms;
+  - em **10 ms**, até 1,3 (a2).
+- **O custo conhecido do v6** (quem atrasa sempre ganha): ao passar de 40 para 20 ms, o afinado que entra 150 ms atrasado perde 3,2–4,1 pontos e o amador perde 2,9–3,9. Quem erra a nota não muda.
+- **Candidata: 20 ms.** Ela dá a mesma estabilidade de 40 ms com um resíduo de até ±10 ms, e corta cerca de 30 % do ganho do atrasado.
+- **Ao adotar:** o `RESYNC_MS` do `performance.rs` deixa de ser `= SYNC_TOLERANCE_MS` e fica em 40 ms, porque ele é a detecção de salto, não o resíduo.
+
+## M1 (backlog da SPEC-006) na voz real
+
+**Pergunta.** Um ornamento de ~200 c dentro de uma nota longa zera também os frames afinados vizinhos? O balanço (E1) é medido numa janela de ±600 ms. Isso acontece em voz real?
+
+**1. Quanto o termo de balanço custa à voz real.** Comparei a nota atual com a mesma pontuação com `SWING_WEIGHT = 0`. Isso é um limite superior: inclui a oscilação de verdade, não só o dano colateral.
+
+| Voz | Notas | Atual | Sem o balanço | Δ | Notas que perdem > 10 pontos (> 25) | Pior nota |
+|---|---|---|---|---|---|---|
+| a1 | 298 | 83,0 | 87,8 | +4,8 | 60 (11) | −76 (910 ms) |
+| a2 | 268 | 83,4 | 86,3 | +2,9 | 10 (5) | −62 (1120 ms) |
+| a3 | 343 | 65,4 | 73,4 | +8,0 | 30 (20) | −66 (860 ms) |
+| a4 | 269 | 94,3 | 95,4 | +1,1 | 4 (1) | −40 (1860 ms) |
+
+**O caso aparece.** Contornos das piores notas, em cents a cada 20 ms:
+- **a2, nota de 1120 ms:** afinada na 1ª metade; no fim, vibrato de ±100–180 c a ~3 Hz que se abre (fim de frase).
+- **a4, nota de 1860 ms:** afinada, com um mergulho de −85 c e vibrato tardio de ±40–75 c.
+- **a1, nota de 910 ms:** uma curva de +90 a −120 c, ornamento que a transcrição juntou numa nota só.
+
+Nos três, a janela de ±600 ms leva a penalidade aos trechos afinados.
+
+**2. A correção sugerida e o custo dela.** O balanço passa a valer só para frames entre a 1ª e a última inversão da janela, com uma margem opcional em volta.
+
+| Caso (Normal) | Atual | Sem margem | Margem 100 ms | 150 ms | 250 ms |
+|---|---|---|---|---|---|
+| Voz real a1 / a2 / a3 / a4 | 83,0 / 83,4 / 65,4 / 94,3 | +1,9 / +1,1 / +2,4 / +0,3 | +1,0 / +0,6 / +1,0 / +0,2 | +0,7 / +0,4 / +0,5 / +0,1 | +0,2 / +0,1 / +0,1 / +0,1 |
+| Volteio de 400 ms no meio de nota de 2 s (+200/0/−100/0) | 36,8 | 73,5 | 63,9 | 57,9 | 45,4 |
+| Vibrato lento de 2,5 Hz ±100 c | 26,2 | 36,4 | 32,5 | 30,7 | 27,3 |
+| Trinado de 300 ms no fim; vibrato que se abre no fim | 80,3; 74,0 | +1,2; +1,9 | +0,4; +1,0 | 0; +0,7 | 0; +0,1 |
+| **E1 aleatória ±150 c, regressão (limite 50)** | **39,3** | **54,5** | **48,0** | **45,4** | **41,3** |
+| E1 aleatória, frase / notas de 2 s | 63,5 / 22,9 | +3,9 / +6,9 | +2,1 / +3,8 | +1,3 / +2,5 | +0,4 / +0,6 |
+| E1 trinado, senoide, ±1/±11 st; trinado ±200 c a 4 Hz | — | iguais | iguais | iguais | iguais |
+| M2 triângulo ±150 c a 1 Hz | 17,9–56,3 | até +1,0 | igual | igual | igual |
+
+**Veredito: sem mudança.**
+- Todo alívio do ornamento dá à trapaça aleatória cerca de 1/3 do mesmo ganho.
+- Sem margem, ela passa do limite E1 (54,5).
+- Com 100–150 ms, ela fica abaixo de 50, mas ganha de 6 a 9 pontos, o que conta como ganho relevante.
+- Na voz real, o ganho é de 0,1 a 2,4 pontos.
+- A alternativa, se o proprietário preferir ornamentos: margem de 150 ms (volteio 36,8 → 57,9, aleatória +6,1).
+- O caminho melhor fica registrado: separar o ornamento da trapaça por outro sinal, que não a posição das inversões. Exemplo: a regularidade do período, já que a trapaça aleatória não tem período e o vibrato que se abre tem.
+
 ## Não medido ❓
 
 - Voz real para o J2 e o J3 (vibrato lírico e respiração): as acapellas CC não têm vibrato largo nem marcação de respiração para comparar.

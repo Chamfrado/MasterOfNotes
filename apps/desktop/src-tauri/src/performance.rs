@@ -280,17 +280,6 @@ pub struct LivePerformance {
     session: Arc<Mutex<Session>>,
 }
 
-const MIC_UNAVAILABLE: &str =
-    "Não foi possível abrir o microfone. Conecte-o ou escolha outro na tela Microfone.";
-const MIC_STOPPED: &str = "O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone).";
-
-/// Microphone failure at the IPC edge: the driver's text (lower-case, often cpal's English) goes
-/// to the log; the screen gets the app's text with a way out (T-022-14, MSG-30).
-fn mic_err(code: &'static str, text: &str, e: audio_engine::AudioError) -> AppError {
-    log::error!("{code}: {e}");
-    AppError::new(code, text)
-}
-
 impl LivePerformance {
     /// Opens the microphone. Frames are discarded until the first
     /// `sync(.., playing = true, ..)`. `on_tick` runs on the analysis thread.
@@ -325,7 +314,7 @@ impl LivePerformance {
                 }
             })
         }
-        .map_err(|e| mic_err("mic_unavailable", MIC_UNAVAILABLE, e))?;
+        .map_err(crate::mic::audio_err)?;
         lock(&session).set_sample_rate(capture.sample_rate());
         Ok(Self { capture, session })
     }
@@ -347,10 +336,9 @@ impl LivePerformance {
     }
 
     /// Driver error (e.g. microphone unplugged); the run stops receiving frames.
+    /// The app's text with a way out, the driver's detail in the log (mic::audio_err).
     pub fn take_error(&self) -> Option<AppError> {
-        self.capture
-            .take_error()
-            .map(|e| mic_err("mic_error", MIC_STOPPED, e))
+        self.capture.take_error().map(crate::mic::audio_err)
     }
 
     pub fn finish(self) -> PerformanceSummary {
@@ -362,6 +350,9 @@ impl LivePerformance {
         drop(capture); // joins the analysis thread: no frame arrives after this
         let mut session = lock(&session);
         session.dropped = dropped;
+        if let Some(r) = session.anchor_report() {
+            log::info!("{r}");
+        }
         session.summary(now)
     }
 }
@@ -379,7 +370,7 @@ fn validate(cfg: &PerformanceConfig) -> Result<(), AppError> {
     if cfg.reference_capture {
         if cfg.leak_check || cfg.latency_probe.is_some() {
             return bad(
-                "A gravação da referência não pode rodar junto com a checagem de vazamento ou a sonda de latência.",
+                "A gravação da referência não pode rodar junto com o teste de vazamento ou a medição da latência.",
             );
         }
         if cfg.reference.is_some() {
@@ -392,13 +383,13 @@ fn validate(cfg: &PerformanceConfig) -> Result<(), AppError> {
         return Ok(());
     };
     if cfg.leak_check {
-        return bad("A sonda de latência e a checagem de vazamento não podem rodar juntas.");
+        return bad("A medição da latência e o teste de vazamento não podem rodar juntos.");
     }
     if cfg.latency_offset_ms != 0.0 {
-        return bad("A sonda de latência precisa rodar com o ajuste de latência em 0.");
+        return bad("A medição da latência precisa rodar com o ajuste de latência em 0.");
     }
     if clicks.iter().any(|t| !t.is_finite() || *t < 0.0) {
-        return bad("Os instantes dos cliques da sonda são inválidos.");
+        return bad("Os instantes dos cliques da medição são inválidos.");
     }
     Ok(())
 }
@@ -465,8 +456,21 @@ struct Session {
     /// stretch began, newest last; `provisional` = the anchor still comes from the event sync.
     offsets: std::collections::VecDeque<f64>,
     provisional: bool,
+    /// T-022-11 diagnostics, only with `MON_ANCHOR_LOG` set: one log line per periodic sync
+    /// and a summary at the end (the anchor alone, apart from the delivery to the WebView).
+    anchor_log: Option<AnchorLog>,
     /// Lyrics runs only: the 16 kHz voice and the voiced frames.
     lyrics: Option<VoiceTap>,
+}
+
+/// T-022-11 diagnostics: raw offsets (video ms − mic ms) of the periodic syncs; `restarts` =
+/// windows restarted (first sync after play/seek, or a jump > `RESYNC_MS`); `reanchors` =
+/// median moves > `REANCHOR_MS` inside a window.
+#[derive(Default)]
+struct AnchorLog {
+    raw: Vec<f64>,
+    restarts: u32,
+    reanchors: u32,
 }
 
 impl Session {
@@ -526,6 +530,7 @@ impl Session {
             anchors: Vec::new(),
             offsets: std::collections::VecDeque::new(),
             provisional: false,
+            anchor_log: std::env::var_os("MON_ANCHOR_LOG").map(|_| AnchorLog::default()),
             lyrics: cfg.lyrics.then(|| VoiceTap {
                 voice: LyricsVoice {
                     pcm: Vec::with_capacity((VOICE_RESERVE_MS * VOICE_RATE / 1000) as usize),
@@ -634,11 +639,31 @@ impl Session {
                 w.sort_by(f64::total_cmp);
                 let m = (w[(w.len() - 1) / 2] + w[w.len() / 2]) / 2.0; // len ≥ 1
                 let current = a.video_ms - self.samples_to_ms(a.sample as f64);
-                if (m - current).abs() > REANCHOR_MS || self.offsets.len() == 1 {
+                let jump = self.offsets.len() == 1;
+                let moved = (m - current).abs() > REANCHOR_MS || jump;
+                if moved {
                     self.anchor = Some(Anchor {
                         video_ms: m + self.samples_to_ms(now as f64),
                         sample: now,
                     });
+                }
+                let mic_ms = self.samples_to_ms(now as f64);
+                if let Some(l) = &mut self.anchor_log {
+                    let in_use = if moved { m } else { current };
+                    log::info!(
+                        "anchor: video_ms={video_ms:.1} mic_ms={:.1} offset={offset:.1} median={m:.1} in_use={in_use:.1}{}",
+                        mic_ms,
+                        if jump {
+                            " restart"
+                        } else if moved {
+                            " reanchor"
+                        } else {
+                            ""
+                        }
+                    );
+                    l.raw.push(offset);
+                    l.restarts += u32::from(jump);
+                    l.reanchors += u32::from(moved && !jump);
                 }
             }
             None => {
@@ -657,6 +682,28 @@ impl Session {
         {
             self.anchors.push(a);
         }
+    }
+
+    /// T-022-11: summary of the anchor diagnostics (None unless `MON_ANCHOR_LOG` is set).
+    fn anchor_report(&self) -> Option<String> {
+        let l = self.anchor_log.as_ref()?;
+        let mut v = l.raw.clone();
+        v.sort_by(f64::total_cmp);
+        let pct = |p: f64| {
+            v.get(((v.len() as f64 - 1.0) * p).round() as usize)
+                .copied()
+        };
+        let (Some(p5), Some(p50), Some(p95)) = (pct(0.05), pct(0.5), pct(0.95)) else {
+            return Some("anchor summary: no periodic sync".into());
+        };
+        Some(format!(
+            "anchor summary: syncs={} raw offset median={p50:.1} p5={p5:.1} p95={p95:.1} range={:.1} (p95−p5 {:.1}) restarts={} reanchors={}",
+            v.len(),
+            v[v.len() - 1] - v[0],
+            p95 - p5,
+            l.restarts,
+            l.reanchors
+        ))
     }
 
     /// Latency probe: keeps raw samples from the first play on (no pre-roll).
@@ -755,15 +802,15 @@ impl Session {
         onsets.sort_by(f64::total_cmp);
         let result = latency_from(&onsets, &clicks);
         let reason = if self.seeked {
-            Some("A sonda foi interrompida: deixe os cliques tocarem sem avançar ou voltar.")
+            Some("A medição foi interrompida: deixe os cliques tocarem sem avançar ou voltar.")
         } else if clicks.len() < PROBE_MIN_CLICKS {
-            Some("Sonda curta demais: deixe todos os cliques tocarem.")
+            Some("Medição curta demais: deixe todos os cliques tocarem.")
         } else if result.detected * 2 < result.expected {
             Some(
                 "Não detectamos os cliques ou as palmas. Aumente o volume ou bata palmas mais forte.",
             )
         } else if result.offset_ms.abs() > PROBE_MAX_OFFSET_MS {
-            Some("A latência medida ficou fora da faixa de −500 a +500 ms. Repita a sonda.")
+            Some("A latência medida ficou fora da faixa de −500 a +500 ms. Repita a medição.")
         } else {
             None
         };
@@ -1158,17 +1205,6 @@ mod tests {
     }
 
     #[test]
-    fn a_mic_failure_shows_the_app_text_not_the_driver_text() {
-        let e = mic_err(
-            "mic_error",
-            MIC_STOPPED,
-            audio_engine::AudioError::Device("The requested device is no longer available".into()),
-        );
-        assert_eq!((e.code, e.message.as_str()), ("mic_error", MIC_STOPPED));
-        assert!(MIC_UNAVAILABLE.contains("tela Microfone"));
-    }
-
-    #[test]
     fn pause_discards_frames_and_stops_the_played_clock() {
         let mut s = session(None, false, 0.0);
         s.sync(0.0, true, false, 0);
@@ -1203,6 +1239,26 @@ mod tests {
         assert_eq!(at(&s), Some((7130.0, 7 * 48_000)));
         // Played time follows the video clock: 7.13 s by the last sync + 1 s tail.
         assert_eq!(s.summary(8 * 48_000).played_ms, 8130);
+    }
+
+    #[test]
+    fn anchor_report_counts_restarts_and_reanchors() {
+        let mut s = session(None, false, 0.0);
+        assert_eq!(s.anchor_report(), None, "off without MON_ANCHOR_LOG");
+        s.anchor_log = Some(AnchorLog::default());
+        s.sync(0.0, true, false, 0); // play event: not a periodic sync
+        for k in 1..6 {
+            s.sync(k as f64 + 0.03, true, false, k * 48_000); // restart, then 4 × offset 30
+        }
+        s.sync(6.05, true, false, 6 * 48_000); // outlier: no move
+        s.sync(7.13, true, false, 7 * 48_000); // jump: restart
+        for k in 8..11 {
+            s.sync(k as f64 + 0.136, true, false, k * 48_000); // +6 ms: one reanchor
+        }
+        let r = s.anchor_report().unwrap();
+        assert!(r.contains("syncs=10 "), "{r}");
+        assert!(r.contains("restarts=2 reanchors=1"), "{r}");
+        assert!(r.contains("p5=30.0 p95=136.0"), "{r}");
     }
 
     #[test]
