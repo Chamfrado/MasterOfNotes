@@ -46,7 +46,7 @@
 //! `w = ramp(|offset|, T_full, 200 c) · ramp(P_key, 0.7, 0.4)`: the credit
 //! fades out at two semitones, and only a singer who follows the moved melody
 //! (P_key ≥ 0.7) gets all of it. A drone, a murmur or rhythmic speech fit no key
-//! (P_key ≤ 0.35) and gain nothing. Pitch is never recomputed.
+//! (P_key ≈ 0.3 or less in the probes) and gain nothing. Pitch is never recomputed.
 
 use crate::MelodyReference;
 use serde::{Deserialize, Serialize};
