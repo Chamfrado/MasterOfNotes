@@ -17,6 +17,8 @@ vi.mock("../lib/ipc", () => ({
   updateSettings: vi.fn(() => Promise.resolve()),
   onAudioError: vi.fn(() => Promise.resolve(() => {})),
   getGuideVocal: vi.fn(() => Promise.resolve(new ArrayBuffer(8))),
+  getReference: vi.fn(() => Promise.resolve(null)),
+  getLyrics: vi.fn(() => Promise.resolve([])),
   videoSrc: () => "asset://song.mp4",
 }));
 vi.mock("@tauri-apps/api/window", () => ({
@@ -100,6 +102,20 @@ describe("Player", () => {
     expect(ipc.syncPerformance).toHaveBeenCalledWith(0, true, false, false);
     expect(await screen.findByRole("button", { name: "Pausar" })).toBeInTheDocument();
     expect(video.volume).toBe(0.8);
+  });
+
+  it("feeds the note lane and the lyrics line once per song (SPEC-021 R9): the active lyrics version", async () => {
+    const lines = [{ startMs: 0, endMs: 60_000, text: "Luz de vela no quintal" }]; // Lei 19: invented
+    vi.mocked(ipc.getLyrics).mockResolvedValue([
+      { id: 1, songId: "s1", source: "manual", language: "pt", lines: [{ startMs: 0, endMs: 1, text: "velha" }], status: "validated", revision: 1, active: false, offsetConfidence: null, sourceRef: null, createdMs: 0 },
+      { id: 2, songId: "s1", source: "manual", language: "pt", lines, status: "validated", revision: 1, active: true, offsetConfidence: null, sourceRef: null, createdMs: 0 },
+    ]);
+    await renderToPlaying();
+    expect(ipc.getReference).toHaveBeenCalledWith("s1");
+    expect(ipc.getLyrics).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(() => cb(0), 16));
+    expect(await screen.findByText("Luz de vela no quintal")).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it("stops the run and explains when the mic fails mid-song", async () => {

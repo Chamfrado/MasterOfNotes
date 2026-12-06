@@ -24,6 +24,8 @@ vi.mock("../lib/ipc", () => ({
   updateSettings: vi.fn(() => Promise.resolve()),
   onAudioError: vi.fn(() => Promise.resolve(() => {})),
   getGuideVocal: vi.fn(),
+  getReference: vi.fn(() => Promise.resolve(null)),
+  getLyrics: vi.fn(() => Promise.resolve([])),
   videoSrc: () => "asset://song.mp4",
 }));
 const setFullscreen = vi.fn(() => Promise.resolve());
@@ -57,6 +59,7 @@ const lan: ipc.LanInfo = { url: "http://192.168.0.10:7000/?c=1234", qrSvg: "<svg
 let command: (c: ipc.TvCommand) => void = () => {};
 let lanChanged: (i: ipc.LanInfo | null) => void = () => {};
 const statuses = () => vi.mocked(ipc.sendTvStatus).mock.calls.map((c) => c[0]);
+const lastStatus = () => statuses()[statuses().length - 1];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -114,7 +117,7 @@ describe("TvApp (SPEC-021)", () => {
     expect(screen.getByAltText("QR code do acesso pelo celular")).toBeInTheDocument();
     act(() => lanChanged(null));
     expect(screen.queryByAltText("QR code do acesso pelo celular")).toBeNull();
-    expect(statuses().at(-1)).toMatchObject({ phase: "between", songId: null });
+    expect(lastStatus()).toMatchObject({ phase: "between", songId: null });
   });
 
   it("play → starts on its own without controls, reports ~4 Hz; pause/resume; end scores and shows the result, then between", async () => {
@@ -125,12 +128,12 @@ describe("TvApp (SPEC-021)", () => {
     expect(video.paused).toBe(false);
     expect(screen.queryByRole("button")).toBeNull(); // controls live on the notebook
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(statuses().at(-1)).toMatchObject({ phase: "playing", songId: "s1", competitive: true, videoVolume: 0.8, guideVolume: 0 });
+    expect(lastStatus()).toMatchObject({ phase: "playing", songId: "s1", competitive: true, videoVolume: 0.8, guideVolume: 0 });
 
     act(() => command({ type: "pause" }));
     expect(video.paused).toBe(true);
     await act(() => vi.advanceTimersByTimeAsync(300));
-    expect(statuses().at(-1)).toMatchObject({ phase: "paused" });
+    expect(lastStatus()).toMatchObject({ phase: "paused" });
     act(() => command({ type: "resume" }));
     expect(video.paused).toBe(false);
     act(() => command({ type: "volume", video: 0.5 }));

@@ -1,11 +1,15 @@
 // SPEC-003 Player: <video> is the music clock; the reducer owns UI state; scoring lives in Rust.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { LyricsLine } from "../components/LyricsLine";
+import { NoteLane } from "../components/NoteLane";
 import { PitchIndicator, ScoreBadge } from "../components/game";
 import { Badge, Button, Dialog, ErrorState, LoadingState, Progress, errorMessage, useToast } from "../components/ui";
 import {
   abortPerformance,
   finishPerformance,
+  getLyrics,
+  getReference,
   getSettings,
   listSongs,
   onAudioError,
@@ -16,6 +20,8 @@ import {
   videoSrc,
   type AppSettings,
   type LiveTick,
+  type LyricLine,
+  type MelodyReference,
   type PerformanceStarted,
   type Song,
   type TvCommand,
@@ -116,6 +122,18 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   const [state, dispatch] = useReducer(playerReducer, initialPlayerState);
   const [perf, setPerf] = useState<PerformanceStarted | null>(null);
   const [tick, setTick] = useState<LiveTick | null>(null);
+  const liveTick = useRef<LiveTick | null>(null); // NoteLane reads it per frame: ticks never re-render the lane (Law 08)
+  // SPEC-021 R9: the note lane and the lyrics line, fetched once per song (missing = not drawn).
+  const [lane, setLane] = useState<{ ref: MelodyReference | null; lines: LyricLine[] }>({ ref: null, lines: [] });
+  useEffect(() => {
+    let alive = true;
+    Promise.all([getReference(song.id).catch(() => null), getLyrics(song.id).catch(() => [])]).then(([ref, versions]) => {
+      if (alive) setLane({ ref, lines: versions.find((l) => l.active)?.lines ?? [] });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [song.id]);
   const [time, setTime] = useState(0);
   const [volume, setVolume] = useState(settings.videoVolume);
   const [overlay, setOverlay] = useState<Overlay>(settings.feedbackOverlay);
@@ -205,6 +223,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   const start = async () => {
     try {
       const onTick = (t: LiveTick) => {
+        liveTick.current = t;
         setTick(t);
         setLeak(leakMonitor.current(t)); // same value = no re-render
       };
@@ -470,6 +489,21 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
             <ScoreBadge score={tick?.feedback?.runningScore ?? 0} competitive={!practice} />
           </div>
         </div>
+      )}
+
+      {/* SPEC-021 R9: notes between the feedback band and the center; the lyrics in the lower-center third. */}
+      {perf && live && lane.ref && (
+        <NoteLane
+          video={video}
+          notes={lane.ref.notes}
+          offsetMs={lane.ref.offsetMs}
+          live={liveTick}
+          overlay={overlay}
+          className="pointer-events-none absolute inset-x-8 top-[22%] h-[22%]"
+        />
+      )}
+      {perf && live && (
+        <LyricsLine video={video} lines={lane.lines} overlay={overlay} className="pointer-events-none absolute inset-x-8 bottom-36 text-center" />
       )}
 
       {/* SPEC-004 R9 */}
