@@ -51,4 +51,10 @@ describe("syncGuide (SPEC-020 R5)", () => {
     expect(a.paused).toBe(true);
     expect(a.play).not.toHaveBeenCalled();
   });
+
+  it("an undecodable file (MediaError) stays silent instead of retrying play every tick", () => {
+    const a = audio({ error: { code: 4 } });
+    syncGuide(a, 10, true, 0);
+    expect(a.play).not.toHaveBeenCalled();
+  });
 });

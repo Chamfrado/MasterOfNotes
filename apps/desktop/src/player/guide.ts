@@ -10,6 +10,7 @@ export interface GuideAudio {
   currentTime: number;
   paused: boolean;
   duration: number;
+  error?: unknown; // MediaError: undecodable file → stay silent instead of retrying every tick
   play(): Promise<void>;
   pause(): void;
 }
@@ -27,7 +28,7 @@ export function syncGuide(audio: GuideAudio, videoS: number, playing: boolean, o
     return;
   }
   if (Math.abs(audio.currentTime - target) > GUIDE_DRIFT_S) audio.currentTime = target;
-  if (audio.paused) audio.play().catch(warn("guide play"));
+  if (audio.paused && !audio.error) audio.play().catch(warn("guide play"));
 }
 
 /**

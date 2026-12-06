@@ -22,6 +22,8 @@ vi.mock("../lib/ipc", () => ({
   getSpeechModelStatus: vi.fn(),
   installSpeechModel: vi.fn(),
   removeSpeechModel: vi.fn(),
+  getGuideVocalUsage: vi.fn(),
+  deleteAllGuideVocals: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { open } from "@tauri-apps/plugin-dialog";
@@ -84,6 +86,24 @@ beforeEach(() => {
   vi.mocked(ipc.getToolsStatus).mockResolvedValue({ known: tools, installed: null });
   vi.mocked(ipc.getLanStatus).mockResolvedValue(null);
   vi.mocked(ipc.getSpeechModelStatus).mockResolvedValue({ known: [speech], installed: null });
+  vi.mocked(ipc.getGuideVocalUsage).mockResolvedValue({ count: 0, bytes: 0 });
+});
+
+describe("Settings → Voz guia (SPEC-020 R4)", () => {
+  it("shows the total kept, and 'Apagar todas' asks before deleting", async () => {
+    vi.mocked(ipc.getGuideVocalUsage).mockResolvedValueOnce({ count: 3, bytes: 9_437_184 }).mockResolvedValue({ count: 0, bytes: 0 });
+    vi.mocked(ipc.deleteAllGuideVocals).mockResolvedValue();
+    wrap(<Settings />);
+    const card = await screen.findByRole("region", { name: "Voz guia" });
+    expect(await within(card).findByText("3 músicas, 9 MB.")).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Apagar todas" }));
+    const dialog = screen.getByRole("dialog", { name: "Apagar todas as vozes guia?" });
+    expect(ipc.deleteAllGuideVocals).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Apagar todas" }));
+    expect(ipc.deleteAllGuideVocals).toHaveBeenCalledTimes(1);
+    expect(await within(card).findByText("Nenhuma voz guia guardada.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Apagar todas" })).toBeNull();
+  });
 });
 
 describe("Settings → Referência automática (SPEC-012 R1)", () => {

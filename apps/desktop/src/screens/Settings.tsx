@@ -4,8 +4,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 import { difficultyOptions, formatMB } from "../components/game";
 import { lyricsModeText } from "../components/lyrics";
-import { Button, Card, ErrorState, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
+import { Button, Card, Dialog, ErrorState, LoadingState, Progress, Select, errorMessage, useToast } from "../components/ui";
 import {
+  deleteAllGuideVocals,
+  getGuideVocalUsage,
   getSettings,
   getSpeechModelStatus,
   getToolsStatus,
@@ -155,6 +157,7 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
         focus={section === "autoReference"}
       />
       <LyricsScoring s={s} patch={patch} onModel={(m) => setS((cur) => ({ ...cur, speechModel: m }))} focus={section === "lyrics"} />
+      <GuideVocals />
       <YoutubeTools focus={section === "youtube"} />
       <PhoneAccess />
     </>
@@ -162,6 +165,60 @@ function Form({ initial, section }: { initial: AppSettings; section?: SettingsSe
 }
 
 const day = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
+
+/** SPEC-020 R4: how much disk the kept guide vocals take, and "Apagar todas" (after a confirmation). */
+function GuideVocals() {
+  const toast = useToast();
+  const [load, reload] = useAsync(getGuideVocalUsage, []);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const removeAll = async () => {
+    setBusy(true);
+    try {
+      await deleteAllGuideVocals();
+      toast("Vozes guia apagadas.", "success");
+      reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+  const usage = load.status === "ready" ? load.data : null;
+  return (
+    <Card role="region" aria-label="Voz guia" className="flex flex-col gap-4">
+      <h2 className="font-display text-2xl font-semibold">Voz guia</h2>
+      <p className="text-muted">
+        A voz original de cada música, separada quando o app gera a referência ou a letra, fica guardada só neste computador (cerca
+        de 3 MB por música). Você pode preparar ou apagar a de cada música na página dela.
+      </p>
+      {load.status === "loading" && <LoadingState label="Calculando o espaço…" />}
+      {load.status === "error" && <ErrorState title="Não foi possível ler o espaço usado" error={load.error} onRetry={reload} />}
+      {usage && (
+        <p className="font-semibold">
+          {usage.count === 0 ? "Nenhuma voz guia guardada." : `${usage.count} ${usage.count === 1 ? "música" : "músicas"}, ${formatMB(usage.bytes)}.`}
+        </p>
+      )}
+      {usage && usage.count > 0 && (
+        <Button variant="danger" className="self-start" disabled={busy} onClick={() => setConfirm(true)}>
+          Apagar todas
+        </Button>
+      )}
+      <Dialog open={confirm} onClose={() => setConfirm(false)} title="Apagar todas as vozes guia?">
+        <p className="mb-6 text-muted">As referências, letras e o histórico ficam. Para ouvir de novo, use "Preparar voz guia".</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={() => setConfirm(false)}>
+            Cancelar
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={removeAll}>
+            Apagar todas
+          </Button>
+        </div>
+      </Dialog>
+    </Card>
+  );
+}
 
 /** SPEC-012 R1/R8: third-party separation model, downloaded by the user, checked by SHA-256 in Rust. */
 function AutoReference({

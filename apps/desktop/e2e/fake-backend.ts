@@ -9,6 +9,7 @@ import type {
   AutoReferenceOutcome,
   AutoReferenceProgress,
   GameSession,
+  GuideVocalProgress, // SPEC-020 (Agente 3)
   InstalledSeparationModel,
   InstalledTools,
   InstalledSpeechModel,
@@ -270,6 +271,11 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
       if (!load().tools) fail("Instale as ferramentas do YouTube em Ajustes → YouTube.", "tools_not_installed");
     };
     const songs = () => fromSpec<Song[]>("list_songs") ?? [];
+    // SPEC-020 guide vocal (Agente 3): per-song overrides of the spec's guideOffsetMs (null = deleted).
+    const GUIDES = "e2e-fake-guides";
+    const guides = (): Record<string, number | null> => JSON.parse(localStorage.getItem(GUIDES) ?? "{}");
+    const guideOf = (x: Song) => (x.id in guides() ? guides()[x.id] : (x.guideOffsetMs ?? null));
+    const setGuide = (songId: string, offsetMs: number | null) => localStorage.setItem(GUIDES, JSON.stringify({ ...guides(), [songId]: offsetMs }));
     const findJob = (db: Db, id: unknown) => db.jobs.find((j) => j.id === id) ?? fail("Preparo não encontrado.", "not_found");
     /** jobs.rs create_job: one job per video; an existing one is returned (SPEC-016 R1). */
     const upsertJob = (db: Db, url: string, originalUrl: string | null, title?: string): SongJob => {
@@ -808,6 +814,47 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
         return tx((db) => (db.speechModel = { id: knownSpeechModel.id, name: knownSpeechModel.name, acceptedMs: Date.UTC(2026, 11, 5, 12) }));
       },
       remove_speech_model: () => tx((db) => void (db.speechModel = null)),
+
+      // ---------- SPEC-020 guide vocal (Agente 3) ----------
+      // guide.rs stand-in. A song starts with the spec's guideOffsetMs; prepare/delete overrides live under their own key.
+      // prepare_guide_vocal: busy like the AnalysisState slot (cancel_generate_reference frees it: the same `job`);
+      // tools_missing without ffmpeg; source_unavailable for a sourceUrl containing "indisponivel"; no_voice when the
+      // next `generated` plan is "noVoice" (as generate_reference).
+      list_songs: () => songs().map((x) => ({ ...x, guideOffsetMs: guideOf(x) })),
+      get_guide_vocal: ({ songId }) => {
+        const x = songs().find((y) => y.id === songId);
+        if (!x || guideOf(x) == null) fail("Esta música não tem voz guia.", "not_found");
+        return new ArrayBuffer(64); // not decodable: the <audio> only logs (the fake checks the wiring, not the sound)
+      },
+      prepare_guide_vocal: async ({ songId, audioToken, onProgress }) => {
+        const x = songs().find((y) => y.id === songId) ?? fail("Música não encontrada.", "not_found");
+        if (!load().tools) fail("Instale as ferramentas do YouTube (o ffmpeg grava a voz guia).", "tools_missing");
+        if (x.sourceUrl) {
+          if (audioToken != null) fail("Músicas do YouTube não usam o áudio da WebView.", "audio_token_invalid");
+          if (/indisponivel/.test(x.sourceUrl)) fail("O vídeo de origem não está mais disponível no YouTube.", "source_unavailable");
+        } else needAudio(audioToken, String(songId));
+        if (job) fail("Já existe uma geração em andamento. Aguarde ou cancele.", "busy");
+        const me = (job = { cancelled: false });
+        try {
+          const stages = (x.sourceUrl ? ["download", "decode", "separate", "encode"] : ["separate", "encode"]) as GuideVocalProgress["stage"][];
+          await progress(onProgress, stages.flatMap((stage) => [0, 0.5, 1].map((fraction) => ({ stage, fraction }))), () => me.cancelled);
+          if (me.cancelled) fail("Preparo cancelado.", "cancelled");
+          if (load().generated[0] === "noVoice") {
+            tx((db) => void db.generated.shift());
+            fail("Não encontramos voz nesta música. Nada foi guardado.", "no_voice");
+          }
+          setGuide(String(songId), 0);
+          return { ...x, guideOffsetMs: 0 };
+        } finally {
+          if (job === me) job = null;
+        }
+      },
+      delete_guide_vocal: ({ songId }) => void setGuide(String(songId), null),
+      get_guide_vocal_usage: () => {
+        const count = songs().filter((x) => guideOf(x) != null).length;
+        return { count, bytes: count * 3_145_728 };
+      },
+      delete_all_guide_vocals: () => songs().forEach((x) => setGuide(x.id, null)),
 
       // ---------- SPEC-017: phone access ----------
       get_lan_status: () => load().lan,
