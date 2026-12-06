@@ -159,3 +159,7 @@ Vale para a UI, as mensagens do Rust e o guia:
     - 15 ms é igual a 20 ms, por causa dos passos de 10 ms.
     - A decisão espera o resíduo medido no app real.
   - **M1 (SPEC-006):** o caso aparece na voz real, mas a correção sugerida dá à trapaça aleatória do E1 cerca de 1/3 do ganho do ornamento (54,5 sem margem, acima do limite de 50). Na voz real, o ganho é de 0,1 a 2,4. Sem mudança; curva documentada.
+- 2026-12-06 — T-022-11, instrumentação (Agente 4, `agent-4/anchor-log`): com `MON_ANCHOR_LOG` no ambiente, o `Session::sync` loga cada sincronia periódica e, no fim da execução, um resumo.
+  - **Linha por sincronia:** `video_ms`, `mic_ms`, offset bruto, mediana da janela e offset da âncora em uso, mais as marcas `restart` e `reanchor`.
+  - **Resumo:** número de sincronias, mediana, p5, p95 e faixa do offset bruto, reinícios e reancoragens.
+  - Sem a variável, nada muda. Teste: `anchor_report_counts_restarts_and_reanchors`.
