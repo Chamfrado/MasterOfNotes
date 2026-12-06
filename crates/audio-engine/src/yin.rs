@@ -1,8 +1,13 @@
 //! YIN fundamental-frequency estimator (de Cheveigné & Kawahara, 2002).
 //! Steps: difference function → cumulative mean normalized difference (CMND) →
-//! absolute threshold (global minimum as fallback) → parabolic interpolation.
+//! absolute threshold (else the first dip near the global minimum) → parabolic interpolation.
 
 use crate::{MAX_F0_HZ, MIN_CONFIDENCE, MIN_F0_HZ, YIN_THRESHOLD};
+
+/// T-022-01: without a dip under the threshold, the first dip within this factor of the
+/// global minimum is the period (noise flattens the CMND, and its global minimum then often
+/// lands on 2 or 3 periods: an octave or more down). Measured in docs/testing/pitch-robustness.md.
+const SUBHARMONIC_MARGIN: f32 = 1.5;
 
 pub(crate) struct Yin {
     sample_rate: f32,
@@ -48,12 +53,15 @@ impl Yin {
         }
 
         let c = &self.cmnd;
-        let mut tau = match (self.tau_min..=self.tau_max).find(|&t| c[t] < YIN_THRESHOLD) {
-            Some(t) => t,
-            None => (self.tau_min..=self.tau_max)
-                .min_by(|&a, &b| c[a].total_cmp(&c[b]))
-                .unwrap_or(self.tau_min),
-        };
+        let global = (self.tau_min..=self.tau_max)
+            .min_by(|&a, &b| c[a].total_cmp(&c[b]))
+            .unwrap_or(self.tau_min);
+        // No dip under the threshold (breathy or noisy voice): the first dip nearly as deep as
+        // the global minimum, never a later multiple of it.
+        let threshold = YIN_THRESHOLD.max(c[global] * SUBHARMONIC_MARGIN);
+        let mut tau = (self.tau_min..=self.tau_max)
+            .find(|&t| c[t] <= threshold)
+            .unwrap_or(global);
         // Walk down to the bottom of the dip that crossed the threshold.
         while tau < self.tau_max && c[tau + 1] < c[tau] {
             tau += 1;
