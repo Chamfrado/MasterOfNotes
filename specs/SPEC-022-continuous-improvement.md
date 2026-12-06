@@ -197,3 +197,11 @@ Vale para a UI, as mensagens do Rust e o guia:
     - a Festa soma as duas versões e o placar da noite mistura as duas, como diz o CHANGELOG.
   - **Testes novos:** `duel_across_algorithm_versions_is_incompatible` e `training_runs_and_games_across_the_update`.
 - 2026-12-06 — Agente 0: integrados o watcher que se rearma e o audit do src-tauri (A1, 60042e1), o script de conferência do release (A1, T-022-23, 19/19 na v0.4.0), a Festa com soma exata e média exibida (A4, T-022-22; SPEC-008 atualizada) e a passada de leitura do guia (A5). Gate anterior (fc0c960): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped.
+- 2026-12-06, Agente 1: T-022-25 em `review` (`agent-1/improve-updater`).
+  - **Wake único:** o `queue::wake_jobs` duplicava o `jobs::wake`. Agora o `jobs::wake` é genérico e vira no-op onde não há worker; `queue.rs` e `lan.rs` usam ele.
+  - **Teste de fumaça do updater** (`updater_accepts_only_a_package_signed_by_the_app_key`): o `tauri-plugin-updater` de verdade faz check → download → verificação de assinatura contra um `latest.json` servido em 127.0.0.1. A chave minisign é gerada no teste (Ed25519 pelo provedor `ring` do rustls, sem dependência nova) e descartada com ele. O `download()` só devolve os bytes depois da assinatura; o `install()` nunca é chamado.
+    - Assinado pela chave do app → aceito.
+    - A chave certa sobre outros bytes → `InvalidSignature`.
+    - Outra chave → `UnexpectedKeyId`.
+    - Um pacote de 98.0.0 anunciado como 99.0.0 → `SignedVersionMismatch`.
+    - Limite: o teste assina no formato minisign antigo "Ed" (o plugin aceita os dois); o release usa o pré-hasheado "ED", conferido pelo `verify-release.mjs`.
