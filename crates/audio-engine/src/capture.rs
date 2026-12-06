@@ -14,6 +14,9 @@ use std::time::Duration;
 /// Ring capacity in seconds of mono audio: the analysis thread may lag this much.
 const RING_SECONDS: usize = 2;
 const IDLE_SLEEP: Duration = Duration::from_millis(5);
+/// T-022-31 diagnostics queue, in driver packets (~10 ms each): the analysis thread may lag
+/// this much before records are lost (the audio is not).
+const PACKET_QUEUE: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +62,60 @@ struct Counters {
     captured: AtomicU64,
     /// Of those, samples dropped because the ring was full.
     dropped: AtomicU64,
+}
+
+/// T-022-31 diagnostics, only with `MON_ANCHOR_LOG`: one record per driver packet.
+#[derive(Clone, Copy, Debug)]
+struct Packet {
+    /// The packet's capture timestamp (QPC on WASAPI) since the first packet's.
+    since_first: Duration,
+    /// Samples counted before this packet (the `captured_samples` of its first sample).
+    counted: u64,
+}
+
+/// Gap = where the driver's timestamp puts a packet − where the sample counter puts it, i.e.
+/// (capture − capture₀) × rate − counted. Grows when the driver loses samples the counter never
+/// saw; a steady slope is clock drift between the device and QPC.
+#[derive(Default)]
+struct GapLog {
+    packets: u64,
+    elapsed_s: f64,
+    gap_samples: f64,
+    max_jump_ms: f64,
+    jumps_over_1ms: u64,
+}
+
+impl GapLog {
+    /// Records `p` and returns its log line.
+    fn packet(&mut self, p: Packet, rate: u32) -> String {
+        let rate = f64::from(rate.max(1));
+        let gap = p.since_first.as_secs_f64() * rate - p.counted as f64;
+        let jump_ms = (gap - self.gap_samples) * 1000.0 / rate;
+        if jump_ms.abs() > self.max_jump_ms.abs() {
+            self.max_jump_ms = jump_ms;
+        }
+        self.jumps_over_1ms += u64::from(jump_ms.abs() > 1.0);
+        self.packets += 1;
+        self.elapsed_s = p.since_first.as_secs_f64();
+        self.gap_samples = gap;
+        format!(
+            "capture packet: sample {} gap {gap:+.1} samples ({:+.2} ms) jump {jump_ms:+.2} ms",
+            p.counted,
+            gap * 1000.0 / rate
+        )
+    }
+
+    fn summary(&self, rate: u32) -> String {
+        format!(
+            "capture gap summary: packets={} over {:.1} s, total gap {:+.1} samples ({:+.2} ms), largest jump {:+.2} ms, jumps > 1 ms: {}",
+            self.packets,
+            self.elapsed_s,
+            self.gap_samples,
+            self.gap_samples * 1000.0 / f64::from(rate.max(1)),
+            self.max_jump_ms,
+            self.jumps_over_1ms
+        )
+    }
 }
 
 /// Running capture. Analysis runs on its own thread (which also owns the cpal
@@ -191,8 +248,9 @@ fn run<P: FnMut(u64, &[f32])>(
     counters: Arc<Counters>,
     ready: mpsc::SyncSender<Result<u32, AudioError>>,
 ) {
-    let (stream, mut consumer, sample_rate) =
-        match open(device_id.as_deref(), error.clone(), counters) {
+    let log_gaps = std::env::var_os("MON_ANCHOR_LOG").is_some();
+    let (stream, mut consumer, sample_rate, mut packets) =
+        match open(device_id.as_deref(), error.clone(), counters, log_gaps) {
             Ok(v) => v,
             Err(e) => {
                 let _ = ready.send(Err(e));
@@ -207,7 +265,13 @@ fn run<P: FnMut(u64, &[f32])>(
 
     let mut process = make(sample_rate);
     let mut consumed = 0u64;
+    let mut gaps = GapLog::default();
     while !stop.load(Ordering::Relaxed) {
+        if let Some(rx) = &mut packets {
+            while let Ok(p) = rx.pop() {
+                log::info!("{}", gaps.packet(p, sample_rate));
+            }
+        }
         if error.lock().map(|e| e.is_some()).unwrap_or(true) {
             break;
         }
@@ -226,14 +290,23 @@ fn run<P: FnMut(u64, &[f32])>(
         }
     }
     drop(stream);
+    if packets.is_some() {
+        log::info!("{}", gaps.summary(sample_rate));
+    }
 }
 
-type Opened = (cpal::Stream, rtrb::Consumer<f32>, u32);
+type Opened = (
+    cpal::Stream,
+    rtrb::Consumer<f32>,
+    u32,
+    Option<rtrb::Consumer<Packet>>,
+);
 
 fn open(
     device_id: Option<&str>,
     error: Arc<Mutex<Option<String>>>,
     counters: Arc<Counters>,
+    log_gaps: bool,
 ) -> Result<Opened, AudioError> {
     let host = cpal::default_host();
     let device = match device_id {
@@ -249,6 +322,9 @@ fn open(
     let channels = supported.channels() as usize;
     let config: cpal::StreamConfig = supported.config();
     let (producer, consumer) = rtrb::RingBuffer::new(sample_rate as usize * RING_SECONDS);
+    let (tx, rx) = log_gaps
+        .then(|| rtrb::RingBuffer::new(PACKET_QUEUE))
+        .unzip();
     let on_error = move |e: cpal::StreamError| {
         if let Ok(mut slot) = error.lock() {
             slot.get_or_insert(e.to_string());
@@ -256,17 +332,17 @@ fn open(
     };
     use cpal::SampleFormat as F;
     let stream = match supported.sample_format() {
-        F::F32 => build::<f32>(&device, &config, channels, producer, counters, on_error),
-        F::I16 => build::<i16>(&device, &config, channels, producer, counters, on_error),
-        F::U16 => build::<u16>(&device, &config, channels, producer, counters, on_error),
-        F::I32 => build::<i32>(&device, &config, channels, producer, counters, on_error),
+        F::F32 => build::<f32>(&device, &config, channels, producer, tx, counters, on_error),
+        F::I16 => build::<i16>(&device, &config, channels, producer, tx, counters, on_error),
+        F::U16 => build::<u16>(&device, &config, channels, producer, tx, counters, on_error),
+        F::I32 => build::<i32>(&device, &config, channels, producer, tx, counters, on_error),
         other => {
             return Err(AudioError::Device(format!(
                 "formato de amostra não suportado: {other}"
             )));
         }
     }?;
-    Ok((stream, consumer, sample_rate))
+    Ok((stream, consumer, sample_rate, rx))
 }
 
 /// Runs the driver's capture thread at TIME_CRITICAL, as cpal intends: cpal 0.15.3 passes the
@@ -295,6 +371,7 @@ fn build<T>(
     config: &cpal::StreamConfig,
     channels: usize,
     mut producer: rtrb::Producer<f32>,
+    mut packets: Option<rtrb::Producer<Packet>>,
     counters: Arc<Counters>,
     on_error: impl FnMut(cpal::StreamError) + Send + 'static,
 ) -> Result<cpal::Stream, AudioError>
@@ -305,12 +382,13 @@ where
     let channels = channels.max(1);
     let scale = 1.0 / channels as f32;
     let mut boosted = false;
+    let mut first: Option<cpal::StreamInstant> = None;
     device
         .build_input_stream(
             config,
             // Real-time callback: downmix + push only. A full ring drops samples
             // (analysis lagging > RING_SECONDS) instead of blocking the driver.
-            move |data: &[T], _: &cpal::InputCallbackInfo| {
+            move |data: &[T], info: &cpal::InputCallbackInfo| {
                 if !boosted {
                     boosted = true;
                     boost_capture_thread();
@@ -326,12 +404,98 @@ where
                 if lost > 0 {
                     counters.dropped.fetch_add(lost, Ordering::Release);
                 }
-                counters
+                let counted = counters
                     .captured
                     .fetch_add((data.len() / channels) as u64, Ordering::Release);
+                if let Some(tx) = &mut packets {
+                    let at = info.timestamp().capture;
+                    let first = *first.get_or_insert(at);
+                    // A full queue loses the record, never the audio.
+                    let _ = tx.push(Packet {
+                        since_first: at.duration_since(&first).unwrap_or_default(),
+                        counted,
+                    });
+                }
             },
             on_error,
             None,
         )
         .map_err(device_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(ms: f64, counted: u64) -> Packet {
+        Packet {
+            since_first: Duration::from_secs_f64(ms / 1000.0),
+            counted,
+        }
+    }
+
+    #[test]
+    fn gap_is_zero_while_timestamps_match_the_counter() {
+        let mut g = GapLog::default();
+        for k in 0..100u64 {
+            g.packet(at(k as f64 * 10.0, k * 480), 48_000);
+        }
+        assert_eq!(g.packets, 100);
+        assert!(g.gap_samples.abs() < 0.01, "{}", g.gap_samples);
+        assert_eq!(g.jumps_over_1ms, 0);
+    }
+
+    #[test]
+    fn lost_packet_shows_as_a_jump_and_stays_in_the_total() {
+        let mut g = GapLog::default();
+        // 10 ms packets; the driver drops the one at 50 ms (480 samples the counter never saw),
+        // and timestamps jitter ±0.3 ms (not a jump).
+        let mut counted = 0;
+        for k in 0..20u64 {
+            if k == 5 {
+                continue;
+            }
+            let jitter = if k % 2 == 0 { 0.3 } else { -0.3 };
+            let line = g.packet(at(k as f64 * 10.0 + jitter, counted), 48_000);
+            if k == 6 {
+                assert!(line.contains("jump +10.00"), "{line}");
+            }
+            counted += 480;
+        }
+        assert!((g.gap_samples - (480.0 - 0.3 * 48.0)).abs() < 0.01);
+        assert_eq!(g.jumps_over_1ms, 1);
+        assert!((g.max_jump_ms - 10.0).abs() < 0.01, "{}", g.max_jump_ms);
+        let s = g.summary(48_000);
+        assert!(
+            s.contains("packets=19") && s.contains("jumps > 1 ms: 1"),
+            "{s}"
+        );
+    }
+
+    /// The default microphone for 5 s, gap logging on (as with `MON_ANCHOR_LOG`).
+    #[test]
+    #[ignore = "real microphone: cargo test -p audio-engine --lib capture -- --ignored --nocapture"]
+    fn default_microphone_gap() {
+        let counters = Arc::new(Counters::default());
+        let (stream, _consumer, rate, rx) =
+            open(None, Arc::default(), counters.clone(), true).expect("default microphone");
+        stream.play().expect("play");
+        thread::sleep(Duration::from_secs(5));
+        drop(stream);
+        let mut g = GapLog::default();
+        let mut rx = rx.expect("gap queue");
+        while let Ok(p) = rx.pop() {
+            let before = g.jumps_over_1ms;
+            let line = g.packet(p, rate);
+            if g.packets <= 3 || g.jumps_over_1ms > before {
+                println!("{line}");
+            }
+        }
+        println!("{}", g.summary(rate));
+        println!(
+            "rate {rate} Hz, counted {} samples",
+            counters.captured.load(Ordering::Acquire)
+        );
+        assert!(g.packets > 0 && g.elapsed_s > 4.0);
+    }
 }

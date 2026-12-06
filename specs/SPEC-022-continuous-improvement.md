@@ -230,3 +230,14 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Correção recusada:** a regra de meio período corrige o sintético, mas sobe 37 quadros de oitava nas a cappellas reais e aumenta os outliers (a1 de 143 para 154). As faixas de CMND dos dois casos se sobrepõem.
   - **Por que não custa pontos:** a pontuação dobra a oitava. Detector inalterado, golden igual, `ALGORITHM_VERSION` 6.
   - **Banco:** passou a ter 3 cenários novos com SNR 20 dB (ar-condicionado, fonte, e sala pequena + notebook + ventilador).
+- 2026-12-06, Agente 2: T-022-31 passo 1 (só diagnóstico) em `review` (`agent-2/improve-anchor`, sobre `agent-2/improve-room`).
+  - **O que mudou:** com `MON_ANCHOR_LOG`, o `capture.rs` passa a usar o `InputCallbackInfo::timestamp().capture` do cpal (QPC da 1ª amostra do pacote), que antes ignorava.
+  - **Log por pacote:** a lacuna = (capture − capture₀) × taxa − amostras contadas, em amostras e ms, mais o salto em relação ao pacote anterior.
+  - **Resumo ao parar:** pacotes, duração, lacuna total, maior salto e nº de saltos > 1 ms.
+  - **Caminho em tempo real:** o callback só empurra um registro de 24 bytes numa fila SPSC pré-alocada (1024 pacotes). Fila cheia perde o registro, nunca o áudio. As contas e o log ficam na thread de análise.
+  - **Sem a variável:** nada muda (sem fila, sem log).
+  - **Medido:** teste `#[ignore]` `default_microphone_gap`, microfone padrão do notebook, 5 s, máquina carregada.
+    - Uma rodada limpa: lacuna −0,01 ms, jitter ≤ 0,1 ms.
+    - Outra com saltos de +25,3, +4,1 e +1,8 ms: o driver perdeu 31 ms que o contador nunca viu.
+  - **Correção:** não feita. Fica para depois do log real do coordenador.
+
