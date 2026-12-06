@@ -11,12 +11,28 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
-| T-022-01 | **Voz: robustez do detector de afinação.** Banco de vozes sintéticas: vibrato (5–7 Hz, ±50–100 cents), soprosa/ruído, graves masculinos (E2–A2), agudos e infantis (C5–C6), portamento, consoantes e respiração, mais ruído de sala e eco. Medir acerto em cents, erro de oitava e atraso, e corrigir o que errar. Resultado em `docs/testing/performance.md` ou num doc novo do agente. | Agente 2 | todo |
+| T-022-01 | **Voz: robustez do detector de afinação.** Banco de vozes sintéticas: vibrato (5–7 Hz, ±50–100 cents), soprosa/ruído, graves masculinos (E2–A2), agudos e infantis (C5–C6), portamento, consoantes e respiração, mais ruído de sala e eco. Medir acerto em cents, erro de oitava e atraso, e corrigir o que errar. Resultado em `docs/testing/performance.md` ou num doc novo do agente. | Agente 2 | review |
 | T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | todo |
 | T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | todo |
 | T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | todo |
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA (Q12 decidido abaixo). | Agente 3 | todo |
-| T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | todo |
+| T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | review |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
+- 2026-12-06 — T-022-01 em review (Agente 2, agent-2/improve-pitch). Banco sintético de 18 cenários em `crates/audio-engine/tests/robustness.rs`; detalhes em [pitch-robustness.md](../docs/testing/pitch-robustness.md).
+  - **Defeito:** voz soprosa lida uma oitava abaixo. O YIN caía no mínimo global da CMND em 2τ ou 3τ.
+  - **Correção:** no fallback, vale o 1º vale com CMND ≤ 1,5 × o mínimo global.
+  - **Antes → depois:**
+
+    | Medida | Antes | Depois |
+    |---|---|---|
+    | Erro de oitava, soprosa (HNR 8 dB) | 18,3% | 0% |
+    | Erro de oitava, muito soprosa (HNR 3 dB) | 56,7% | 0% |
+    | Erro de oitava, ruído SNR 10 dB | 1,0% | 0,5% |
+    | Saltos de oitava em 4 acapellas CC locais | 579 | 492 (−15%) |
+
+    Os outros cenários não mudam.
+  - **Pontuação:** `ALGORITHM_VERSION` 5 → 6. O golden `e1_trill_100` vai de 26,5 para 27,1; os outros 13 não mudam.
+  - **Limite registrado:** com SNR de 10 dB, quem corta é o gate (piso + 10 dB, SPEC-004 R4), não o detector.
+- 2026-12-06 — T-022-06 em review (Agente 2, agent-2/improve-guide-offset @ 38c1c19).

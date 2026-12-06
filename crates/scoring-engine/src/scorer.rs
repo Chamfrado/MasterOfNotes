@@ -42,6 +42,8 @@ use crate::MelodyReference;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
+/// 6: v5 rules over the YIN with the subharmonic fallback fix (T-022-01, audio-engine),
+/// plus the sync search of `finish` (T-022-02).
 pub const ALGORITHM_VERSION: u32 = 6;
 
 /// Residual sync error a run may carry (v6): the app re-anchors the voice clock
