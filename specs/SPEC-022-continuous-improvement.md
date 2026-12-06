@@ -213,3 +213,11 @@ Vale para a UI, as mensagens do Rust e o guia:
     - Um pacote de 98.0.0 anunciado como 99.0.0 → `SignedVersionMismatch`.
     - Limite: o teste assina no formato minisign antigo "Ed" (o plugin aceita os dois); o release usa o pré-hasheado "ED", conferido pelo `verify-release.mjs`.
 - 2026-12-06 — Agente 0: integrados o lote 3 do A3 (celular MOB-01..13; T-022-05 done), o wake único e o teste de fumaça do updater (A1, T-022-25) e a regra de empate da Festa no guia (A5). Gate anterior (8defaba): `pnpm check` exit 0 (vitest 342), Playwright 189 passed, 1 skipped. T-022-14 done (textos da UI no lote 2). A5 começa as recapturas e o cap. 16.
+- 2026-12-06, Agente 1: T-022-27 em `review` (`agent-1/improve-ytnet`). Rede ruim na fila do YouTube, medida com o yt-dlp 2026.10.26 de verdade contra um servidor local em 127.0.0.1 (bytes sintéticos, sem o YouTube) e os mesmos argumentos do `fetch`.
+  - **Conexão que cai uma vez:** o yt-dlp retoma com `Range`, e o download termina inteiro. Não é falha.
+  - **Conexão que morre:** "Got error: ('Connection aborted.', RemoteDisconnected …). Giving up after 10 retries" em 4 s.
+  - **Servidor que para de mandar dados:** "Read timed out.. Giving up after 10 retries" em 225 s, deixando um `.part`.
+  - **Bug corrigido:** os dois casos apareciam como "O YouTube recusou o pedido … Atualizar yt-dlp". Agora: "A conexão com o YouTube caiu ou ficou lenta demais durante o download. Verifique a internet e tente de novo." Um 403 que desiste continua apontando a atualização. Teste com as saídas reais.
+  - **Sobras e "Tentar de novo":** o job apaga `downloads/<job>` (com o `.part`) ao terminar, com falha ou não. "Tentar de novo" baixa de novo numa pasta limpa.
+  - **App fechado no meio:** o Job Object (`KILL_ON_JOB_CLOSE`) mata o yt-dlp com o app, e o `resume` volta o job para waiting e apaga `downloads/` na abertura (teste `resume_puts_interrupted_jobs_back_and_clears_temporaries`). Não há E2E real desse caso, porque ele precisaria do YouTube.
+  - **Mantido:** as 10 tentativas padrão do yt-dlp (resistem a rede instável; o usuário pode cancelar durante os ~4 min de espera).
