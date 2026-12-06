@@ -6,6 +6,9 @@ import type { AppSettings, GameSession, MelodyReference } from "../src/lib/ipc";
 import { fullSpec, settings } from "./fixtures";
 import { mockTauri, useSyntheticVideo, type MockSpec } from "./tauri-mock";
 
+// Every test opens its own page: spread them over the workers (one worker took ~9 min).
+test.describe.configure({ mode: "parallel" });
+
 const nav = (page: Page, label: string) =>
   page.getByRole("navigation", { name: "Principal" }).getByRole("button", { name: label }).click();
 
