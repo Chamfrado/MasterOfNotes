@@ -128,3 +128,36 @@ Não implementada. Só vale se a medição no app real mostrar resíduo acima do
 - **Mandar `sentAt` (`performance.now()`):** permite medir o atraso de cada IPC e filtrar pelo mínimo, em vez da mediana.
 - **Marcar as sincronias de evento como "não precisas" no IPC:** hoje o Rust deduz isso pela ordem das chamadas.
 - **audio-engine (Agente 2):** interpolar o `captured_samples` pelo tempo desde o último callback. Isso tira o meio bloco do viés.
+
+## 6. Amostras perdidas: o que o app já sabe (T-022-24, nada implementado)
+O teste `mic_path_scores_like_the_scorer_in_song_time` (performance.rs) mostrou que a mediana fica atrás quando o contador de amostras anda mais devagar que o vídeo. O atraso é de ~4 sincronias × a deriva por sincronia. Com o viés constante já descontado, como a calibração faria:
+
+| Perda | Pior nota Δ | Cantor 150 ms atrasado (sessão / Scorer direto) |
+|---|---|---|
+| 0,5% (o teste) | 0,027 | 85,2 / 84,6 |
+| 1% | 0,028 | 85,1 / 84,6 |
+| 2% | 0,049 | 84,5 / 84,6 |
+| 5% | 0,098 | 78,0 / 84,6 |
+| 10% | — | a corrida deixa de ser competitiva (`MAX_MISSING_RATIO` = 5%) |
+
+**Duas perdas diferentes, nenhuma corrigida na âncora:**
+1. **Anel cheio** (a análise parou por mais de `RING_SECONDS`):
+   - o callback conta as amostras em `captured_samples` **e** em `dropped_samples`;
+   - por isso a âncora, que usa `captured_samples`, continua certa;
+   - o erro fica nos frames: o `sample_index` do analisador só conta o que entrou no anel, e depois de uma perda de k amostras cada frame é mapeado k amostras mais cedo (`ponytail:` no `capture.rs`).
+   - Correção possível (audio-engine, Agente 2): o analisador somar ao `sample_index` as perdas já contadas, ou empurrar zeros quando houver espaço de novo.
+2. **Perda no driver** (o WASAPI não entrega o pacote):
+   - nada conta essa perda: o contador simplesmente fica atrás;
+   - o app só vê o efeito no fim: o `missing_ratio` compara as amostras entregues com o tempo de vídeo tocado, uma razão total, sem dizer quando;
+   - a âncora "infere" a perda pela deriva dos offsets, que é o atraso medido acima.
+   - **O dado para detectar existe e é ignorado:** o cpal 0.15.3 entrega `InputCallbackInfo::timestamp().capture`, o instante QPC da primeira amostra do pacote (do `GetBuffer` do WASAPI); o `capture.rs` o descarta (`_: &cpal::InputCallbackInfo`).
+     - Lacuna por pacote: (capture − capture₀) × taxa − amostras contadas.
+     - Se passar de meio pacote, somar a lacuna a `captured_samples` e empurrar o mesmo tanto de zeros no anel, para o `sample_index` não desalinhar.
+     - Com isso a âncora não precisa inferir deriva. E, como o QPC é o mesmo relógio do `performance.now()` do WebView, isso também elimina a deriva de cristal do dispositivo.
+   - O cpal lê a flag `AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY` do WASAPI, mas não a repassa; o timestamp é o único sinal disponível.
+   - ❓ Não medido: a precisão do `qpc_position` por driver, e se ele avança de fato numa perda (é o que a documentação do WASAPI descreve).
+
+**Ordem sugerida, se o `MON_ANCHOR_LOG` real mostrar offsets derivando:**
+1. Logar a lacuna por pacote (só diagnóstico, junto do `MON_ANCHOR_LOG`) e ver se ela explica a deriva.
+2. Se explicar, fazer a correção no `capture.rs` (Agente 2). A âncora em performance.rs não muda.
+3. Se não explicar (deriva sem lacuna = relógio do dispositivo), trocar a mediana por uma reta nos offsets da janela.
