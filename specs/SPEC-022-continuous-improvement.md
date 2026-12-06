@@ -36,7 +36,7 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-15 | **README e primeira página do guia** para quem chega pelo GitHub (proposta em `README.proposta.md`; o coordenador integra). | Agente 5 | review |
 | T-022-16 | **Roteiro de teste com voz para o proprietário** (~20 min): exercícios com o esperado, tabela a preencher, comparação com `scoring-review-v6.md`. | Agente 5 | todo |
 | T-022-17 | **Rascunho do CHANGELOG da v0.4.1** (proposta; o coordenador integra), em linguagem de usuário, com o efeito do algoritmo 6 nas notas. | Agente 5 | todo |
-| T-022-18 | **Componentes acoplados à afinação:** hoje ritmo e sustentação só contam quadros afinados, e meio tom constante cai para ~31 no Normal. Estudar crédito parcial perto do tom, sem a trapaça ganhar (sondas `e1_*`); implementar só se houver um ponto claro. | Agente 4 | todo |
+| T-022-18 | **Componentes acoplados à afinação:** hoje ritmo e sustentação só contam quadros afinados, e meio tom constante cai para ~31 no Normal. Estudar crédito parcial perto do tom, sem a trapaça ganhar (sondas `e1_*`); implementar só se houver um ponto claro. | Agente 4 | review |
 | T-022-19 | **Página do celular:** UX e acessibilidade em viewport de celular (QR → nome → buscar/adicionar → fila → erros), alvos de toque, teclado virtual, contraste. Relatório para o Agente 3. | Agente 5 | todo |
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | review |
 
@@ -133,3 +133,14 @@ Vale para a UI, as mensagens do Rust e o guia:
 - 2026-12-06 — T-022-05, lote 1 (P1 de UX e de a11y) em review (Agente 3, `agent-3/improve-ux`).
   - UX-01 a UX-06 (`docs/testing/ux-review-v0.4.md`), A11Y-401/402/403 e 407 (`a11y-v0.4.md`), mais o recarregar do `Song` depois de salvar o atraso das notas (T-022-06).
   - Sem mudança de Rust nem de contrato. O valor `experimental` do IPC continua; só o texto mudou ("a conferir").
+- 2026-12-06 — T-022-18 em review (Agente 4, `agent-4/improve-coupling`). Relatório: [scoring-review-v6.md](../docs/testing/evidence/scoring-review-v6.md), seção "Ritmo e sustentação no tom do cantor".
+  - **Adotada a opção B:**
+    - a nota é pontuada de novo no tom do cantor (a mediana do erro);
+    - ritmo e sustentação ficam com `max(R, w·R_tom)`, com `w = rampa(|desvio|, T_full, 200 c) · rampa(P_tom, 0,7, 0,4)`;
+    - a afinação não muda.
+  - **Resultado no Normal:**
+    - meio tom constante: sintético 31–33 → 50–51; voz real 29–39 → 37–51;
+    - todas as trapaças ficam idênticas ao v6 (E1, sirene, nota fixa, murmúrio, fala ritmada).
+  - **Rejeitada a opção A** (rampa larga): os E1 sobem de 6 a 20 pontos.
+  - **Golden:** só o `plus_75_cents` muda (51,7 → 66,8), dentro da versão 6.
+  - **SPEC-006 A4 (c):** "+90 c ≤ 40" deixa de valer, e os testes passam a pedir +100 c entre 45 e 55. A SPEC-006 e o `scoring-accuracy.md` ficam com o coordenador.

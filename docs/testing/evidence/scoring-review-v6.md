@@ -195,6 +195,86 @@ O teste novo `a_constant_sync_offset_within_the_tolerance_costs_nothing` falha s
 - **Atraso constante:** quem entra **sempre** atrasado ganha 6 a 7 pontos, porque 40 ms do atraso de 150 ms viram "sincronia" e passam a contar como 110 ms. É o limite conhecido do v6: abaixo de 40 ms, o sistema não separa o atraso constante do cantor do erro do relógio.
 - **O que reduziria esse custo:** uma âncora mais precisa e uma tolerância menor, que andam juntas, porque o `RESYNC_MS` e o `SYNC_TOLERANCE_MS` são a mesma constante. Com ±20 ms, o ganho do atrasado cairia pela metade, mas a voz real voltaria a variar até cerca de 3 pontos, pela tabela do v5 acima.
 
+## Ritmo e sustentação no tom do cantor (T-022-18)
+
+**Problema.** Quem canta a música inteira meio tom acima, com o ritmo certo, era punido três vezes pelo mesmo erro. Com +100 c no Normal, cada quadro vale p = 0,46. O ritmo e a sustentação só contam a partir de uma precisão de 0,5, e o início da nota só é achado com p ≥ 0,5. Por isso os dois caíam para 0, e a nota ficava em ~31. Desafinação constante é comum em amador: é o tom alto ou baixo demais para a voz dele.
+
+**Duas opções estudadas** contra o v6, com as mesmas sondas e as mesmas acapellas. A cópia arquivada está em [scoring-review-v6-coupling.rs](scoring-review-v6-coupling.rs).
+
+- **A, rampa larga:** ritmo e sustentação usam uma rampa de afinação própria, que chega a 0 em 2 semitons. É a ideia do pedido.
+- **B, tom do cantor:**
+  - estima o desvio constante do cantor: a mediana do erro, em cents, dos quadros com voz dentro das notas;
+  - pontua as notas de novo contra a melodia deslocada por esse desvio;
+  - cada nota fica com `max(R, w·R_tom)` e `max(S, w·S_tom)`;
+  - `w = rampa(|desvio|, T_full, 200 c) · rampa(P_tom, 0,7, 0,4)`;
+  - a afinação nunca é recalculada.
+
+  O segundo fator (o cantor segue a melodia deslocada?) entrou depois da 1ª rodada. Sem ele, a nota fixa e o murmúrio ganhavam de 2,5 a 3,7 pontos.
+
+### Sondas sintéticas (voz realista, Normal)
+
+| Caso | v6 antes | A | **B (adotada)** |
+|---|---|---|---|
+| +50 c constante (3 músicas) | 75,9–76,5 | 83,1–83,6 | **83,8–84,1** |
+| +100 c constante (3 músicas) | 31,0–32,8 | 42,4–50,0 | **51,1–51,4** |
+| −100 c constante (3 músicas) | 30,3–31,0 | 46,7–50,0 | **49,6–50,1** |
+| +100 c, Fácil / Difícil (regressão) | 50,4 / 26,1 | 63,3 / 43,8 | **63,4 / 45,4** |
+| +200 c constante | 0,0–1,2 | 0,2–4,6 | **0,3–1,6** |
+| Perfeito / profissional | 100 / 90,6–92,9 | igual (frase 91,2) | **igual** |
+| Amador +50 c, 150 ms atrasado | 49,5–55,3 | 55,7–60,6 | **49,5–58,0** |
+| Amador meio tom (+100 c ±50 % por nota, 100 ms) | 27,2–36,9 | 41,5–48,8 | **40,4–42,4** |
+| Meio tom com ritmo perfeito (+100 c ±50 %) | 31,6–37,1 | 47,0–49,8 | **46,5–50,0** |
+
+### Trapaças (Normal; Fácil entre parênteses)
+
+| Trapaça | v6 antes | A | **B (adotada)** |
+|---|---|---|---|
+| E1 trinado ±100 c a 6 Hz (regressão / frase) | 28,2 / 30,2 | **44,8 / 46,2** | 28,2 / 30,2 |
+| E1 senoide ±150 c a 5,5 Hz | 29,6 / 33,5 | **49,5 / 52,4** | 29,6 / 33,5 |
+| E1 aleatória ±150 c | 39,3 / 63,5 | 45,9 / 71,2 | 39,3 / 63,5 |
+| E1 +1 st / +11 st a cada 100 ms | 19,9 / 21,8 | 34,4 / 34,6 | 19,9 / 21,8 |
+| Sirene de 1 oitava | 0,0 / 0,6 | igual | igual |
+| Nota fixa contínua (melhor de 12) | 22,0 (25,1) / 20,9 (21,6) | 24,5 / 21,6 | 22,0 (25,1) / 20,9 (21,6) |
+| Murmúrio: nota fixa só dentro das notas (melhor de 12) | 25,9 (29,7) / 20,9 (21,8) | 29,9 / 21,8 | 25,9 (29,7) / 20,9 (21,8) |
+| Fala ritmada: sílaba de 180 ms no início de cada nota, 3 variantes (melhor de 12) | 3,0–6,5 / 12,2–14,4 | 4,0–7,1 / 13,8–16,2 | 3,0–6,5 / 12,2–14,4 |
+
+**A está descartada.** Os exploits E1 sobem de 6 a 20 pontos, e a senoide da frase passa de 50. A rampa larga dá crédito a qualquer quadro perto de qualquer nota.
+
+**B não dá nada a nenhuma trapaça:** todas ficam idênticas ao v6. Uma trapaça não segue a melodia em tom nenhum (P_tom ≤ 0,32 nas execuções impressas), e o crédito some.
+
+### Voz real (4 acapellas CC, referência da própria voz, Normal)
+
+| Voz | 0 c | +50 c: v6 → B | +100 c: v6 → B (Fácil / Difícil em B) | −100 c: v6 → B | Amador +50 c: v6 → B | Amador meio tom: v6 → B | Erra 1 nota em 3: v6 → B |
+|---|---|---|---|---|---|---|---|
+| a1 | 83,0 | 70,6 → 76,1 | 36,2 → **48,2** (61,1 / 41,5) | 27,9 → 40,0 | 55,7 → 56,7 | 34,9 → 39,6 | 69,8 → 69,8 |
+| a2 | 83,4 | 74,5 → 79,3 | 39,1 → **51,1** (64,4 / 44,4) | 25,1 → 36,5 | 60,3 → 62,9 | 35,8 → 43,4 | 70,3 → 70,3 |
+| a3 | 65,4 | 54,3 → 58,9 | 29,0 → **36,6** (48,2 / 30,4) | 23,7 → 32,1 | 55,1 → 55,3 | 36,0 → 39,2 | 60,5 → 60,5 |
+| a4 | 94,3 | 70,8 → 78,7 | 31,5 → **47,1** (60,2 / 40,7) | 33,2 → 49,6 | 62,1 → 65,8 | 36,8 → 45,2 | 61,7 → 61,7 |
+
+**Leitura.**
+- O meio tom constante sobe de 29–39 para 37–51 no Normal, entre 7,6 e 15,6 pontos.
+- A a3, a voz que já cantava pior (65 em 0 c), fica abaixo da faixa de 45–55, porque o ritmo e a sustentação dela já eram baixos.
+- Quem erra a nota continua sem ganho nenhum.
+- O amador do T-022-09 ganha de 0,2 a 3,7 pontos.
+
+### O que mudou (`scorer.rs`, `finish_aligned`)
+- `key_offset()` dá a mediana do erro; `transposed()` faz uma pontuação nova com os alvos deslocados.
+- A mesclagem por nota só **aumenta** ritmo e sustentação. Com desvio ≤ T_full, nada muda.
+- O `running_score` ao vivo fica sem isso, como a busca de sincronia. A nota final pode sair acima dele quando o tom está deslocado.
+- **Custo:** o `finish` faz uma pontuação extra por deslocamento de sincronia, só quando o desvio passa de T_full. Música de 5 min com 1000 notas, em release: 0,27 s → 0,57 s.
+- `ponytail:` é um desvio único para a música inteira. Desvio por frase só se cantores que derivam (não um intervalo constante) precisarem.
+
+### Golden e metas
+- **Golden:** só o `plus_75_cents` muda, de 51,7 (R 0,285) para **66,8** (R 0,714). Os outros 13 ficam iguais, incluindo `e1_*` e `siren`. A versão continua 6.
+- **SPEC-006 A4 (c):** a meta "+90 c ≤ 40 no Normal" deixa de valer por construção. Agora +90 c dá 56,8 e +100 c dá 50,1.
+  - Os testes passam a pedir +100 c entre 45 e 55 no Normal: `a4_constant_semitone_scores_45_to_55`, `a4_constant_detune_on_the_regression_song` e o teste de unidade da curva.
+  - Continuam valendo a curva monótona e a queda de no máximo 10 pontos em 10 c (maior queda: 6,3 / 6,7 / 6,6).
+  - **A SPEC-006 e o `scoring-accuracy.md` precisam ser atualizados pelo coordenador.**
+- **Testes novos e alterados:**
+  - `a_key_offset_needs_a_singer_who_follows_the_melody` (novo): o murmúrio numa altura só tem desvio de −100 c e continua com R = S = 0; o meio tom constante ganha ritmo.
+  - `exact_frames_give_exact_metrics`: +60 c agora dá R = S = 0,8 e nota 76,7.
+  - `vibrato_is_not_detune`: o vibrato em torno de +100 c continua com P < 0,5 e nota ≤ 55.
+
 ## Não medido ❓
 
 - Voz real para o J2 e o J3 (vibrato lírico e respiração): as acapellas CC não têm vibrato largo nem marcação de respiração para comparar.

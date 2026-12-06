@@ -454,14 +454,16 @@ fn a3_early_and_late_cost_the_same_rhythm() {
     assert!(hold.rhythm <= 0.6, "{hold:?}");
 }
 
+/// A4 as revised by T-022-18 (was "+90 c ≤ 40"): a constant semitone is charged
+/// by pitch, not by rhythm and sustain too, and lands at 45–55 on Normal.
 #[test]
-fn a4_plus_90_cents_scores_at_most_40() {
+fn a4_constant_semitone_scores_45_to_55() {
     let s = regression_song();
     for c in [50.0, 75.0, 90.0, 100.0, 125.0] {
         let r = sing(&s, |t| at(&s, t).map(|m| m + c / 100.0));
         report(&format!("A4 +{c} cents constante"), &r);
-        if c == 90.0 {
-            assert!(r.score <= 40.0, "{r:?}");
+        if c == 100.0 {
+            assert!((45.0..=55.0).contains(&r.score), "{r:?}");
         }
     }
 }
@@ -807,13 +809,13 @@ fn a4_constant_detune_on_the_regression_song() {
             .map(|c| curve[c - 10] - curve[c])
             .fold(0f32, f32::max);
         eprintln!(
-            "A4 {d:?}: maior queda em 10 cents = {max_jump:.1}; +90 = {}",
-            curve[90]
+            "A4 {d:?}: maior queda em 10 cents = {max_jump:.1}; +100 = {}",
+            curve[100]
         );
         assert!(curve.windows(2).all(|w| w[1] <= w[0]), "{d:?} not monotone");
         assert!(max_jump <= 10.0, "{d:?}: {max_jump}");
         if d == Difficulty::Normal {
-            assert!(curve[90] <= 40.0, "+90 = {}", curve[90]);
+            assert!((45.0..=55.0).contains(&curve[100]), "+100 = {}", curve[100]);
         }
     }
 }
@@ -1243,7 +1245,7 @@ fn golden_cases() -> Vec<(&'static str, ScoreResult)> {
     ]
 }
 
-/// Exact expected results for ALGORITHM_VERSION 5. Regenerate only together
+/// Exact expected results for ALGORITHM_VERSION 6. Regenerate only together
 /// with a version bump: run with `-- --nocapture golden` and paste.
 fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
     let r = |score, pitch, rhythm, sustain, coverage, notes_hit, notes_total| ScoreResult {
@@ -1261,7 +1263,7 @@ fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
         ("perfect", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
         (
             "plus_75_cents",
-            r(51.7, 0.6424838, 0.28496748, 0.28496748, 1.0, 10, 10),
+            r(66.8, 0.6424838, 0.71413606, 0.71413606, 1.0, 10, 10),
         ),
         ("delay_200", r(79.8, 0.84, 0.630303, 0.84, 1.0, 10, 10)),
         ("vibrato", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
