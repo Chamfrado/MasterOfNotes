@@ -16,7 +16,7 @@ Decisão: [ADR-0008](../docs/adr/ADR-0008-guide-vocal-tv-screen.md). Contrato: [
   - Falhar ao gravar a voz guia **nunca** derruba a referência nem a letra: vai para o log.
 - **R3. "Preparar voz guia" sob demanda** (`prepare_guide_vocal`), para músicas sem voz guia:
   - **biblioteca:** o token do `uploadSongAudio` (o mesmo áudio do "Gerar automaticamente");
-  - **YouTube:** baixa de novo `reference_source_url` (karaokê + clipe) ou `source_url` para `downloads/`, separa e grava. Link morto → `video_unavailable` com a mensagem "O vídeo de origem não está mais disponível no YouTube.";
+  - **YouTube:** baixa de novo `reference_source_url` (karaokê + clipe) ou `source_url` para `downloads/`, separa e grava. Link morto → `video_unavailable` com a mensagem "O vídeo de origem não está mais disponível no YouTube.". No karaokê + clipe, o clipe passa pelo mesmo teste de confiança e de offset do job (`prepare::clip_matches`). Se não passa → `clip_mismatch` ("Não deu para alinhar o clipe com o vídeo de karaokê: a voz guia não foi gravada."), e nada é gravado (QA v0.4.0 Q3);
   - progresso por `Channel`, cancelável;
   - usa a mesma trava do `AnalysisState` (`busy` se houver outra geração). Não roda junto com o modo letra ao vivo (`lyrics_busy`);
   - sem as ferramentas do YouTube → `tools_not_installed` (a UI oferece instalar, com o aceite de sempre);

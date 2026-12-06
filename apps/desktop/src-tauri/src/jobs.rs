@@ -452,10 +452,6 @@ pub fn wake(app: &AppHandle) {
 
 // ---------- worker (one job at a time, background thread) ----------
 
-/// SPEC-016 R4: below this the clip does not match the karaoke.
-const MIN_CONFIDENCE: f32 = 0.5;
-/// `reference::set_offset` accepts ±10 s.
-const MAX_CLIP_OFFSET_MS: i32 = 10_000;
 const MSG_NO_MODEL: &str = "Instale o modelo de separação em Ajustes para preparar a referência.";
 const MSG_NEEDS_ORIGINAL: &str =
     "Este vídeo é de karaokê (sem voz). Escolha o videoclipe oficial para gerar a referência.";
@@ -1064,7 +1060,7 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
     })?;
     match found {
         None => Ok(done(JobStatus::NoReference, Some(MSG_CLIP_NO_VOICE))),
-        Some(c) if c.confidence < MIN_CONFIDENCE || c.offset_ms.abs() > MAX_CLIP_OFFSET_MS => {
+        Some(c) if !prepare::clip_matches(c.confidence, c.offset_ms) => {
             log::info!(
                 "job {}: clip confidence {:.2}, offset {} ms",
                 job.id,

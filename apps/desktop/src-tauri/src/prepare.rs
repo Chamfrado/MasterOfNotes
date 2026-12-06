@@ -42,6 +42,17 @@ pub enum Prepared {
     NoVoice { voice_level_db: f32 },
 }
 
+/// SPEC-016 R4: below this the clip does not match the karaoke.
+const MIN_CLIP_CONFIDENCE: f32 = 0.5;
+/// `reference::set_offset` accepts ±10 s.
+const MAX_CLIP_OFFSET_MS: i32 = 10_000;
+
+/// Whether a clip's alignment to the karaoke is usable, for the reference (job) and the guide
+/// vocal alike. NaN confidence never matches.
+pub fn clip_matches(confidence: f32, offset_ms: i32) -> bool {
+    confidence >= MIN_CLIP_CONFIDENCE && offset_ms.abs() <= MAX_CLIP_OFFSET_MS
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipReference {
     /// In clip time; `offset_ms` moves them onto the karaoke.
@@ -246,6 +257,17 @@ mod tests {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let t = intra_threads();
         assert!(t >= 1 && t <= (cores / 4).max(1), "{t} of {cores}");
+    }
+
+    #[test]
+    fn only_a_confident_clip_within_ten_seconds_matches() {
+        assert!(clip_matches(0.5, 0) && clip_matches(0.9, -10_000) && clip_matches(1.0, 10_000));
+        assert!(!clip_matches(0.1, 120), "low confidence");
+        assert!(
+            !clip_matches(0.9, 40_000) && !clip_matches(0.9, -10_001),
+            "offset too far"
+        );
+        assert!(!clip_matches(f32::NAN, 0), "NaN");
     }
 
     #[test]

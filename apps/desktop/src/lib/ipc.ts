@@ -659,6 +659,7 @@ export const onLyricsChanged = (cb: (songId: string) => void): Promise<UnlistenF
 // The separated song voice, kept as app_data/guides/<songId>.m4a (never microphone audio).
 // Errors: not_found (no guide / unknown song), busy (another generation running or a lyrics run singing),
 // tools_not_installed (ffmpeg missing: offer the YouTube tools install), video_unavailable (YouTube video gone),
+// clip_mismatch (karaoke + clip: the clip does not align with the karaoke; nothing saved),
 // no_voice (nothing to keep), audio_token_invalid, cancelled, analysis_failed.
 export interface GuideVocalProgress {
   stage: "download" | "decode" | "separate" | "encode";
@@ -720,6 +721,8 @@ export interface TvStatus {
   videoVolume: number;
   guideVolume: number;
   outcome?: PerformanceOutcome; // once, when the run is finished
+  /** between: seconds until the next queue item starts by itself (SPEC-021 R7); null/absent = nothing will start. */
+  countdownS?: number | null;
 }
 export const sendTvCommand = (c: TvCommand) => emitTo("tv", "tv://command", c);
 export const onTvCommand = (cb: (c: TvCommand) => void): Promise<UnlistenFn> =>
