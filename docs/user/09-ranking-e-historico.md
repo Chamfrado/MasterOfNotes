@@ -49,7 +49,7 @@ Por isso:
 - elas **continuam no histórico** (nada é apagado);
 - elas **não entram no ranking atual** da música.
 
-Isso acontece quando você importa outra referência, salva um novo offset ([Referência melódica](05-referencia-melodica.md)) ou quando uma atualização do app muda o cálculo ([Como a pontuação funciona](07-pontuacao.md#até-onde-dá-para-confiar)).
+Isso acontece quando você importa outra referência, salva um novo atraso das notas ([Referência melódica](05-referencia-melodica.md)) ou quando uma atualização do app muda o cálculo ([Como a pontuação funciona](07-pontuacao.md#até-onde-dá-para-confiar)).
 
 ## Histórico de partidas
 

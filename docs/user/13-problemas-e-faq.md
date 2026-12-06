@@ -54,7 +54,7 @@ O mesmo problema, detectado durante a música. Use fones ou baixe o volume.
 
 ### A música parou com "A partida foi interrompida. Problema com o microfone…"
 
-O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a partida e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
+O microfone foi desconectado ou deixou de responder no meio da música (cabo solto, fone Bluetooth que desligou, outro programa que tomou o microfone). O app para a apresentação e **não salva nota nenhuma** dessa vez, porque parte do canto não foi ouvida. Reconecte o microfone, confira o nível em **Microfone** e cante de novo. Se acontecer na tela **Microfone**, a mensagem aparece no lugar do medidor: reconecte e escolha o dispositivo de novo. (Até a versão 0.1.5, o vídeo continuava tocando sem pontuar e sem aviso.)
 
 ### Posso cantar em dupla, com dois microfones ao mesmo tempo?
 
@@ -62,11 +62,11 @@ Não. O app ouve um microfone e uma voz por vez. No **Duelo**, cada pessoa canta
 
 ## Pontuação e ranking
 
-### Minha partida virou treino
+### Minha apresentação virou treino
 
-A tela Resultado mostra o motivo, e a tabela completa está em [Quando a partida valeu como treino](06-cantar.md#quando-a-partida-valeu-como-treino). Os motivos mais comuns: referência não validada, teste de vazamento não feito (ou volume aumentado depois do teste), trecho pulado, voz guia ligada, falhas no áudio do microfone e menos da metade da música tocada.
+A tela Resultado mostra o motivo, e a tabela completa está em [Quando a apresentação valeu como treino](06-cantar.md#quando-a-apresentação-valeu-como-treino). Os motivos mais comuns: referência não validada, teste de vazamento não feito (ou volume aumentado depois do teste), trecho pulado, voz guia ligada, falhas no áudio do microfone e menos da metade da música tocada.
 
-### Não aparece pontuação, só "Métricas exploratórias"
+### Não aparece pontuação, só "Medidas do treino"
 
 A música não tem referência melódica. Veja [Referência melódica](05-referencia-melodica.md).
 
@@ -80,11 +80,11 @@ Sim: crie a referência com [Gravar cantando](05-referencia-melodica.md#gravar-c
 
 ### Importei um UltraStar e as notas estão adiantadas ou atrasadas
 
-É o esperado: o arquivo segue o tempo da gravação original, e não o do seu vídeo. Use **Alinhar automaticamente** e confira sobre o vídeo antes de aplicar. Veja [Alinhar automaticamente](05-referencia-melodica.md#alinhar-automaticamente). Nas músicas do YouTube, que não têm esse botão, ajuste o offset à mão, como em [Alinhar com o vídeo](05-referencia-melodica.md#alinhar-com-o-vídeo).
+É o esperado: o arquivo segue o tempo da gravação original, e não o do seu vídeo. Use **Alinhar automaticamente** e confira sobre o vídeo antes de aplicar. Veja [Alinhar automaticamente](05-referencia-melodica.md#alinhar-automaticamente). Nas músicas do YouTube, que não têm esse botão, ajuste o atraso das notas à mão, como em [Alinhar com o vídeo](05-referencia-melodica.md#alinhar-com-o-vídeo).
 
 ### "Não foi possível alinhar com segurança"
 
-O áudio do vídeo não tem a melodia da música (é um karaokê ou um instrumental), então o app não tem com o que comparar as notas. Ele não propõe nenhum offset e não muda o atual. Ajuste à mão, conferindo as notas sobre o vídeo. Veja [Quando não dá para alinhar](05-referencia-melodica.md#alinhar-automaticamente).
+O áudio do vídeo não tem a melodia da música (é um karaokê ou um instrumental), então o app não tem com o que comparar as notas. Ele não propõe nenhum atraso e não muda o atual. Ajuste à mão, conferindo as notas sobre o vídeo. Veja [Quando não dá para alinhar](05-referencia-melodica.md#alinhar-automaticamente).
 
 ### Não acho o botão Alinhar automaticamente
 
@@ -105,11 +105,11 @@ Há duas causas possíveis:
 - o vídeo é de karaokê só com a música, sem a voz do cantor, então não há melodia para separar;
 - a voz existe, mas está baixa demais na mixagem do vídeo.
 
-Nos dois casos, nada é salvo. Use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um MIDI.
+Nos dois casos, nada é salvo. Use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo (MIDI ou UltraStar).
 
 ### "A voz deste vídeo está fraca"
 
-A referência foi gerada, mas pode ter ficado incompleta. Revise as notas sobre o vídeo com atenção antes de validar. Se faltarem muitas notas, use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um MIDI.
+A referência foi gerada, mas pode ter ficado incompleta. Revise as notas sobre o vídeo com atenção antes de validar. Se faltarem muitas notas, use [Gravar cantando](05-referencia-melodica.md#gravar-cantando) ou importe um arquivo (MIDI ou UltraStar).
 
 ### O app recusou o arquivo do modelo
 
@@ -279,7 +279,7 @@ Ligar o modo em Ajustes não basta: a apresentação só é pontuada pela letra 
 
 - *"Faça o teste de vazamento (Ajustes) para pontuar pela letra."* Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento) em **Microfone**. Sem ele, o app poderia "ouvir" a voz do cantor original vazando pelas caixas.
 - *"Esta música não tem letra ativa: a nota desta apresentação é só de afinação."* Dê uma letra à música, na seção **Letra** da tela dela (veja [A letra da música](17-pontuacao-pela-letra.md#a-letra-da-música)).
-- *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."* Instale o modelo em **Ajustes → Pontuação da letra** (veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala)).
+- *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."* Instale o modelo em **Ajustes → Pontuação pela letra** (veja [Instalar o modelo de fala](17-pontuacao-pela-letra.md#instalar-o-modelo-de-fala)).
 - *"A análise da letra falhou: a apresentação foi gravada só com a nota de afinação."* Cante de novo. Se repetir, remova e instale o modelo de fala outra vez.
 - *"A análise da letra foi cancelada: a apresentação foi gravada só com a nota de afinação."* Alguém clicou em **Pular análise da letra** (veja [Cantando no modo letra](17-pontuacao-pela-letra.md#cantando-no-modo-letra)).
 
@@ -327,7 +327,7 @@ O app só usa a legenda no **idioma original** do vídeo, e só em português ou
 
 ### "Buscar letra" diz para ligar "Buscar letras na internet"
 
-A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajustes → Pontuação da letra**. Só o título, o artista e a duração saem do seu computador.
+A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajustes → Pontuação pela letra**. Só o título, o artista e a duração saem do seu computador.
 
 ### A tela "Analisando a letra…" não deixa sair
 
@@ -335,9 +335,9 @@ A busca no LRCLIB vem desligada. Ligue **Buscar letras na internet** em **Ajuste
 
 ## Voz guia
 
-### Liguei a voz guia e a partida virou treino
+### Liguei a voz guia e a apresentação virou treino
 
-É o esperado: ouvir o cantor original enquanto canta ajuda demais para valer ranking. A partida fica no histórico como treino, com o motivo *"Voz guia ligada: esta vez é treino."* Para valer ranking, cante com a voz guia em 0, que é como ela começa em cada música. Veja [Ouvir ao cantar](18-voz-guia.md#ouvir-ao-cantar).
+É o esperado: ouvir o cantor original enquanto canta ajuda demais para valer ranking. A apresentação fica no histórico como treino, com o motivo *"Voz guia ligada: esta vez é treino."* Para valer ranking, cante com a voz guia em 0, que é como ela começa em cada música. Veja [Ouvir ao cantar](18-voz-guia.md#ouvir-ao-cantar).
 
 ### "Com a voz guia ligada, a letra não é analisada."
 
