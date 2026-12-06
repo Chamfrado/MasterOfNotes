@@ -29,7 +29,7 @@ import {
 import { useNav, type RoundContext } from "../nav";
 import { createLeakMonitor, leakCheckState } from "../player/leak";
 import { initialPlayerState, playerReducer } from "../player/playerMachine";
-import { useGuideVocal } from "../player/guide";
+import { GUIDE_FAILED, useGuideVocal } from "../player/guide";
 import { startVideoSync, warn } from "../player/sync";
 import { useAsync } from "../useAsync";
 
@@ -149,7 +149,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   const [pendingGuide, setPendingGuide] = useState<number | null>(null); // raise waiting for the training confirmation
   const guide = useGuideVocal(video, song, guideVolume);
   const guideOn = useRef(false);
-  guideOn.current = guideVolume > 0;
+  guideOn.current = guide.available && guideVolume > 0; // Q11: a guide that can't play is never "on"
   const practice = seekedAway || guideUsed || (perf != null && !perf.competitive);
   const lyricsOn = perf?.lyricsMode != null && perf.lyricsMode !== "off";
   const [analysis, setAnalysis] = useState<number | null>(null); // SPEC-018 R7: end-of-song lyrics analysis, 0..1
@@ -231,7 +231,9 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
       active.current = true;
       dispatch({ type: "START", countdown: COUNTDOWN_S });
     } catch (e) {
-      toast(errorMessage(e), "error");
+      // On the TV nobody can press "Começar" again: fail, so it goes back between songs and the notebook says why (Q9).
+      if (remote) dispatch({ type: "FAIL", message: errorMessage(e) });
+      else toast(errorMessage(e), "error");
     }
   };
 
@@ -400,7 +402,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
         break;
       case "volume":
         if (c.video != null) changeVolume(c.video);
-        if (c.guide != null) applyGuide(Math.max(0, Math.min(1, c.guide))); // the notebook already asked
+        if (c.guide != null && guide.available) applyGuide(Math.max(0, Math.min(1, c.guide))); // the notebook already asked
         break;
       case "overlay":
         cycleOverlay();
@@ -491,7 +493,8 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
         </div>
       )}
 
-      {/* SPEC-021 R9: notes between the feedback band and the center (explicit width: a canvas does not stretch between left/right); the lyrics in the lower-center third. */}
+      {/* SPEC-021 R9: notes between the feedback band and the center (explicit width: a canvas does not stretch between left/right;
+          at least 8.5rem down: clear of the score panel on wide screens and with Texto grande, Q8); the lyrics in the lower-center third. */}
       {perf && live && lane.ref && (
         <NoteLane
           video={video}
@@ -499,7 +502,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           offsetMs={lane.ref.offsetMs}
           live={liveTick}
           overlay={overlay}
-          className="pointer-events-none absolute inset-x-8 top-[22%] h-[22%] w-[calc(100%-4rem)]"
+          className="pointer-events-none absolute inset-x-8 top-[max(22%,8.5rem)] h-[22%] w-[calc(100%-4rem)] bg-bg/80!"
         />
       )}
       {perf && live && (
@@ -580,6 +583,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
                 />
               </label>
             )}
+            {guide.failed && <span className="text-sm text-warning">{GUIDE_FAILED}</span>}
             {practice && <Badge tone="warning">Treino — fora do ranking</Badge>}
             {lyricsOn && <Badge tone="info">Modo letra</Badge>}
             <span className="flex-1" />

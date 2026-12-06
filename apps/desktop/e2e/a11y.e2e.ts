@@ -285,7 +285,7 @@ const screens: ScreenDef[] = [
     name: "Gerar automaticamente em andamento",
     videoMs: 1000,
     videoAudio: true,
-    spec: withModel,
+    spec: { ...withModel, cancel_generate_reference: { ok: null } }, // Esc cancels the running job
     reach: async (p) => {
       await p.evaluate(() => void ((window.__E2E_HANDLERS__ ??= {}).generate_reference = () => new Promise(() => {}))); // never ends
       await openReference(p);

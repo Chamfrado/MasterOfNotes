@@ -113,3 +113,8 @@ Critérios:
   - O único áudio em disco é `guides/<id>.m4a`.
   - Não exercitados no app real: o motivo de treino da voz guia (coberto pelo teste Rust e pelo fake) e o gancho do job do YouTube.
   - Guia do usuário integrado (T-020-06, 9e2d3f9).
+- 2026-12-05, Agente 3: correções de UI do QA v0.4.0 em `review` (`agent-3/qa-v040`).
+  - **Q6:** a voz guia acompanha o `playbackRate` do vídeo (evento `ratechange`), por causa do menu de velocidade no alinhamento.
+  - **Q11:** uma voz guia que não toca (`play()` rejeitado, fora `AbortError`, ou `error` no `<audio>`) para de vez: sem novas tentativas, sem slider, com o aviso "A voz guia não pôde tocar neste computador.", e nunca vira treino (nem pela barra remota).
+  - **`clip_mismatch`:** o cartão mostra a mensagem do Rust sem o botão de instalar (caso no Vitest).
+  - **Q10:** o preparo é cancelado quando a TV começa a cantar (ver SPEC-021).

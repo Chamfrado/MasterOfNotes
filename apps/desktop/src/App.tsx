@@ -155,7 +155,6 @@ function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [back, inPlayer]);
 
-  const remoteBar = tv.open && tv.status != null && tv.status.phase !== "between";
   return (
     <NavContext.Provider value={nav}>
       <>
@@ -167,7 +166,7 @@ function Shell() {
             onNavigate={(key) => setStack([{ name: "home" }, ...(key === "home" ? [] : [{ name: key }])])}
           />
         )}
-        <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : `mx-auto max-w-7xl p-8 outline-none ${remoteBar ? "pb-40" : ""}`}>
+        <main ref={main} tabIndex={-1} className={inPlayer ? "outline-none" : `mx-auto max-w-7xl p-8 outline-none ${tv.bar ? "pb-40" : ""}`}>
           <Screen route={route} />
         </main>
         {!inPlayer && <RemoteBar />}
