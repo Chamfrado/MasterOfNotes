@@ -13,10 +13,22 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 |---|---|---|---|
 | T-022-01 | **Voz: robustez do detector de afinação.** Banco de vozes sintéticas: vibrato (5–7 Hz, ±50–100 cents), soprosa/ruído, graves masculinos (E2–A2), agudos e infantis (C5–C6), portamento, consoantes e respiração, mais ruído de sala e eco. Medir acerto em cents, erro de oitava e atraso, e corrigir o que errar. Resultado em `docs/testing/performance.md` ou num doc novo do agente. | Agente 2 | todo |
 | T-022-02 | **Algoritmo: sondas de justiça da pontuação.** Latência residual (±40 ms, a tolerância da âncora), vibrato, notas muito curtas, sustentação, pausas, oitava trocada, desafinação constante (+30 cents). Achar casos em que a nota fica injusta, propor e implementar a correção com teste de regressão. Formato de `scoring-review-v*.md`. | Agente 4 | todo |
-| T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | todo |
+| T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | review |
 | T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | todo |
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA (Q12 decidido abaixo). | Agente 3 | todo |
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | todo |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
+- 2026-12-06, Agente 1: T-022-03 em `review` (`agent-1/improve-hardening`).
+  - **Comandos por janela (Lei 09, QA Q16):** o `build.rs` lê o `generate_handler!` (a única lista), declara o `AppManifest` e gera o conjunto `main-window` (todos os comandos, gitignored). O `capabilities/tv.json` libera os 15 comandos que o `TvApp` + `Stage` chamam (levantados pelo bundle tree-shaken de `src/tv/main.tsx`). Da TV, o `update_settings` só aceita `videoVolume` e `feedbackOverlay`. E2E real (build `e2etest`, DISPLAY5): 19/19. O fluxo da TV continua funcionando (play, `tv://status`, end, execução gravada); os 8 comandos proibidos são recusados; a `main` mantém tudo. No build sem a mudança, a TV executava `delete_all_guide_vocals` e `rescan_library`. Comando novo que a TV precise: uma linha `allow-<nome>` no `tv.json`.
+  - **Caça a bugs (3 revisões só de leitura, cada achado conferido no código):**
+    - yt-dlp imprimia o caminho no código de página ANSI: num perfil com acento (`C:\Users\João`), todo download do YouTube falhava no fim. Reproduzido offline com o yt-dlp 2026.10.26 (byte `E3` sem a correção, `C3 A3` com `--encoding utf-8`). Corrigido, com teste.
+    - Um job cortado depois de gravar a referência (app fechado durante a letra ou a voz guia) voltava a separar o instrumental da própria música: "Este vídeo é de karaokê" numa música pronta, ou referência e voz guia ruins. Sem clipe para alinhar, a referência ativa agora fica. Teste.
+    - "Remover" deixava `tools.new`/`tools.old` (~140 MB) e pastas antigas do modelo de fala (~232 MB). Agora apaga as sobras. Testes.
+  - **Pendente (achados não corrigidos, propostos ao coordenador):**
+    - a trava do banco fica presa durante a cópia do vídeo entre volumes (`jobs.rs` `add_song` → `move_into`, até 2 GB), o que congela a UI;
+    - "Tentar de novo" num job sem referência, vindo do caminho com voz, separa o instrumental (mensagem enganosa, recuperável pelo clipe);
+    - `update_yt_dlp` deixa versão e hash antigos se o `--version` falhar depois da troca;
+    - uma remoção parcial é relatada como "em uso";
+    - há uma janela de milissegundos em que o clipe escolhido é ignorado.
