@@ -30,9 +30,10 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
     - yt-dlp imprimia o caminho no código de página ANSI: num perfil com acento (`C:\Users\João`), todo download do YouTube falhava no fim. Reproduzido offline com o yt-dlp 2026.10.26 (byte `E3` sem a correção, `C3 A3` com `--encoding utf-8`). Corrigido, com teste.
     - Um job cortado depois de gravar a referência (app fechado durante a letra ou a voz guia) voltava a separar o instrumental da própria música: "Este vídeo é de karaokê" numa música pronta, ou referência e voz guia ruins. Sem clipe para alinhar, a referência ativa agora fica. Teste.
     - "Remover" deixava `tools.new`/`tools.old` (~140 MB) e pastas antigas do modelo de fala (~232 MB). Agora apaga as sobras. Testes.
-  - **Pendente (achados não corrigidos, propostos ao coordenador):**
-    - a trava do banco fica presa durante a cópia do vídeo entre volumes (`jobs.rs` `add_song` → `move_into`, até 2 GB), o que congela a UI;
-    - "Tentar de novo" num job sem referência, vindo do caminho com voz, separa o instrumental (mensagem enganosa, recuperável pelo clipe);
-    - `update_yt_dlp` deixa versão e hash antigos se o `--version` falhar depois da troca;
-    - uma remoção parcial é relatada como "em uso";
-    - há uma janela de milissegundos em que o clipe escolhido é ignorado.
+  - **Segunda rodada (pedido do coordenador):**
+    - 26590b3: o `add_to_library` move o vídeo sem a trava do banco. A consulta e a gravação continuam com a trava; a cópia entre volumes e o hash ficam fora dela. Teste determinístico com o mover injetado (`the_database_is_free_while_the_file_moves`): outro thread consegue a trava durante o move. Sem a correção, o teste falha.
+    - 80b90bd: "Tentar de novo" numa música do caminho com voz (tem voz guia, a biblioteca guarda o instrumental), sem clipe, não separa mais o instrumental. O job termina `needs_original` com uma mensagem que explica e pede o videoclipe. Se a voz guia foi apagada, volta ao comportamento antigo. Teste: `retry_of_an_instrumental_asks_for_the_clip`.
+  - **Baixos, registrados sem ação:**
+    - `update_yt_dlp` deixa versão e hash antigos se o `--version` falhar logo depois da troca do exe;
+    - uma remoção parcial (arquivo preso) é relatada como "em uso, tente de novo", e tentar de novo resolve;
+    - há uma janela de milissegundos em que um clipe escolhido logo que o worker pega o job é ignorado (o job termina `needs_original`, e escolher de novo resolve).
