@@ -1,6 +1,6 @@
 // T-004-06: leak check. Plays ~10 s of a song with a reference, from its first note, at the current
 // volume while the user stays silent; Rust decides and saves settings.leakCheck.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Progress, errorMessage, type Tone } from "../components/ui";
 import {
   abortPerformance,
@@ -42,7 +42,8 @@ type Phase =
   | { name: "error"; error: unknown };
 
 /** `onFinished` restarts the mic monitor and reloads settings (Rust saved the new leakCheck). */
-export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFinished: () => void }) {
+/** `children`: shown right under the title (Mic puts the music volume there: the test is valid up to that volume). */
+export function LeakTest({ settings, onFinished, children }: { settings: AppSettings; onFinished: () => void; children?: ReactNode }) {
   const tvBusy = useTv().busy; // SPEC-021 R8: the TV's run holds the mic
   const { navigate } = useNav();
   const [songs] = useAsync(listSongs, []);
@@ -111,6 +112,7 @@ export function LeakTest({ settings, onFinished }: { settings: AppSettings; onFi
         <h2 className="font-semibold">3. Teste de vazamento (obrigatório para o ranking)</h2>
         <Badge tone={stateText[state].tone}>{stateText[state].text}</Badge>
       </div>
+      {children}
       <p className="text-muted">
         Para valer ranking, o microfone não pode captar a música. Tocamos {LEAK_TEST_S} segundos no volume atual (
         {Math.round(settings.videoVolume * 100)}%): fique em silêncio.

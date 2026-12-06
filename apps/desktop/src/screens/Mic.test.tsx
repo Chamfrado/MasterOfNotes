@@ -115,6 +115,9 @@ describe("Mic", () => {
       "3. Teste de vazamento (obrigatório para o ranking)",
       "4. Latência (só se a nota parecer atrasada)",
     ]);
+    // Card 3 starts with its number and title; the volume is inside it, after the title.
+    const leakTitle = screen.getByRole("heading", { level: 2, name: /^3\. Teste de vazamento/ });
+    expect(leakTitle.compareDocumentPosition(screen.getByRole("slider", { name: "Volume da música" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const measure = screen.getByRole("button", { name: "Medir latência" });
     const fine = screen.getByRole("slider", { name: "Ajuste fino da latência" });
     expect(measure.compareDocumentPosition(fine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
