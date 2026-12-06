@@ -144,3 +144,14 @@ Critérios:
   - **R11 atendida em release:** tick → UI na TV com p95 de 32–73 ms (meta 80). A memória das duas WebViews está em `performance-desktop.md`.
   - Integrados: a correção do flaky do `tv.e2e` (o `get_queue` do fake só lê) e a faixa na largura toda (af8fb0e); depois, o `tv_window_open` no `fullSpec` (5a6c10c).
   - Achado E2 (nome da nota por cima da faixa) vai para o QA.
+- 2026-12-05, Agente 3: correções de UI do QA v0.4.0 (`docs/testing/evidence/qa-v0.4.0.md`) em `review` (`agent-3/qa-v040`).
+  - **Q1:** o notebook fica ocupado sempre que a TV não está "entre músicas sem nada para começar": no resultado e na contagem até o próximo da fila (`TvStatus.countdownS`, contrato 351bdb4).
+    - Na contagem, a barra diz "a próxima música da fila vai começar sozinha", e "Sair" cancela a contagem.
+    - O `busy` do Rust aparece onde cai: na TV, via Q9; no notebook, os testes de microfone já mostram a mensagem.
+  - **Q4:** a live region da barra tem só música, fase e motivo de treino; o relógio fica ao lado, fora dela.
+  - **Q5:** os sliders da barra guardam o valor arrastado até o status alcançar (ou até o foco sair).
+  - **Q8:** a faixa de notas fica a pelo menos 8,5rem do topo, com fundo `bg-bg/80`. Medido sem sobreposição com o painel de cima: TV 2560×1080 (faixa em 292 px, painel até 189 px) e notebook 1280×720 com Texto grande (188 px e 122 px).
+  - **Q9:** a TV que falha ao começar (agora também no `start_performance`: o `Stage` remoto falha em vez de só avisar na TV) volta ao "entre músicas", e o notebook mostra o motivo uma vez.
+  - **Q10:** "Preparar voz guia", "Gerar automaticamente" e "Gerar da voz" ficam desativados com a TV ocupada; um que estiver rodando é cancelado (`cancelGenerateReference`), com o motivo.
+  - **Q13:** o "Abrir na TV" da Fila fica desativado durante a chamada.
+  - **Q17a:** o status de ~4 Hz tem um contexto próprio (`useTvStatus`); só a barra remota re-renderiza com ele.
