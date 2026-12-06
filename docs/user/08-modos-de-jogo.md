@@ -37,7 +37,9 @@ Os cantores ficam cadastrados para aparecer com nome no ranking. Em **Jogar → 
 3. Enquanto faltar algo, a lista em amarelo diz o quê (por exemplo, *"Escolha pelo menos 2 cantores."*).
 4. Clique em **Criar** (o botão diz o modo: **Criar festa**, **Criar duelo**…).
 
-![Animação: criando a festa "Festa de sexta": nome, ordem manual, os cantores Lia, Rui e Ana, as músicas Canção da Manhã, Estrela Cadente e Rua da Chuva, e Criar festa.](media/festa-criar.gif)
+![Animação: criar uma festa.](media/festa-criar.gif)
+
+*Na animação: criando a festa "Festa de sexta": nome, ordem manual, os cantores Lia, Rui e Ana, as músicas Canção da Manhã, Estrela Cadente e Rua da Chuva, e Criar festa.*
 
 ### Quantas rodadas?
 
