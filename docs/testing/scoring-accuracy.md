@@ -485,6 +485,29 @@ Da troca de nota até a tela ainda entram os quadros de transição, cuja janela
    - Custa o triplo de eventos IPC (100/s em vez de 33/s) e de leituras do painel. Medir antes; a decisão é do A1/A3.
 4. **O resto é do detector.** A meia janela de 21 ms vem da janela de 43 ms, que o E2 (82 Hz) precisa. Encurtar a janela pioraria os graves. Não proponho.
 
+### Implementado: histerese de oitava na tela (T-022-41)
+**Onde:** `scoring_engine::OctaveHold`, aplicado em `Session::on_frame` ao montar o `LiveTick`. Só o `sungMidi` do tick muda, e a pontuação não vê nada disso.
+
+**Mesmo estudo, rodando o código de produção:**
+
+| Voz real | Picos > 100 c / min, antes → depois | Picos de oitava / min, antes → depois | Piscadas / min |
+|---|---|---|---|
+| a1 | 9,7 → 3,8 | 5,9 → 0,5 | 13,5 (igual) |
+| a2 | 13,8 → 7,7 | 9,7 → 2,0 | 13,3 (igual) |
+| a3 | 16,0 → 16,0 | 0 → 0 | 16,0 (igual) |
+| a4 | 15,4 → 5,0 | 11,6 → 1,7 | 6,6 (igual) |
+
+**O que não mudou:**
+- Troca de nota até a tela: 80 / 90 ms, como antes.
+- Cabeça do rastro: 49 ms, como antes.
+- Nas trocas de nota sintéticas, os picos de oitava caem de 15,7–34 para 0 por minuto.
+
+**Testes:**
+- `octave_hold_drops_a_lone_octave_spike_and_shows_a_real_change_one_value_late` (`scorer.rs`).
+- `ticks_hold_the_octave_of_the_sung_pitch_and_change_nothing_else` (`performance.rs`): o tick segura a oitava enquanto o feedback do Scorer pula. Todos os outros campos são iguais, e o resultado é igual ao de um `Scorer` direto.
+- Mutação: sem o `OctaveHold` no tick, esse teste falha.
+- Golden 33/33.
+
 ## Dispositivo real (2026-11-19)
 
 `cargo test -p audio-engine --test device -- --ignored --nocapture --test-threads=1`

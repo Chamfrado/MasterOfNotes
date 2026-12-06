@@ -466,19 +466,22 @@ export async function installFakeBackend(page: Page, scores: number[], options: 
           if (o !== r.offsetMs) Object.assign(r, { offsetMs: o, revision: r.revision + 1, status: "experimental" }); // R4
           return r;
         }),
-      // SPEC-022 T-022-30 (Agente 3): a manual edit of the notes. Same checks as parse_reference_json (duration > 0, MIDI 24–108,
-      // sorted by start) plus at least 3 notes; same effect as an offset change (revision + 1, back to experimental).
+      // SPEC-022 T-022-30: a manual edit of the notes, as reference.rs set_notes: active reference only, ≥ 3 notes, in order
+      // without overlap (refused, not sorted), the import's duration/MIDI checks; same notes → no-op, else revision + 1, experimental.
       set_reference_notes: ({ referenceId, notes }) =>
         tx((db) => {
           const r = db.references.find((x) => x.id === referenceId) ?? fail("Referência não encontrada.", "not_found");
-          const list = [...((notes as RefNote[] | undefined) ?? [])];
+          if (db.activeRefs[r.songId] !== r.id) fail("Esta referência foi substituída por uma importação mais nova e não pode ser alterada.", "invalid_input");
+          const list = (notes as RefNote[] | undefined) ?? [];
           if (list.length < 3) fail("A referência precisa de pelo menos 3 notas.", "invalid_reference");
-          list.forEach((n, i) => {
-            if (!(n.durMs > 0)) fail(`nota nº ${i + 1}: a duração deve ser maior que zero`, "invalid_reference");
-            if (!(n.midi >= 24 && n.midi <= 108)) fail(`nota nº ${i + 1}: altura MIDI ${n.midi} fora da faixa 24–108`, "invalid_reference");
+          const i = list.findIndex((n, k) => k > 0 && list[k - 1].startMs + list[k - 1].durMs > n.startMs);
+          if (i > 0) fail(`As notas precisam estar em ordem e sem se sobrepor (notas nº ${i} e ${i + 1}).`, "invalid_reference");
+          list.forEach((n, k) => {
+            const bad = !(n.durMs > 0) ? "a duração deve ser maior que zero" : !(n.midi >= 24 && n.midi <= 108) ? `altura MIDI ${n.midi} fora da faixa 24–108` : null;
+            if (bad) fail(`A referência editada não é válida: nota nº ${k + 1}: ${bad}.`, "invalid_reference");
           });
-          list.sort((a, b) => a.startMs - b.startMs);
-          Object.assign(r, { notes: list, revision: r.revision + 1, status: "experimental" });
+          const key = (ns: RefNote[]) => JSON.stringify(ns.map((n) => [n.startMs, n.durMs, n.midi, n.lyric ?? null]));
+          if (key(list) !== key(r.notes)) Object.assign(r, { notes: [...list], revision: r.revision + 1, status: "experimental" });
           return r;
         }),
 
