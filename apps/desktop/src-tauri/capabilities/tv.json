@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tv",
+  "description": "TV window (SPEC-021, ADR-0008): events only (tv://command, tv://status, app events) and fullscreen. No dialogs, opener or updater. App commands are global (Tauri only scopes plugin commands per window).",
+  "windows": [
+    "tv"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-set-fullscreen"
+  ]
+}
