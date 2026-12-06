@@ -35,14 +35,13 @@ Tipos: **P** = screenshot PNG · **G** = GIF (≤ 15 s) · **V** = vídeo WebM.
 | biblioteca-grade | P | Grade com selos de referência variados + 1 **Formato incompatível** (AVI) | 6–8 músicas inventadas, mix de status |
 | biblioteca-lista | P | Modo **Lista** | idem |
 | biblioteca-busca | G | Digitar "cancao" acha "Canção da Manhã" (sem acento) | idem |
-| biblioteca-editar | P | Diálogo **Editar música** | idem |
 | detalhes-musica | P | Tela da música: Informações, Reprodução, Referência melódica, Recordes, Suas apresentações (com **Treino** e **Versão anterior**) | `get_leaderboard`, `list_participants`, `list_performances` com dados de exemplo |
 | detalhes-incompativel | P (recorte) | Bloco **Reprodução** com a mensagem de codec | música `playable:"no"` |
 
 ### 04-microfone.md
 | ID | Tipo | Conteúdo | Estado do mock |
 |---|---|---|---|
-| microfone-tela | P | Tela inteira: dispositivo, Nível ao vivo, calibração, latência, volume, teste de vazamento | 2 dispositivos (fixture) |
+| microfone-tela | P | Tela inteira: os quatro cartões numerados (microfone e nível, calibração, teste de vazamento com o volume, latência) | 2 dispositivos (fixture) |
 | microfone-voz-detectada | G | Medidor subindo, selo **Voz detectada** e nota aparecendo | frames sintéticos no canal do monitor |
 | microfone-calibrar | G | **Calibrar** → "Medindo… silêncio, por favor" → "Ambiente bom para cantar." | `calibrate_noise` com atraso de 3 s |
 | microfone-calibrar-problemas | P (recorte) | Resultado com avisos (barulhento / saturando) | `issues:["noisy","clipping"]` |

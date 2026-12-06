@@ -18,7 +18,6 @@ Embaixo do botão, uma linha lembra os atalhos: *Espaço pausa · ← → pulam 
 
 Se a apresentação não vai valer ranking, ou nem vai ter nota, o player avisa antes de começar e o botão vira **Começar como treino**. Veja [Avisos antes de começar](#avisos-antes-de-começar).
 
-<!-- Recapturar media/cantar-comecar.gif: a tela de início agora mostra a linha de atalhos, e a Biblioteca o botão Detalhes (UX-15, UX-19) (T-022-05). -->
 ![Animação: na Biblioteca, clique em Cantar; o player mostra o título e o botão Começar; contagem 3-2-1; o vídeo começa com o painel de afinação e a pontuação no alto.](media/cantar-comecar.gif)
 
 *Animação com música de teste própria do projeto e notas ilustrativas.* Vídeo opcional do fluxo completo, do Começar ao Resultado: [cantar-fluxo-completo.webm](media/cantar-fluxo-completo.webm) (3 MB). O GitHub não toca o vídeo na própria página: clique em **View raw** ou no botão de download e abra o arquivo no navegador ou num reprodutor de vídeo.
@@ -86,7 +85,6 @@ Antes da contagem, Esc sai direto. Para guardar a nota, deixe a música ir até 
 
 Avançar ou voltar a música numa apresentação que vale ranking abre a pergunta **Pular trecho?**:
 
-<!-- Recapturar media/cantar-pular-trecho.png: o texto agora diz "esta apresentação" (T-022-05, MSG-41). -->
 ![Janela "Pular trecho?": Avançar ou voltar a música transforma esta apresentação em treino: a nota não entra no ranking. Botões Continuar valendo e Pular e virar treino.](media/cantar-pular-trecho.png)
 
 - **Continuar valendo**: não pula, e a apresentação continua valendo.
@@ -124,7 +122,6 @@ Antes do **Começar**, o player avisa o que impede a apresentação de valer, co
 | *A referência ainda não foi conferida: esta vez é treino.* | **Conferir referência** | A referência está **a conferir**: [confira e valide](05-referencia-melodica.md#validar). |
 | *Para valer ranking, faça antes o teste de vazamento do microfone.* | **Fazer teste** | A referência está validada, mas o [teste de vazamento](04-microfone.md#teste-de-vazamento) não foi feito ou precisa ser refeito. |
 
-<!-- Recapturar media/cantar-treino-vazamento.png: a tela de início agora mostra a linha de atalhos (UX-15) (T-022-05). -->
 ![Antes de começar: aviso "Para valer ranking, faça antes o teste de vazamento do microfone.", botão Fazer teste e botão Começar como treino.](media/cantar-treino-vazamento.png)
 
 ### Aviso: o microfone está captando a música
@@ -139,7 +136,6 @@ Use fones de ouvido ou baixe o volume.
 
 Quando o vídeo termina, aparece a tela **Resultado**.
 
-<!-- Recapturar media/resultado.png: cada medida agora tem uma explicação curta embaixo (UX-14) (T-022-05). -->
 ![Tela Resultado: nota 87,4, "Novo recorde pessoal!", Afinação 91%, Ritmo 80%, Sustentação 86%, Cobertura 90%, "36 de 40 notas acertadas · recorde da música: 92,1" e os botões Cantar de novo, Ver ranking e Outra música.](media/resultado.png)
 
 *Valores ilustrativos.*
@@ -155,7 +151,6 @@ Quando o vídeo termina, aparece a tela **Resultado**.
 
 Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do ranking** e o motivo. Quando há uma correção direta, o cartão traz um botão que leva até ela.
 
-<!-- Recapturar media/resultado-treino.png: o motivo mudou (T-022-14); capture.docs.ts já tem o texto novo. -->
 ![Resultado de uma apresentação de treino: nota, cartão "Treino — fora do ranking" com o motivo "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil." e o botão Fazer teste de vazamento, seguido das métricas em porcentagem.](media/resultado-treino.png)
 
 *Valores ilustrativos.*
@@ -177,7 +172,6 @@ Sem referência não há nota. O cartão de treino aparece com o botão **Prepar
 - **Tempo cantando**: em quanto da música o app ouviu voz;
 - **Estabilidade da afinação**: o quanto sua voz ficou firme, sem oscilar, em cada nota que você sustentou.
 
-<!-- Recapturar media/resultado-sem-referencia.png: o botão agora é Preparar referência (T-022-05, UX-04). -->
 ![Resultado sem referência: cartão "Treino — fora do ranking" com o motivo "Esta música não tem referência melódica: não há nota, só as medidas do treino. Prepare a referência para pontuar." e o botão Preparar referência; abaixo, as métricas Tempo cantando 72% e Estabilidade da afinação 64%.](media/resultado-sem-referencia.png)
 
 *Valores ilustrativos.*
