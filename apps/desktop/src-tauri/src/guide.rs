@@ -2,6 +2,8 @@
 //! `app_data/guides/<song_id>.m4a` (AAC mono 96 kbps, encoded by the YouTube tools' ffmpeg).
 //! The only audio the app writes: never the microphone (Law 14). `songs.guide_offset_ms` =
 //! video time (ms) where the guide's first sample plays; set only after the file is in place.
+//! No priming compensation: ffmpeg writes an mp4 edit list and the WebView trims the AAC
+//! priming in `<audio>` and `decodeAudioData` (measured 0 ms, T-020-02, performance.md §g).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -28,9 +30,6 @@ use crate::youtube;
 const SAMPLE_RATE: u32 = 44_100;
 const BITRATE: &str = "96k";
 const ENCODE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
-/// T-020-02: decoded AAC starts this many ms late (encoder priming not trimmed by the player);
-/// subtracted from the stored offset. Measured in docs/testing/performance.md.
-const PRIMING_MS: i32 = 0;
 
 /// Mirrors `GuideVocalProgress` in ipc.ts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -159,7 +158,7 @@ fn store(
     }
     let updated = lock(db).execute(
         "UPDATE songs SET guide_offset_ms = ?2, updated_ms = ?3 WHERE id = ?1",
-        (song_id, offset_ms - PRIMING_MS, now_ms()),
+        (song_id, offset_ms, now_ms()),
     );
     match updated {
         Ok(1) => Ok(()),
@@ -635,7 +634,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(files(&guides), ["s1.m4a"]);
-        assert_eq!(column(&db), Some(1234 - PRIMING_MS));
+        assert_eq!(column(&db), Some(1234));
         let size = std::fs::metadata(guides.join("s1.m4a")).unwrap().len();
         assert!(
             (100_000..140_000).contains(&size),
