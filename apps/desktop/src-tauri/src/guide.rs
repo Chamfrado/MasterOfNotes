@@ -61,7 +61,7 @@ fn guides_dir(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("guides"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// Song ids are hex (blake3); anything else never reaches the file system.
@@ -469,7 +469,7 @@ pub async fn prepare_guide_vocal(
                 let tmp = app
                     .path()
                     .app_data_dir()
-                    .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))?
+                    .map_err(crate::error::data_dir_err)?
                     .join("downloads")
                     .join(format!("guide-{}", song.id));
                 let result = (|| {
