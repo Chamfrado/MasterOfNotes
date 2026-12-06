@@ -468,13 +468,15 @@ struct Session {
 }
 
 /// T-022-11 diagnostics: raw offsets (video ms − mic ms) of the periodic syncs; `restarts` =
-/// windows restarted (first sync after play/seek, or a jump > `RESYNC_MS`); `reanchors` =
-/// median moves > `REANCHOR_MS` inside a window.
+/// windows restarted (first sync after play/seek, or a confirmed jump > `RESYNC_MS`);
+/// `reanchors` = median moves > `REANCHOR_MS` inside a window; `set_aside` = syncs off by
+/// more than `RESYNC_MS` left out until the next one agrees (T-022-31, driver bursts).
 #[derive(Default)]
 struct AnchorLog {
     raw: Vec<f64>,
     restarts: u32,
     reanchors: u32,
+    set_aside: u32,
 }
 
 impl Session {
@@ -610,6 +612,16 @@ impl Session {
                 let jumped = (self.video_ms_at(a, now) - video_ms).abs() > RESYNC_MS;
                 if jumped && !self.provisional && !self.suspect {
                     self.suspect = true;
+                    let (mic_ms, off_by) = (
+                        self.samples_to_ms(now as f64),
+                        video_ms - self.video_ms_at(a, now),
+                    );
+                    if let Some(l) = &mut self.anchor_log {
+                        log::info!(
+                            "anchor: set aside video_ms={video_ms:.1} mic_ms={mic_ms:.1} offset={offset:.1} off_by={off_by:.1}"
+                        );
+                        l.set_aside += 1;
+                    }
                     return;
                 }
                 self.suspect = false;
@@ -683,12 +695,13 @@ impl Session {
             return Some("anchor summary: no periodic sync".into());
         };
         Some(format!(
-            "anchor summary: syncs={} raw offset median={p50:.1} p5={p5:.1} p95={p95:.1} range={:.1} (p95−p5 {:.1}) restarts={} reanchors={}",
+            "anchor summary: syncs={} raw offset median={p50:.1} p5={p5:.1} p95={p95:.1} range={:.1} (p95−p5 {:.1}) restarts={} reanchors={} set_aside={}",
             v.len(),
             v[v.len() - 1] - v[0],
             p95 - p5,
             l.restarts,
-            l.reanchors
+            l.reanchors,
+            l.set_aside
         ))
     }
 
@@ -1246,7 +1259,7 @@ mod tests {
         }
         let r = s.anchor_report().unwrap();
         assert!(r.contains("syncs=10 "), "{r}");
-        assert!(r.contains("restarts=2 reanchors=1"), "{r}");
+        assert!(r.contains("restarts=2 reanchors=1 set_aside=1"), "{r}");
         assert!(r.contains("p5=30.0 p95=136.0"), "{r}");
     }
 

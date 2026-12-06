@@ -340,3 +340,9 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Nenhuma perda encontrada**; nada a corrigir.
   - O `gen-notices` local inclui o `tauri-plugin-single-instance 2.5.5 (Apache-2.0 OR MIT)` (T-022-35).
 - 2026-12-06 — Agente 0: integrados a perda do driver (T-022-31: log + preenchimento pelo carimbo QPC, `analyze_packets`; o teste de ponta a ponta com 4% de perda fica a Δ ≤ 0,1 do `Scorer` e falha sem o preenchimento), as correções da revisão do A4 (T-022-32 no A3, T-022-33 no A1), os timers do toast, a instância única (T-022-35), os caminhos de atualização do banco (T-022-37), o orçamento de CPU (T-022-36) e os extremos de tessitura (T-022-34). Gate anterior (115ed89): `pnpm check` exit 0 (vitest 350), Playwright 193 passed, 1 skipped.
+- 2026-12-06, Agente 4: T-022-24, perda em rajada, em `review` (`agent-4/burst-anchor`). Pedido do coordenador, que já aceitou a correção.
+  - **Medição:** rajadas de 3, 5 e 10 pacotes a cada 230, e de 10 a cada 150, 100 e 80, pelo `analyze_packets`. O corte de 5% de áudio faltando está certo.
+  - **Defeito:** uma sincronia no meio de uma rajada (o `captured_samples` atrás até o preenchimento) reancorava num offset até 100 ms errado. Com 10 a cada 230 (4,1%, competitiva), isso tirava até 1,0 a mais que o áudio faltante.
+  - **Correção:** uma sincronia fora do `RESYNC_MS` fica de lado até a seguinte confirmar o salto. Revisa o T-022-11: um salto real é seguido 250 ms depois.
+  - **Diagnóstico:** `set_aside` no `MON_ANCHOR_LOG` (linha por sincronia e total no resumo).
+  - **Teste:** `bursts_of_lost_packets_keep_the_anchor` (falha sem a correção). Evidência em `docs/testing/evidence/sync-anchor.md` §7.
