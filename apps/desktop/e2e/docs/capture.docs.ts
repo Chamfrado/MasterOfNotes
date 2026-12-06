@@ -276,7 +276,7 @@ test("02 primeira execução", async ({ page }) => {
   await setReply(page, "get_settings", { ok: ready() });
   await nav(page, "Biblioteca");
   await nav(page, "Início");
-  await expect(page.getByText("Calibrado para o ruído do ambiente.")).toBeVisible();
+  await expect(page.getByText("Calibrado e aprovado no teste de vazamento.")).toBeVisible();
   await shot(page, "inicio-pronto");
 });
 
@@ -321,11 +321,6 @@ test("03 biblioteca", async ({ page }) => {
   await page.getByRole("button", { name: "Lista" }).click();
   await shot(page, "biblioteca-lista");
   await page.getByRole("button", { name: "Grade" }).click();
-
-  await page.getByRole("button", { name: "Editar Canção da Manhã" }).click();
-  await expect(page.getByRole("dialog", { name: "Editar música" })).toBeVisible();
-  await shot(page, "biblioteca-editar");
-  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Detalhes de Canção da Manhã" }).click();
   await page.getByLabel("Recorde pessoal de").selectOption("Lia");
@@ -388,7 +383,7 @@ test("04 microfone", async ({ page }) => {
   await setReply(page, "finish_performance", { ok: { ...resultNoReference, exploratory: null, leak: { passed: true, guideScore: 0.03, reason: null } } });
   await setReply(page, "get_settings", { ok: ready() });
   await page.getByRole("button", { name: "Testar de novo" }).click();
-  await expect(page.getByText(/^Aprovado: partidas/)).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(/^Aprovado: as apresentações/)).toBeVisible({ timeout: 25_000 });
   await shot(leakCard, "microfone-vazamento-aprovado");
 });
 
@@ -411,7 +406,7 @@ test("05 referência melódica", async ({ page }) => {
   await page.getByRole("button", { name: "Referência de Saudade Elétrica" }).click();
   await expect(page.getByRole("heading", { name: "Sem referência" })).toBeVisible();
   await shot(page, "referencia-vazia");
-  await page.getByRole("button", { name: "Importar referência" }).click();
+  await page.getByRole("button", { name: "Importar arquivo" }).click();
   await expect(page.getByRole("dialog", { name: "Qual trilha é a voz?" })).toBeVisible();
   await shot(page, "referencia-trilha");
 });
@@ -437,11 +432,11 @@ test("05 referência melódica — alinhar e validar", async ({ page }) => {
       await pause(page, 900);
     }
     await pause(page, 1500);
-    await page.getByRole("button", { name: "Salvar offset" }).click();
+    await page.getByRole("button", { name: "Salvar atraso" }).click();
     await pause(page, 1500);
   });
   await page.getByRole("button", { name: "Validar alinhamento" }).click();
-  await expect(page.getByText("Referência validada: partidas valem ranking.")).toBeVisible();
+  await expect(page.getByText("Referência validada: as apresentações valem ranking.")).toBeVisible();
   await page.evaluate(() => {
     document.querySelector("video")?.pause();
     window.scrollTo(0, 0);
@@ -545,7 +540,7 @@ test("05 referência melódica — UltraStar", async ({ page }) => {
   );
   await nav(page, "Biblioteca");
   await page.getByRole("button", { name: "Referência de Música de teste" }).click();
-  await page.getByRole("button", { name: "Importar referência" }).click();
+  await page.getByRole("button", { name: /^Importar (arquivo|outra)$/ }).click();
   await expect(page.getByText("Arquivos UltraStar costumam seguir o tempo da gravação original", { exact: false })).toBeVisible();
   await expect(page.getByText("UltraStar", { exact: true })).toBeVisible();
   await expect(page.getByText("Arquivo de dueto: importamos a parte do primeiro cantor.")).toBeVisible();
@@ -557,7 +552,11 @@ test("05 referência melódica — UltraStar", async ({ page }) => {
 
 test("06 cantar", async ({ page }) => {
   test.setTimeout(240_000);
-  await open(page, { list_songs: { ok: T1_GUIDE }, get_guide_vocal: { ok: [] }, get_lyrics: { ok: T1_LYRICS } });
+  // The guide vocal must decode, or the player hides its slider (Q11): the test song's own vocal track.
+  await page.addInitScript((url) => {
+    window.__E2E_HANDLERS__ = { ...window.__E2E_HANDLERS__, get_guide_vocal: () => fetch(url).then((r) => r.arrayBuffer()) };
+  }, SONG_URL.replace(FILES.karaoke, FILES.guide));
+  await open(page, { list_songs: { ok: T1_GUIDE }, get_lyrics: { ok: T1_LYRICS } });
   await gif(page, "cantar-comecar", async () => {
     await startSinging(page);
     await page.getByRole("button", { name: "Começar", exact: true }).click();
@@ -570,8 +569,10 @@ test("06 cantar", async ({ page }) => {
   await shot(page, "cantar-painel-completo");
 
   await page.keyboard.press(" ");
-  await expect(page.getByRole("button", { name: "Continuar", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar (Espaço)" })).toBeVisible();
   await shot(page.locator("video").locator("..").locator("div.absolute.inset-x-0.bottom-0"), "cantar-controles");
+  // GIFs are encoded while the 31 s song plays: on a slow run it would end first. A direct seek stays competitive.
+  await seekTo(page, 8);
   await page.keyboard.press(" ");
 
   await gif(page, "cantar-painel-modos", async () => {
@@ -582,6 +583,7 @@ test("06 cantar", async ({ page }) => {
     await pause(page, 1000);
   });
 
+  await seekTo(page, 12);
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("dialog", { name: "Pular trecho?" })).toBeVisible();
   await shot(page, "cantar-pular-trecho");
@@ -619,10 +621,10 @@ test("06 cantar — treino, vazamento e sem referência", async ({ page }) => {
   await setReply(page, "finish_performance", { ok: resultNoReference });
   await nav(page, "Biblioteca");
   await page.getByRole("button", { name: /^Cantar Saudade Elétrica/ }).click();
-  await page.getByRole("button", { name: "Começar", exact: true }).click();
+  await page.getByRole("button", { name: "Começar como treino" }).click();
   await pause(page, 3500);
   await seekTo(page, 30.2);
-  await expect(page.getByText("Métricas exploratórias")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^Medidas do treino/)).toBeVisible({ timeout: 15_000 });
   await shot(page, "resultado-sem-referencia");
 });
 
@@ -1026,7 +1028,7 @@ test("17 pontuação pela letra — ajustes e página da música", async ({ page
   // a1 is a library song: "Gerar da voz" is there (YouTube songs get lyrics from the voice in the queue job instead).
   await open(page, { get_settings: { ok: lyricsOn }, get_lyrics: { ok: LYRICS_VERSIONS } });
   await nav(page, "Ajustes");
-  const card = page.getByRole("heading", { level: 2, name: "Pontuação da letra" }).locator("..");
+  const card = page.getByRole("heading", { level: 2, name: "Pontuação pela letra" }).locator("..");
   await card.scrollIntoViewIfNeeded();
   await expect(card.getByText("Whisper base (multilíngue)")).toBeVisible();
   await shot(card, "letra-ajustes");
@@ -1117,7 +1119,9 @@ test("18 voz guia — preparar, referência, confirmação e Ajustes", async ({ 
   await pause(page, 600); // the dialog slides in
   await shot(page, "voz-guia-confirmar");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Ligar a voz guia?" })).toBeHidden();
+  await page.keyboard.press("Escape"); // live run: asks "Sair sem salvar?"
+  await page.getByRole("button", { name: "Sair sem salvar" }).click();
 
   await nav(page, "Ajustes");
   for (const [name, id] of [["Tela da TV", "ajustes-tela-da-tv"], ["Voz guia", "ajustes-voz-guia"]] as const) {

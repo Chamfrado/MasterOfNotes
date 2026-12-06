@@ -39,7 +39,6 @@ Se um vídeo não tocar, ele ganha o selo **Formato incompatível**, o botão **
 
 ## A lista de músicas
 
-<!-- Recapturar media/biblioteca-grade.png: o selo "Referência experimental" agora é "Referência a conferir" (T-022-05, UX-05) e o botão Editar agora é Detalhes (UX-19). -->
 ![Biblioteca em grade: cada cartão mostra título, artista, selos (situação da referência, formato, duração) e os botões Cantar, Referência e Detalhes.](media/biblioteca-grade.png)
 
 Cada música mostra:
@@ -64,7 +63,6 @@ Para ver detalhes, clique no **título** da música.
 
 Use **Grade** ou **Lista**, ao lado da busca, para mudar a forma de exibir.
 
-<!-- Recapturar media/biblioteca-lista.png: o botão Editar agora é Detalhes (UX-19) (T-022-05). -->
 ![Biblioteca no modo Lista: uma música por linha.](media/biblioteca-lista.png)
 
 ### Buscar

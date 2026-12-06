@@ -59,7 +59,6 @@ Com a tela da TV aberta, todo **Cantar** do app (na Biblioteca, na tela da músi
 
 Enquanto a TV não está entre músicas (da contagem até o fim do Resultado), o notebook mostra uma **barra de controle** fixa embaixo, em qualquer tela do app. Ela mostra *Na TV:* com o nome da música, o momento (*Começando*, *Tocando*, *Pausado*, *Analisando a letra…*, *Resultado*), o tempo e o placar. Se a vez virou treino, o motivo aparece logo abaixo.
 
-<!-- Recapturar media/tv-barra.png: os botões agora são Terminar e ver a nota, Pular (sem nota) e Sair (sem nota) (T-022-05, UX-03). -->
 ![Barra de controle no notebook: "Na TV: Música de teste — Tocando 0:06 de 0:31", a pontuação 80, Pausar, Volume, Voz guia, Painel, Terminar e ver a nota, Pular (sem nota) e Sair (sem nota).](media/tv-barra.png)
 
 Os controles de **Pausar** a **Pular (sem nota)** só aparecem com a música tocando ou pausada:

@@ -4,7 +4,6 @@
 
 A tela **Microfone** prepara o que a pontuação precisa ouvir, em quatro tarefas numeradas, na ordem em que devem ser feitas: o microfone e o nível de entrada, o ruído do ambiente, o teste de vazamento (obrigatório para o ranking) e, só se a nota parecer atrasada, a latência.
 
-<!-- Recapturar media/microfone-tela.png: a tela agora tem quatro cartões numerados (T-022-05, UX-08). -->
 ![Tela Microfone em quatro cartões numerados: 1. Microfone e nível (Dispositivo de entrada e o medidor Nível ao vivo com o selo Voz detectada e a nota Dó4); 2. Calibração de ruído; 3. Teste de vazamento (obrigatório para o ranking), com o Volume da música; 4. Latência (só se a nota parecer atrasada), com Medir latência e o Ajuste fino da latência.](media/microfone-tela.png)
 
 *Os níveis e a nota da imagem são ilustrativos.*
@@ -81,7 +80,6 @@ O teste usa uma música que tenha referência melódica (de preferência validad
 | **Reprovado** | O microfone captou a música. |
 | **Refazer (microfone ou volume mudou)** | Você trocou de microfone ou subiu o volume da música acima do volume testado. Baixar o volume não exige refazer. |
 
-<!-- Recapturar media/microfone-vazamento-aprovado.png: o texto agora diz "as apresentações" (T-022-05, MSG-41). -->
 ![Teste de vazamento aprovado: "Aprovado: as apresentações com este microfone valem ranking até este volume."](media/microfone-vazamento-aprovado.png)
 
 ![Teste de vazamento reprovado, com a mensagem "O microfone está captando a voz ou a melodia da música. Use fones de ouvido ou abaixe o volume."](media/microfone-vazamento-reprovado.png)

@@ -44,7 +44,6 @@ Os arquivos aceitos:
 2. Clique em **Importar arquivo** (ou em **Importar outra**, se a música já tem referência).
 3. Escolha o arquivo `.mid`, `.midi`, `.json` ou `.txt` (UltraStar). Na janela de escolha, o filtro se chama **MIDI, JSON ou UltraStar (.txt)**.
 
-<!-- Recapturar media/referencia-vazia.png: o cartão Sem referência agora lista Gerar automaticamente (Recomendado), Gravar cantando e Importar arquivo, mais Cantar sem nota (treino) (T-022-05, UX-04). -->
 ![Tela da referência de uma música sem referência: o cartão Sem referência com "A referência é a melodia que a sua voz segue para ganhar nota. Escolha um jeito de prepará-la:" e os caminhos Gerar automaticamente (Recomendado), Gravar cantando e Importar arquivo, cada um com uma frase de explicação, e o botão Cantar sem nota (treino).](media/referencia-vazia.png)
 
 ### Escolher a trilha da voz (MIDI)
@@ -73,7 +72,6 @@ A referência entra **a conferir**, com o selo **UltraStar**.
 
 **Alinhe depois de importar.** O arquivo UltraStar marca o tempo das notas em relação à **gravação original** da música, e não ao seu vídeo de karaokê. Se o vídeo tem uma introdução diferente, as notas ficam adiantadas ou atrasadas. Por isso, logo depois de importar, aparece abaixo do título da tela: *"Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."* Clique em **[Alinhar automaticamente](#alinhar-automaticamente)**: o app propõe o atraso das notas, e você confere sobre o vídeo antes de aplicar. O aviso some quando você usa Alinhar automaticamente (e também se sair da tela). Nas [músicas do YouTube](15-musicas-do-youtube.md), que não têm esse botão, o aviso termina com *"Ajuste o atraso das notas pelo vídeo antes de validar."*: alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 
-<!-- Recapturar media/referencia-ultrastar.png: selo "Referência a conferir" (T-022-05, UX-05). -->
 ![Tela da referência logo depois de importar um UltraStar de dueto: abaixo do título, o aviso "Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."; os selos Referência a conferir e UltraStar; e os avisos "Arquivo de dueto: importamos a parte do primeiro cantor." e "Referência importada. Confira o alinhamento e valide."](media/referencia-ultrastar.png)
 
 *Arquivo de exemplo, de autoria própria.*
@@ -106,7 +104,6 @@ Sem o arquivo da melodia, dá para criar a referência **cantando**. A pessoa qu
 4. Ao fim da música, a gravação para sozinha. Para terminar antes, clique em **Parar**.
 5. O app mostra *"Salvando as notas…"* e volta para a tela da referência, com as notas desenhadas sobre o vídeo e os selos **Cantada** e **Referência a conferir**.
 
-<!-- Recapturar media/referencia-cantar.gif: selo "Referência a conferir" (T-022-05, UX-05). -->
 ![Animação: Começar, o vídeo toca com o selo Gravando notas e o medidor do microfone com Voz detectada; Parar; a tela volta com as notas sobre o vídeo, os selos Referência a conferir e Cantada e o aviso "Notas gravadas. Confira o alinhamento e valide."](media/referencia-cantar.gif)
 
 *Notas e nível do microfone de exemplo.*
@@ -135,7 +132,8 @@ Se o vídeo tem a **voz do cantor**, o app pode criar a referência sozinho: ele
 - **Quase nenhuma nota.** Se a voz é separada, mas rende menos de 3 notas, o app também não salva nada e avisa: *"Quase nenhuma nota foi encontrada na voz do vídeo. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)."*
 - **Voz fraca.** Se a voz existe, mas está fraca, o app gera a referência e, logo em seguida, mostra um aviso abaixo do título e dos botões da tela da referência. O aviso volta sempre que você abre a referência, até validá-la ou trocá-la por outra: *"A voz deste vídeo está fraca: a referência pode ter ficado incompleta. Revise as notas com atenção antes de validar."* Nesse caso, faltam notas com mais frequência.
 - **A voz do vídeo vira o gabarito.** Se o cantor original enfeita, improvisa ou sai da melodia num trecho, a referência gerada copia isso.
-- Coro, segunda voz, muito efeito na voz ou instrumentos com som parecido com o da voz podem gerar notas erradas. Por isso a revisão no fim é obrigatória.
+- **Solos de instrumento podem virar notas.** Um solo com vibrato parecido com o da voz (sax, violino, gaita ou teclado imitando voz) pode ser confundido com o cantor, e as notas dele entram na referência, no começo ou no meio da música. Acordes, baixo, bateria e piano não passam. Ao revisar sobre o vídeo, confira os trechos sem canto: se houver notas onde ninguém canta, prefira **Gravar cantando** ou importe um arquivo (MIDI ou UltraStar).
+- Coro, segunda voz ou muito efeito na voz também podem gerar notas erradas. Por isso a revisão no fim é obrigatória.
 
 ### Instalar o modelo de separação
 
@@ -148,7 +146,6 @@ Em **[Ajustes](10-ajustes-e-modo-tv.md#referência-automática) → Referência 
 3. **Aceite os termos.** Marque **Li e aceito os termos da fonte; o modelo é de terceiros e o uso é de minha responsabilidade.** Sem o aceite, o passo 4 avisa *"Marque o aceite no passo 3 para escolher o arquivo."*
 4. **Escolha o arquivo baixado.** Clique em **Escolher arquivo baixado…** e escolha o arquivo. O app mostra *"Conferindo o arquivo…"* e verifica se ele é **exatamente** um dos modelos da lista. Se for, guarda uma cópia na pasta de dados do app, e a seção passa a mostrar *"<nome do modelo> · instalado em <data>"*. Um arquivo diferente (outro modelo, outra versão ou um download que veio corrompido) é **recusado**, com a explicação.
 
-<!-- Recapturar media/ajustes-modelo.png: os quatro passos numerados e Detalhes técnicos (T-022-05, UX-06). -->
 ![Seção Referência automática em Ajustes, em quatro passos: 1. Leia a página do projeto (o modelo UVR-MDX-NET Voc_FT, 63,7 MB, a licença, Detalhes técnicos e Abrir página do projeto); 2. Baixe o arquivo do modelo pelo navegador (Baixar o arquivo do modelo e o aviso "O modelo é de terceiros…"); 3. Aceite os termos (a caixa "Li e aceito os termos da fonte…"); 4. Escolha o arquivo baixado (Escolher arquivo baixado…).](media/ajustes-modelo.png)
 
 Para desinstalar o modelo, clique em **Remover** na mesma seção.
@@ -166,7 +163,6 @@ O modelo fica no seu computador. O app nunca envia o modelo nem o áudio para lu
 5. **Cancelar** interrompe o trabalho e não salva nada (*"Geração cancelada."*). Fechar o app também cancela.
 6. No fim, a tela mostra as notas sobre o vídeo, com os selos **Extraída** e **Referência a conferir**, e o aviso *"Referência gerada em m:ss. Pode ter erros: confira sobre o vídeo e valide."*
 
-<!-- Recapturar media/referencia-gerar.gif: selo "Referência a conferir" (T-022-05, UX-05). -->
 ![Animação: o painel Gerar automaticamente com o aviso para ficar na tela; Começar; as etapas Extraindo áudio, Separando a voz, Transcrevendo e Salvando com a barra de progresso; no fim, as notas sobre o vídeo, os selos Referência a conferir e Extraída e o aviso "Referência gerada em…".](media/referencia-gerar.gif)
 
 *Animação encurtada, com notas de exemplo: a geração real leva alguns minutos, e o aviso final mostra o tempo de verdade.*
@@ -175,7 +171,6 @@ Se a música já tinha referência, o painel avisa: *"A referência atual vai pa
 
 Se o app não encontra uma voz clara, o painel mostra o motivo, e nada é salvo:
 
-<!-- Recapturar media/referencia-sem-voz.png: a mensagem agora termina em "importe um arquivo (MIDI ou UltraStar)." -->
 ![Painel Gerar automaticamente com a mensagem "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)." e os botões Tentar de novo e Cancelar.](media/referencia-sem-voz.png)
 
 ### Revise antes de validar
@@ -197,7 +192,6 @@ O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem u
 3. Ajuste com o controle **Atraso das notas** (até ±10 segundos) ou com os botões **−100 ms**, **−10 ms**, **+10 ms** e **+100 ms**. *Positivo atrasa as notas; negativo adianta.*
 4. Clique em **Salvar atraso** (*"Atraso salvo. Confira e valide de novo."*). Para voltar ao valor salvo, use **Desfazer**. Se as notas já estão certas, dá para pular este passo: **Validar alinhamento** salva o atraso e valida num clique só (veja [Validar](#validar)).
 
-<!-- Recapturar media/referencia-alinhar.gif: controle "Atraso das notas" e botão "Salvar atraso" (T-022-05, UX-05). -->
 ![Animação: o vídeo tocando com as notas da referência por cima; três cliques em +100 ms alinham as barras com a música e depois Salvar atraso.](media/referencia-alinhar.gif)
 
 Para ouvir o cantor original enquanto confere, use o controle **[Voz guia](18-voz-guia.md#ouvir-ao-conferir-a-referência)**. Ele ajuda muito num vídeo de karaokê, que não tem a voz.
@@ -231,7 +225,6 @@ Quando as notas acompanharem a voz do vídeo, clique em **Validar alinhamento**.
 
 Se você mexeu no atraso e ainda não salvou, **Validar alinhamento** salva e valida de uma vez: *"Atraso salvo e referência validada: as apresentações valem ranking."*
 
-<!-- Recapturar media/referencia-validar.png: sem o selo Revisão, e o aviso agora diz "as apresentações valem ranking" (T-022-05, UX-05). -->
 ![Referência validada: selos Referência validada, JSON e 25 notas, e o aviso "Referência validada: as apresentações valem ranking."](media/referencia-validar.png)
 
 Se a referência estiver errada (trilha errada, música diferente), clique em **Marcar inválida** (*"Marcar inválida: a música volta a não ter nota até você preparar outra referência."*). Aparece *"Referência marcada como inválida."* Até lá, você canta, mas não ganha nota. Prepare outra com **Importar outra**, [gravando cantando](#gravar-cantando) ou [gerando automaticamente](#gerar-automaticamente-a-partir-do-vídeo).
