@@ -10,10 +10,10 @@
 **Anônimo** — Nome que aparece no ranking quando ninguém escolheu um cantor (ao cantar pela Biblioteca, por exemplo).
 
 <a id="apresentação"></a>
-**Apresentação** — Uma vez em que alguém canta uma música no player, do começo até o fim ou até sair. Cada apresentação ganha uma nota e entra no histórico, valendo ranking ou como treino. Não confundir com [partida](#partida).
+**Apresentação** — Uma vez em que alguém canta uma música no player, do começo até o fim ou até sair. Com referência melódica, cada apresentação ganha uma nota e entra no histórico, valendo ranking ou como [treino](#treino). Sem referência, não há nota nem histórico, só as [medidas do treino](#medidas-do-treino). Não confundir com [partida](#partida).
 
 <a id="atraso-das-notas"></a>
-**Atraso das notas** — Deslocamento, em milissegundos, que alinha a referência melódica com o vídeo. Positivo atrasa as notas; negativo adianta. Também chamado de *offset*. Veja [Referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo).
+**Atraso das notas** — Deslocamento, em milissegundos, que alinha a referência melódica com o vídeo. Positivo atrasa as notas; negativo adianta. Também chamado de *offset*. Vale só para aquela referência; não confundir com a [latência](#latência), que vale para todas as músicas. Veja [Referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo).
 
 **Calibração de ruído** — Medida de 3 segundos do barulho do ambiente, feita em silêncio, para separar a sua voz do fundo. Veja [Microfone](04-microfone.md#3-calibração-de-ruído).
 
@@ -27,19 +27,28 @@
 
 **Dificuldade** — Fácil, Normal ou Difícil: quanto a afinação pode desviar e ainda contar como acerto. O ranking é separado por dificuldade.
 
+**Esperando o preparo** — Situação de um vídeo do YouTube na [fila](16-fila-e-celular.md#o-que-cada-situação-significa) que espera a vez de ser preparado: o app prepara uma música por vez. Antes se chamava *Na fila de preparo*.
+
 **Experimental** — Letra ainda não conferida por você (selo **Experimental** na seção Letra): uma letra que não foi colada ou editada por você nasce experimental, até você validá-la. Para a referência melódica, o mesmo estado se chama [a conferir](#a-conferir).
 
 **Extraída** — Referência melódica criada com [Gerar automaticamente](05-referencia-melodica.md#gerar-automaticamente-a-partir-do-vídeo): o app separou a voz do vídeo e anotou as notas. Pode ter erros; revise antes de validar.
 
 **ffmpeg** — Ferramenta gratuita, de outros autores, que junta o som e a imagem dos vídeos e prepara o áudio para a análise. O app a baixa do site oficial, só se você aceitar, junto com o yt-dlp. Veja [Instalar as ferramentas](15-musicas-do-youtube.md#instalar-as-ferramentas).
 
-**Letra ativa** — A versão da letra de uma música que vale para a [pontuação pela letra](17-pontuacao-pela-letra.md). Uma música pode ter várias versões (do LRCLIB, das legendas, colada por você…), mas só uma é a ativa.
+<a id="latência"></a>
+**Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). Vale para todas as músicas e muda com a saída de som (notebook, TV, Bluetooth). O app compensa com a [medição da latência](#medição-da-latência) ou o **Ajuste fino da latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
 
-**Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). O app compensa com a medição da latência ou o **Ajuste fino da latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
+**Letra ativa** — A versão da letra de uma música que vale para a [pontuação pela letra](17-pontuacao-pela-letra.md). Uma música pode ter várias versões (do LRCLIB, das legendas, colada por você…), mas só uma é a ativa.
 
 **LRCLIB** — Banco de letras de música gratuito e comunitário na internet, com o tempo de cada linha. O app busca nele só se você ligar **Buscar letras na internet**, e manda só o título, o artista e a duração. Veja [Buscar letra](17-pontuacao-pela-letra.md#buscar-letra-lrclib).
 
-**Medidas do treino** — O que o Resultado mostra quando a música não tem referência melódica: o tempo cantando e a estabilidade da afinação. Não há nota, e nada entra no ranking. Veja [Cantar](06-cantar.md#resultado).
+**Média (Festa)** — Na Festa, a classificação usa a média das rodadas concluídas de cada cantor do jeito que aparece na tela, com uma casa decimal. Médias iguais na tela empatam; aí vale quem somou mais pontos no total e, por fim, quem foi cadastrado primeiro. Veja [Festa](08-modos-de-jogo.md#festa).
+
+<a id="medição-da-latência"></a>
+**Medição da latência** — O botão **Medir latência**, na tela Microfone: o app toca 8 cliques, você bate uma palma junto com cada um, e ele calcula e salva a latência. Só é preciso se a nota parecer atrasada, e de novo quando você troca a saída de som. Veja [Medir automaticamente](04-microfone.md#medir-automaticamente-recomendado).
+
+<a id="medidas-do-treino"></a>
+**Medidas do treino** — O que o Resultado mostra quando a música não tem referência melódica: o tempo cantando e a estabilidade da afinação. Não há nota, e nada fica no ranking nem no histórico. Veja [Música sem referência](06-cantar.md#música-sem-referência).
 
 **MIDI** — Formato de arquivo que descreve música como notas (qual nota, quando, quanto tempo), sem som gravado. Usado para importar a referência melódica.
 
@@ -85,7 +94,8 @@
 
 **Trilha (MIDI)** — Cada "instrumento" dentro de um arquivo MIDI (voz, bateria, baixo…). Na importação, você escolhe a trilha da voz.
 
-**Treino** — Apresentação que recebe nota, mas não entra no ranking. Veja [Valendo ranking ou treino?](06-cantar.md#valendo-ranking-ou-treino).
+<a id="treino"></a>
+**Treino** — Apresentação que recebe nota e fica no histórico, mas não entra no ranking. Veja [Valendo ranking ou treino?](06-cantar.md#valendo-ranking-ou-treino).
 
 **UltraStar** — Formato de karaokê em texto (`.txt`), criado pela comunidade do jogo UltraStar, com as notas e a letra da música. Pode ser importado como referência; depois, alinhe com o vídeo. Veja [Arquivos UltraStar](05-referencia-melodica.md#arquivos-ultrastar-txt).
 
