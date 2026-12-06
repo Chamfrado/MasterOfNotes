@@ -138,3 +138,8 @@ Critérios:
   - Rótulos conferidos com a UI em main (dfe4d0b): **Abrir na TV** (Ajustes e Fila), **Fechar a tela da TV** (só em Ajustes), barra **Controle da TV** (Painel; Sair some durante a análise; Pular fora da fila = Sair), *Aguardando o notebook para começar.*, aviso do **Cantar** com a TV ocupada, *Começa em N s*, ordem dos cartões em Ajustes.
   - Capturas novas (duas páginas, notebook + `tv.html`): `tv-entre-musicas`, `tv-cantando`, `tv-barra`, `ajustes-tela-da-tv`; `configuracoes` refeita com **Texto grande**.
   - Achado: a `NoteLane` sai com ~350 px de largura (canvas com `inset-x-8` e largura automática fica na proporção 2:1). Avisado ao coordenador; corrigido em main (4d23728). Os grupos 06, 18 e 19 foram capturados de novo depois da correção, e a faixa ocupa a largura toda.
+- 2026-12-05 — Coordenador: E2E real na DISPLAY5 ([e2e-v0.4.0.md](../docs/testing/evidence/e2e-v0.4.0.md)).
+  - Abrir na 2ª tela, Cantar → TV, barra remota, Encerrar e TV fechada no meio: todos ✅.
+  - **R11 atendida em release:** tick → UI na TV com p95 de 32–73 ms (meta 80). A memória das duas WebViews está em `performance-desktop.md`.
+  - Integrados: a correção do flaky do `tv.e2e` (o `get_queue` do fake só lê) e a faixa na largura toda (af8fb0e); depois, o `tv_window_open` no `fullSpec` (5a6c10c).
+  - Achado E2 (nome da nota por cima da faixa) vai para o QA.
