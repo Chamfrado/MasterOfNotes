@@ -217,6 +217,10 @@ describe("Settings → index (UX-16)", () => {
     const index = await screen.findByRole("navigation", { name: "Seções dos ajustes" });
     const names = (await within(index).findAllByRole("button")).map((b) => b.textContent);
     expect(names).toEqual(expect.arrayContaining(["Jogo", "Tela e acessibilidade", "Referência automática", "YouTube", "Tela da TV"]));
+    // T-022-32: only section headings, never a closed dialog's title (it is in the DOM too).
+    expect(names.filter((n) => n.endsWith("?"))).toEqual([]);
+    const sectionHeadings = [...document.querySelectorAll("h2")].filter((h) => !h.closest("dialog")).map((h) => h.textContent);
+    expect(names).toEqual(sectionHeadings);
     await userEvent.click(within(index).getByRole("button", { name: "YouTube" }));
     expect(screen.getByRole("heading", { level: 2, name: "YouTube" })).toHaveFocus();
   });
