@@ -144,3 +144,14 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Rejeitada a opção A** (rampa larga): os E1 sobem de 6 a 20 pontos.
   - **Golden:** só o `plus_75_cents` muda (51,7 → 66,8), dentro da versão 6.
   - **SPEC-006 A4 (c):** "+90 c ≤ 40" deixa de valer, e os testes passam a pedir +100 c entre 45 e 55. A SPEC-006 e o `scoring-accuracy.md` ficam com o coordenador.
+- 2026-12-06 — Agente 4 (`agent-4/improve-sync`):
+  - **Ajustes pedidos pelo coordenador:**
+    - `performance.rs` usa `mic::audio_err`;
+    - o fake do UltraStar dá o texto atual do `ref_err`;
+    - na tela, "sonda" vira "medição da latência" e "métricas de treino" vira "medidas do treino";
+    - textos da MSG-33 e da MSG-34 com saída.
+  - **Tolerância de sincronia:** o harness parametrizado está pronto (seção nova no `scoring-review-v6.md`).
+    - 1ª medição: com um resíduo de ±10 ms, 20 ms mantém a voz real variando 0,1–0,3 (igual a 40), e o ganho de quem atrasa sempre cai cerca de 30 %.
+    - 15 ms é igual a 20 ms, por causa dos passos de 10 ms.
+    - A decisão espera o resíduo medido no app real.
+  - **M1 (SPEC-006):** o caso aparece na voz real, mas a correção sugerida dá à trapaça aleatória do E1 cerca de 1/3 do ganho do ornamento (54,5 sem margem, acima do limite de 50). Na voz real, o ganho é de 0,1 a 2,4. Sem mudança; curva documentada.
