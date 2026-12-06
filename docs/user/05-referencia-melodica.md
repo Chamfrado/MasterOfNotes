@@ -223,7 +223,7 @@ Se o atraso atual já estiver certo, o app só avisa: *"O alinhamento atual já 
 
 **Quando não dá para alinhar.** O alinhamento automático compara as notas com a **melodia** da música. Se o áudio do vídeo não tem a melodia (um karaokê ou um instrumental), a confiança fica baixa e o app **não propõe nada**: não há prévia nem **Aplicar**, e o atraso atual continua o mesmo. Aparece *"Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo."* Nesse caso, alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 
-**Músicas do YouTube.** Nelas, o botão **Alinhar automaticamente** não aparece. O arquivo baixado fica só com o instrumental, e as notas criadas no preparo já vêm no tempo do vídeo. Se precisar de um ajuste fino, use o controle **Atraso das notas** e os botões de ajuste, e clique em **Salvar atraso**.
+**Músicas do YouTube.** Nelas, o botão **Alinhar automaticamente** não aparece; no lugar dele, a tela diz *"Músicas do YouTube já vêm alinhadas ao vídeo. Para um ajuste fino, use o atraso das notas."* O arquivo baixado fica só com o instrumental, e as notas criadas no preparo já vêm no tempo do vídeo. Se precisar de um ajuste fino, use o controle **Atraso das notas** e os botões de ajuste, e clique em **Salvar atraso**.
 
 ## Validar
 

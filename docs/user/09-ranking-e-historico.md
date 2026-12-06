@@ -20,7 +20,7 @@ O ranking de cada música:
 
 Se ninguém pontuou ainda, aparece *"Ninguém pontuou nesta música ainda. Seja o primeiro!"*
 
-O Resultado de cada apresentação tem o botão **Ver ranking**, e a tela da música tem **Ranking completo**.
+O Resultado de cada apresentação com nota tem o botão **Ver ranking**, e a tela da música tem **Ranking completo**.
 
 ## Recordes na tela da música
 

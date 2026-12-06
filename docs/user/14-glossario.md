@@ -35,7 +35,7 @@
 
 **Letra ativa** — A versão da letra de uma música que vale para a [pontuação pela letra](17-pontuacao-pela-letra.md). Uma música pode ter várias versões (do LRCLIB, das legendas, colada por você…), mas só uma é a ativa.
 
-**Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). O app compensa com o **Ajuste de latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
+**Latência** — O pequeno atraso entre o som acontecer e o computador ouvi-lo (ou tocá-lo). O app compensa com a medição da latência ou o **Ajuste fino da latência**. Veja [Microfone](04-microfone.md#5-latência-atraso).
 
 **LRCLIB** — Banco de letras de música gratuito e comunitário na internet, com o tempo de cada linha. O app busca nele só se você ligar **Buscar letras na internet**, e manda só o título, o artista e a duração. Veja [Buscar letra](17-pontuacao-pela-letra.md#buscar-letra-lrclib).
 
