@@ -58,6 +58,9 @@ Vale para a UI, as mensagens do Rust e o guia:
 | T-022-36 | **Orçamento de CPU** em 1 núcleo e prioridade baixa: análise ao vivo 1,5–3,2% de um núcleo; `finish` 0,27–1,28 s numa música de 5 min com 1000 notas. | Agente 2 | done |
 | T-022-37 | **Atualização do banco desde cada versão publicada** (0.1.0 … 0.4.0): sem perda, `bak-vN` idêntico, rankings filtram pela versão. | Agente 1 | done |
 | T-022-38 | **Atraso do feedback ao vivo da afinação** (mediana centrada): estudo de uma "nota provisória" para a UI, sem mudar produção. | Agente 2 | todo |
+| T-022-39 | **Âncora no app real com `MON_ANCHOR_LOG=1`**: build `e2etest`, vídeo sintético de 62 s, 6 execuções via CDP só na janela principal, sem LAN; carga da máquina anotada. Resultado vai ao Agente 4, que decide a tolerância (40 ou 20 ms). | Agente 1 | doing |
+| T-022-40 | **Passeio de "primeira noite"** contra o fake: da biblioteca vazia à fila pelo celular, em 1280×720, 200% de zoom e só pelo teclado; atrito listado por prioridade, P1 e P2 baratos corrigidos com teste. | Agente 3 | doing |
+| T-022-41 | **Histerese de oitava só na tela** (achado do T-022-38): um salto de ~oitava no `sungMidi` do tick volta para a oitava do último ponto mostrado, salvo se o tick seguinte confirmar. Pontuação intacta (golden 33/33); picos de oitava de 6–12/min para 0–2/min nas vozes reais. | Agente 2 | doing |
 
 ## STATUS
 - 2026-12-06 — Criada (coordenador). Agentes 1, 2, 4 e 5 começam em branches. O merge fica para depois da v0.4.0.
@@ -340,3 +343,4 @@ Vale para a UI, as mensagens do Rust e o guia:
   - **Nenhuma perda encontrada**; nada a corrigir.
   - O `gen-notices` local inclui o `tauri-plugin-single-instance 2.5.5 (Apache-2.0 OR MIT)` (T-022-35).
 - 2026-12-06 — Agente 0: integrados a perda do driver (T-022-31: log + preenchimento pelo carimbo QPC, `analyze_packets`; o teste de ponta a ponta com 4% de perda fica a Δ ≤ 0,1 do `Scorer` e falha sem o preenchimento), as correções da revisão do A4 (T-022-32 no A3, T-022-33 no A1), os timers do toast, a instância única (T-022-35), os caminhos de atualização do banco (T-022-37), o orçamento de CPU (T-022-36) e os extremos de tessitura (T-022-34). Gate anterior (115ed89): `pnpm check` exit 0 (vitest 350), Playwright 193 passed, 1 skipped.
+- 2026-12-06, coordenador: merges single-instance, db-upgrade-paths, improve-cpu e game-v6 verdes (pnpm check + Playwright 193 passed, 1 skipped). A 1ª rodada do pnpm check falhou só por "Timeout waiting for worker to respond" do vitest-pool com a máquina carregada (infra; 341/341 passaram); a 2ª rodada passou inteira. T-022-39 (A1), T-022-40 (A3) e T-022-41 (A2) atribuídas.
