@@ -13,7 +13,12 @@ import { TV_STOPPED_JOB, useTv } from "../tv/remote";
 import { GUIDE_FAILED, useGuideVocal } from "../player/guide";
 import { warn } from "../player/sync";
 import { withSongAudio } from "../songAudio";
-import { Badge, Button, Card, Progress, errorMessage, useToast } from "./ui";
+import { Badge, Button, Card, Dialog, Progress, errorMessage, focusLost, useToast } from "./ui";
+
+/** A11Y-403: the control that replaced the focused one takes the keyboard, unless the user is already elsewhere. */
+const focusIfLost = (el: HTMLElement | null) => {
+  if (focusLost()) el?.focus();
+};
 
 type Stage = "extracting" | GuideVocalProgress["stage"];
 const stageText: Record<Stage, string> = {
@@ -32,8 +37,12 @@ type PrepareState = { step: "idle" } | { step: "working"; stage: Stage; fraction
  * token (Rust downloads the source again). Progress per stage; "Cancelar" and leaving the screen cancel.
  * Off while the TV is singing (SPEC-021 R8: it would compete for the CPU); one already running is cancelled (Q10).
  */
-export function PrepareGuideVocal({ song, onPrepared }: { song: Song; onPrepared: (s: Song) => void }) {
+export function PrepareGuideVocal({ song, onPrepared, takeFocus = false }: { song: Song; onPrepared: (s: Song) => void; takeFocus?: boolean }) {
   const { navigate } = useNav();
+  const prepare = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (takeFocus) focusIfLost(prepare.current); // e.g. right after "Apagar voz guia"
+  }, []);
   const blocked = useTv().busy;
   const [state, setState] = useState<PrepareState>({ step: "idle" });
   const job = useRef<{ abort: AbortController; started: boolean } | null>(null);
@@ -90,8 +99,9 @@ export function PrepareGuideVocal({ song, onPrepared }: { song: Song; onPrepared
           </>
         )}
         {state.step === "failed" && <p className="text-danger">{state.reason}</p>}
+        {/* A11Y-407: inside the live region, so it is announced when the TV starts singing. */}
+        {blocked && !working && <p className="text-sm text-warning">{blocked}</p>}
       </div>
-      {blocked && !working && <p className="text-sm text-warning">{blocked}</p>}
       <div className="flex flex-wrap gap-3">
         {working ? (
           <Button
@@ -104,7 +114,7 @@ export function PrepareGuideVocal({ song, onPrepared }: { song: Song; onPrepared
             Cancelar
           </Button>
         ) : (
-          <Button onClick={begin} disabled={!!blocked}>
+          <Button ref={prepare} onClick={begin} disabled={!!blocked}>
             {state.step === "failed" ? "Tentar de novo" : "Preparar voz guia"}
           </Button>
         )}
@@ -123,14 +133,31 @@ export function GuideVocalControl({ video, song }: { video: RefObject<HTMLVideoE
   const [current, setCurrent] = useState(song);
   const [volume, setVolume] = useState(0.5);
   const guide = useGuideVocal(video, current, volume);
+  const slider = useRef<HTMLInputElement>(null);
+  const prepared = useRef(false);
+  useEffect(() => {
+    if (prepared.current) focusIfLost(slider.current); // "Cancelar" became the slider
+  }, [current.guideOffsetMs, guide.available]);
   if (current.guideOffsetMs == null)
     return (
       <div className="flex flex-col gap-2">
         <p className="text-sm text-muted">Ouça a voz original junto com o vídeo para ver onde o cantor entra.</p>
-        <PrepareGuideVocal song={current} onPrepared={setCurrent} />
+        <PrepareGuideVocal
+          song={current}
+          onPrepared={(s) => {
+            prepared.current = true;
+            setCurrent(s);
+          }}
+        />
       </div>
     );
-  if (guide.failed) return <p className="text-sm text-warning">{GUIDE_FAILED}</p>;
+  // A11Y-407: announced when it appears.
+  if (guide.failed)
+    return (
+      <p role="status" className="text-sm text-warning">
+        {GUIDE_FAILED}
+      </p>
+    );
   return (
     <label className="flex items-center gap-3">
       <span className="text-sm text-muted">Voz guia</span>
@@ -139,6 +166,7 @@ export function GuideVocalControl({ video, song }: { video: RefObject<HTMLVideoE
         min={0}
         max={1}
         step={0.05}
+        ref={slider}
         value={volume}
         disabled={!guide.available}
         aria-valuetext={`${Math.round(volume * 100)}%`}
@@ -153,8 +181,16 @@ export function GuideVocalControl({ video, song }: { video: RefObject<HTMLVideoE
 export function GuideVocalCard({ song, onSong }: { song: Song; onSong: (s: Song) => void }) {
   const toast = useToast();
   const [deleting, setDeleting] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const has = song.guideOffsetMs != null;
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const changed = useRef<"prepared" | "deleted" | null>(null);
+  useEffect(() => {
+    if (changed.current === "prepared") focusIfLost(removeButton.current); // "Cancelar" became "Apagar voz guia"
+  }, [has]);
   const remove = async () => {
+    setConfirm(false);
+    changed.current = "deleted";
     setDeleting(true);
     try {
       await deleteGuideVocal(song.id);
@@ -177,12 +213,31 @@ export function GuideVocalCard({ song, onSong }: { song: Song; onSong: (s: Song)
         como treino.
       </p>
       {has ? (
-        <Button variant="danger" disabled={deleting} onClick={remove}>
+        <Button ref={removeButton} variant="danger" disabled={deleting} onClick={() => setConfirm(true)}>
           Apagar voz guia
         </Button>
       ) : (
-        <PrepareGuideVocal song={song} onPrepared={onSong} />
+        <PrepareGuideVocal
+          song={song}
+          takeFocus={changed.current === "deleted"}
+          onPrepared={(s) => {
+            changed.current = "prepared";
+            onSong(s);
+          }}
+        />
       )}
+      {/* A11Y-403 / UX: preparing it again takes minutes, so ask (as "Apagar todas" in Ajustes). */}
+      <Dialog open={confirm} onClose={() => setConfirm(false)} title="Apagar a voz guia?">
+        <p className="mb-6 text-muted">Para usar de novo, será preciso prepará-la outra vez, o que leva alguns minutos.</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={() => setConfirm(false)}>
+            Cancelar
+          </Button>
+          <Button variant="danger" onClick={remove}>
+            Apagar voz guia
+          </Button>
+        </div>
+      </Dialog>
     </Card>
   );
 }

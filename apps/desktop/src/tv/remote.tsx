@@ -2,7 +2,7 @@
 // and Ajustes → "Tela da TV".
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScoreBadge } from "../components/game";
-import { Button, Card, Dialog, errorMessage, useToast } from "../components/ui";
+import { Button, Card, Dialog, errorMessage, focusLost, useToast } from "../components/ui";
 import {
   closeTvWindow,
   listSongs,
@@ -110,20 +110,66 @@ const phaseText: Record<TvStatus["phase"], string> = {
   result: "Resultado",
 };
 
+/** A11Y-401: the bar's real height in --tv-bar (scroll padding and the page's bottom padding), while it is mounted. */
+function useBarHeight() {
+  const observer = useRef<ResizeObserver | null>(null);
+  return useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect();
+    const root = document.documentElement.style;
+    if (!el) return root.removeProperty("--tv-bar");
+    const set = () => root.setProperty("--tv-bar", `${el.offsetHeight}px`);
+    set();
+    if (typeof ResizeObserver === "undefined") return; // jsdom
+    observer.current = new ResizeObserver(set);
+    observer.current.observe(el);
+  }, []);
+}
+
+
 /** R8: fixed at the bottom while the TV is not between songs; the notebook keeps navigating freely. */
 export function RemoteBar() {
   const { open, send } = useTv();
   const status = useTvStatus();
   const [songs, setSongs] = useState<Song[]>([]);
   const [pendingGuide, setPendingGuide] = useState<number | null>(null);
+  // UX-03: "Pular"/"Sair" mid-song discard the run: ask first, with the song paused meanwhile.
+  const [discard, setDiscard] = useState<{ cmd: "skip" | "exit"; resume: boolean } | null>(null);
   const songId = status?.songId ?? null;
   useEffect(() => {
     if (songId && !songs.some((s) => s.id === songId)) listSongs().then(setSongs, warn("list_songs"));
   }, [songId]);
-  if (!open || !status || (status.phase === "between" && status.countdownS == null)) return null;
+  const measure = useBarHeight();
+
+  // A11Y-402: the focused button went away with a phase change (Encerrar → result, Sair/Pular → no bar): keep the
+  // keyboard on the bar's first remaining button, or on the page when the bar is gone, instead of <body>.
+  const bar = useRef<HTMLElement | null>(null);
+  const focusWasHere = useRef(false);
+  const shown = open && status != null && (status.phase !== "between" || status.countdownS != null);
+  useEffect(() => {
+    if (!focusWasHere.current || !focusLost()) return;
+    const target = shown ? bar.current?.querySelector<HTMLElement>("button, input") : document.querySelector<HTMLElement>("main");
+    target?.focus();
+    if (!shown) focusWasHere.current = false;
+  }, [shown, status?.phase]);
+  const attach = useCallback(
+    (el: HTMLElement | null) => {
+      bar.current = el;
+      measure(el);
+    },
+    [measure],
+  );
+  const track = {
+    ref: attach,
+    onFocus: () => (focusWasHere.current = true),
+    // A focus that moves elsewhere leaves the bar; a removed button gives no target (relatedTarget null) and stays "here".
+    onBlur: (e: React.FocusEvent) => {
+      if (e.relatedTarget && !bar.current?.contains(e.relatedTarget as Node)) focusWasHere.current = false;
+    },
+  };
+  if (!open || !status || !shown) return null;
   if (status.phase === "between")
     return (
-      <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
+      <section {...track} aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
           <div className="min-w-48 flex-1">
             <p role="status" className="font-semibold">
@@ -145,8 +191,18 @@ export function RemoteBar() {
     else send({ type: "volume", guide: value });
   };
   const title = song?.title ?? "Música";
+  const askDiscard = (cmd: "skip" | "exit") => {
+    if (!live) return send({ type: cmd });
+    const resume = status.phase === "playing";
+    if (resume) send({ type: "pause" });
+    setDiscard({ cmd, resume });
+  };
+  const keepSinging = () => {
+    if (discard?.resume) send({ type: "resume" });
+    setDiscard(null);
+  };
   return (
-    <section aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
+    <section {...track} aria-label="Controle da TV" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-6 py-3 shadow-card backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
         <div className="min-w-48 flex-1">
           {/* Q4 (Law 16): the live region announces song, phase and training reason only, never the clock. */}
@@ -170,17 +226,38 @@ export function RemoteBar() {
             <RemoteSlider label="Volume" value={status.videoVolume} onChange={(v) => send({ type: "volume", video: v })} />
             {song?.guideOffsetMs != null && <RemoteSlider label="Voz guia" value={status.guideVolume} onChange={changeGuide} />}
             <Button onClick={() => send({ type: "overlay" })}>Painel</Button>
-            <Button onClick={() => send({ type: "end" })}>Encerrar</Button>
-            <Button onClick={() => send({ type: "skip" })}>Pular</Button>
+            <Button onClick={() => send({ type: "end" })}>Terminar e ver a nota</Button>
+            <Button onClick={() => askDiscard("skip")}>Pular (sem nota)</Button>
           </>
         )}
         {status.phase === "analyzing" && <Button onClick={() => send({ type: "skipLyricsAnalysis" })}>Pular análise da letra</Button>}
         {status.phase !== "analyzing" && (
-          <Button variant="ghost" onClick={() => send({ type: "exit" })}>
-            Sair
+          <Button variant="ghost" onClick={() => askDiscard("exit")}>
+            {live ? "Sair (sem nota)" : "Sair"}
           </Button>
         )}
       </div>
+      <Dialog open={discard != null} onClose={keepSinging} title={discard?.cmd === "skip" ? "Pular sem salvar?" : "Sair sem salvar?"}>
+        <p className="mb-6 text-muted">
+          {discard?.cmd === "skip"
+            ? "Esta apresentação é descartada (não fica nota nem histórico) e a fila passa para a próxima música."
+            : "Esta apresentação é descartada: não fica nota nem histórico."}
+        </p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={keepSinging}>
+            Continuar cantando
+          </Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (discard) send({ type: discard.cmd });
+              setDiscard(null);
+            }}
+          >
+            {discard?.cmd === "skip" ? "Pular sem salvar" : "Sair sem salvar"}
+          </Button>
+        </div>
+      </Dialog>
       <Dialog open={pendingGuide != null} onClose={() => setPendingGuide(null)} title="Ligar a voz guia?">
         <p className="mb-6 text-muted">Com a voz guia, esta vez vira treino e não entra no ranking.</p>
         <div className="flex justify-end gap-3">

@@ -3,7 +3,7 @@
 // T-012-04 (SPEC-012): or generate it from the video's own voice (third-party model), and auto-align the offset.
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { MicMeter } from "../components/game";
+import { MicMeter, formatMB } from "../components/game";
 import { Badge, Button, Card, Dialog, ErrorState, LoadingState, Progress, Slider, errorMessage, useToast } from "../components/ui";
 import {
   abortPerformance,
@@ -14,6 +14,7 @@ import {
   getReference,
   getSettings,
   importReference,
+  listKnownSeparationModels,
   listMidiTracks,
   listSongs,
   setReferenceOffset,
@@ -77,9 +78,13 @@ const WEAK_VOICE_DB = -10; // SPEC-012 R3 display threshold: saved, but the voic
 
 type AlignState = { step: "extracting" | "aligning" } | { step: "proposal"; proposal: AlignProposal; before: number };
 
-function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyReference | null; hasModel: boolean }) {
+function Editor({ song: initialSong, initial, hasModel }: { song: Song; initial: MelodyReference | null; hasModel: boolean }) {
   const toast = useToast();
   const { navigate } = useNav();
+  // T-022-06: saving the notes' delay can move a clip guide vocal too (Rust): reload the song for its new guideOffsetMs.
+  const [song, setSong] = useState(initialSong);
+  const reloadSong = () =>
+    listSongs().then((l) => setSong((s) => l.find((x) => x.id === s.id) ?? s), warn("list_songs"));
   const [ref, setRef] = useState(initial);
   const [offset, setOffset] = useState(initial?.offsetMs ?? 0);
   const [busy, setBusy] = useState(false);
@@ -118,11 +123,27 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
     toast(message, "success");
   };
 
-  const generate = () => {
-    if (hasModel) return setPanel("generate");
-    toast("Instale um modelo de separação de voz para gerar a referência automaticamente.");
-    navigate({ name: "settings", section: "autoReference" });
-  };
+  // UX-06: without the model, the panel explains it in place (with "Instalar o modelo") instead of leaving the screen.
+  const generate = () => setPanel("generate");
+
+  const saveOffset = (value: number, message: string) =>
+    run(async () => {
+      const r = await setReferenceOffset(ref!.id, value);
+      void reloadSong();
+      return r;
+    }, message);
+  /** UX-05: one click saves a pending delay and validates. */
+  const validate = (r: MelodyReference) =>
+    run(
+      async () => {
+        if (dirty) {
+          await setReferenceOffset(r.id, offset);
+          void reloadSong();
+        }
+        return setReferenceStatus(r.id, "validated");
+      },
+      dirty ? "Atraso salvo e referência validada: as apresentações valem ranking." : "Referência validada: as apresentações valem ranking.",
+    );
 
   /** R5: propose an offset; the preview uses it unsaved, the user applies or discards. */
   const autoAlign = async (r: MelodyReference) => {
@@ -198,18 +219,23 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
           <h1 className="font-display text-5xl font-bold">{song.title}</h1>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button onClick={() => navigate({ name: "player", songId: song.id })} disabled={capturing}>
-            Cantar
-          </Button>
-          <Button onClick={() => setPanel("sing")} disabled={busy || capturing}>
-            {ref?.source === "manual" ? "Gravar de novo" : "Gravar cantando"}
-          </Button>
-          <Button onClick={generate} disabled={busy || capturing}>
-            Gerar automaticamente
-          </Button>
-          <Button variant={ref ? "secondary" : "primary"} onClick={pickFile} disabled={busy || capturing}>
-            {ref ? "Importar outra" : "Importar referência"}
-          </Button>
+          {/* UX-04: with no reference yet, the choices live in the card below (first in the Tab order). */}
+          {ref && (
+            <>
+              <Button onClick={() => navigate({ name: "player", songId: song.id })} disabled={capturing}>
+                Cantar
+              </Button>
+              <Button onClick={() => setPanel("sing")} disabled={busy || capturing}>
+                {ref.source === "manual" ? "Gravar de novo" : "Gravar cantando"}
+              </Button>
+              <Button onClick={generate} disabled={busy || capturing}>
+                Gerar automaticamente
+              </Button>
+              <Button variant="secondary" onClick={pickFile} disabled={busy || capturing}>
+                Importar outra
+              </Button>
+            </>
+          )}
         </div>
       </header>
 
@@ -224,7 +250,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
         {!capturing && ref != null && ref.id === alignHintRef && (
           <p className="text-warning">
             Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo.{" "}
-            {canAutoAlign ? "Use Alinhar automaticamente antes de validar." : "Ajuste o offset pelo vídeo antes de validar."}
+            {canAutoAlign ? "Use Alinhar automaticamente antes de validar." : "Ajuste o atraso das notas pelo vídeo antes de validar."}
           </p>
         )}
       </div>
@@ -236,6 +262,14 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
           onCancel={() => setPanel(null)}
           onDone={(r) => done(r, "Notas gravadas. Confira o alinhamento e valide.")}
         />
+      ) : panel === "generate" && !hasModel ? (
+        <Card className="flex max-w-2xl flex-col gap-4">
+          <h2 className="font-display text-2xl font-semibold">Gerar automaticamente</h2>
+          <NeedModel />
+          <Button variant="ghost" className="self-start" onClick={() => setPanel(null)}>
+            Cancelar
+          </Button>
+        </Card>
       ) : panel === "generate" ? (
         <AutoGenerate
           song={song}
@@ -249,13 +283,40 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
           }}
         />
       ) : !ref ? (
-        <Card className="flex max-w-2xl flex-col gap-3">
+        <Card className="flex max-w-2xl flex-col gap-5">
           <h2 className="font-display text-2xl font-semibold">Sem referência</h2>
-          <p className="text-muted">
-            Sem a linha melódica não há pontuação competitiva. Importe um arquivo MIDI (escolha a trilha da voz), um JSON
-            no formato mon-melody v1 ou um UltraStar (.txt), grave cantando a melodia junto com o vídeo ou gere automaticamente a partir da voz do
-            vídeo.
-          </p>
+          <p className="text-muted">A referência é a melodia que a sua voz segue para ganhar nota. Escolha um jeito de prepará-la:</p>
+          {/* UX-04: the way that works for everyone first; files are the rare case. */}
+          <ul className="flex flex-col gap-4">
+            <li className="flex flex-col items-start gap-2 rounded-md bg-surface-2 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3">
+                {hasModel && (
+                  <Button variant="primary" onClick={generate} disabled={busy}>
+                    Gerar automaticamente
+                  </Button>
+                )}
+                {!hasModel && <h3 className="font-semibold">Gerar automaticamente</h3>}
+                <Badge tone="accent">Recomendado</Badge>
+              </div>
+              <p className="text-sm text-muted">O app ouve a voz do vídeo e escreve as notas. Leva alguns minutos.</p>
+              {!hasModel && <NeedModel />}
+            </li>
+            <li className="flex flex-col items-start gap-2 rounded-md bg-surface-2 px-4 py-3">
+              <Button onClick={() => setPanel("sing")} disabled={busy}>
+                Gravar cantando
+              </Button>
+              <p className="text-sm text-muted">Você canta a melodia uma vez, junto com o vídeo.</p>
+            </li>
+            <li className="flex flex-col items-start gap-2 rounded-md bg-surface-2 px-4 py-3">
+              <Button onClick={pickFile} disabled={busy}>
+                Importar arquivo
+              </Button>
+              <p className="text-sm text-muted">Se você já tem a melodia: MIDI (trilha da voz), UltraStar (.txt) ou JSON.</p>
+            </li>
+          </ul>
+          <Button variant="ghost" className="self-start" onClick={() => navigate({ name: "player", songId: song.id })}>
+            Cantar sem nota (treino)
+          </Button>
         </Card>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
@@ -264,11 +325,10 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
             <div className="flex flex-wrap gap-2">
               <Badge tone={referenceLabel[ref.status].tone}>{referenceLabel[ref.status].text}</Badge>
               <Badge>{sourceLabel[ref.source]}</Badge>
-              <Badge>Revisão {ref.revision}</Badge>
               <Badge>{ref.notes.length} notas</Badge>
             </div>
             <Slider
-              label="Offset das notas"
+              label="Atraso das notas"
               min={-OFFSET_LIMIT_MS}
               max={OFFSET_LIMIT_MS}
               step={10}
@@ -276,7 +336,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
               onChange={setOffset}
               format={signedMs}
             />
-            <div role="group" aria-label="Ajuste fino do offset" className="flex flex-wrap gap-2">
+            <div role="group" aria-label="Ajuste fino do atraso" className="flex flex-wrap gap-2">
               {[-100, -10, 10, 100].map((d) => (
                 <Button
                   key={d}
@@ -287,7 +347,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                 </Button>
               ))}
             </div>
-            <p className="text-sm text-muted">Positivo atrasa as notas; negativo adianta. Salvar volta o status para experimental.</p>
+            <p className="text-sm text-muted">Positivo atrasa as notas; negativo adianta. Salvar volta a referência para “a conferir”.</p>
             <div role="status" className="flex flex-col gap-3">
               {align?.step === "extracting" && <Progress label="Extraindo áudio do vídeo" />}
               {alignUnsafe && <p className="text-warning">{ALIGN_UNSAFE}</p>}
@@ -304,7 +364,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                     <Button
                       variant="primary"
                       disabled={busy}
-                      onClick={() => run(() => setReferenceOffset(ref.id, align.proposal.offsetMs), "Offset aplicado. Confira e valide de novo.")}
+                      onClick={() => saveOffset(align.proposal.offsetMs, "Atraso aplicado. Confira e valide de novo.")}
                     >
                       Aplicar
                     </Button>
@@ -325,9 +385,9 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
               <Button
                 variant="primary"
                 disabled={!dirty || busy}
-                onClick={() => run(() => setReferenceOffset(ref.id, offset), "Offset salvo. Confira e valide de novo.")}
+                onClick={() => saveOffset(offset, "Atraso salvo. Confira e valide de novo.")}
               >
-                Salvar offset
+                Salvar atraso
               </Button>
               {dirty && align?.step !== "proposal" && (
                 <Button variant="ghost" onClick={() => setOffset(ref.offsetMs)}>
@@ -343,11 +403,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
             <hr className="border-line" />
             <p className="text-muted">Quando as notas acompanharem a voz do vídeo, valide para liberar o ranking.</p>
             <div className="flex flex-wrap gap-3">
-              <Button
-                variant="primary"
-                disabled={dirty || busy || ref.status === "validated"}
-                onClick={() => run(() => setReferenceStatus(ref.id, "validated"), "Referência validada: partidas valem ranking.")}
-              >
+              <Button variant="primary" disabled={busy || (ref.status === "validated" && !dirty)} onClick={() => validate(ref)}>
                 Validar alinhamento
               </Button>
               <Button
@@ -358,7 +414,7 @@ function Editor({ song, initial, hasModel }: { song: Song; initial: MelodyRefere
                 Marcar inválida
               </Button>
             </div>
-            {dirty && <p className="text-sm text-warning">Salve o offset antes de validar.</p>}
+            <p className="text-sm text-muted">Marcar inválida: a música volta a não ter nota até você preparar outra referência.</p>
           </Card>
         </div>
       )}
@@ -409,6 +465,21 @@ const stageText: Record<(typeof STAGES)[number], string> = {
 };
 
 /** SPEC-012 R2-R4: decode the video's audio, then the Rust job (progress per stage, cancel). Leaving the screen cancels. */
+/** UX-06: what "Gerar automaticamente" needs, said where the user is, with the way to install it. */
+function NeedModel() {
+  const { navigate } = useNav();
+  const [known] = useAsync(listKnownSeparationModels, []);
+  const size = known.status === "ready" && known.data[0] ? `${formatMB(known.data[0].sizeBytes)}, ` : "";
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p>Para gerar, o app precisa de um modelo de separação de voz ({size}uma vez só).</p>
+      <Button variant="primary" onClick={() => navigate({ name: "settings", section: "autoReference" })}>
+        Instalar o modelo
+      </Button>
+    </div>
+  );
+}
+
 function AutoGenerate({
   song,
   replacing,
@@ -501,7 +572,7 @@ function AutoGenerate({
         O app separa a voz do vídeo com o modelo instalado e escreve as notas. Pode levar alguns minutos. O resultado pode ter
         erros: confira sobre o vídeo e valide antes de valer ranking.
       </p>
-      {replacing && <p className="text-sm text-warning">A referência atual vai para o histórico; a nova nasce experimental.</p>}
+      {replacing && <p className="text-sm text-warning">A referência atual vai para o histórico; a nova nasce “a conferir”.</p>}
       {/* Leaving the screen cancels the job (no global job, accepted for 0.1.3): say it before and during. */}
       <p className="text-sm text-warning">Fique nesta tela até terminar: se sair, a geração será cancelada.</p>
       <div role="status" className="flex flex-col gap-2">
@@ -665,9 +736,9 @@ function SingCapture({
           <div role="status">{recording && <Badge tone="danger">Gravando notas</Badge>}</div>
         </div>
         <p>Cante a melodia junto com o vídeo; o app grava só as notas, nunca a sua voz. Use fones de ouvido.</p>
-        {replacing && <p className="text-sm text-muted">A referência atual fica no histórico; a nova nasce experimental.</p>}
+        {replacing && <p className="text-sm text-muted">A referência atual fica no histórico; a nova nasce “a conferir”.</p>}
         {recording && <MicMeter frame={frame} />}
-        <GuideVocalControl video={video} song={song} />
+        <GuideVocalControl key={String(song.guideOffsetMs)} video={video} song={song} />
         <div aria-live="polite">
           {tvBusy && (state.step === "intro" || state.step === "failed") && <p className="text-sm text-warning">{tvBusy}</p>}
           {state.step === "saving" && <p className="font-semibold">Salvando as notas…</p>}
@@ -749,7 +820,7 @@ function AlignPreview({ song, notes, offsetMs }: { song: Song; notes: RefNote[];
         />
       </div>
       {/* SPEC-020 R6: hear where the singer comes in. */}
-      <GuideVocalControl video={video} song={song} />
+      <GuideVocalControl key={String(song.guideOffsetMs)} video={video} song={song} />
     </div>
   );
 }

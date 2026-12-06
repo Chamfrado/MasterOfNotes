@@ -26,7 +26,7 @@ import {
   type Song,
   type TvCommand,
 } from "../lib/ipc";
-import { useNav, type RoundContext } from "../nav";
+import { useNav, type RoundContext, type Route } from "../nav";
 import { createLeakMonitor, leakCheckState } from "../player/leak";
 import { initialPlayerState, playerReducer } from "../player/playerMachine";
 import { GUIDE_FAILED, useGuideVocal } from "../player/guide";
@@ -139,6 +139,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   const [overlay, setOverlay] = useState<Overlay>(settings.feedbackOverlay);
   const [seekedAway, setSeekedAway] = useState(false); // a competitive run turned into practice by a seek
   const [pendingSeek, setPendingSeek] = useState<number | null>(null); // seek waiting for confirmation
+  const [confirmExit, setConfirmExit] = useState<{ resume: boolean } | null>(null); // UX-03: leaving mid-song discards it
   const [controls, setControls] = useState(true);
   const active = useRef(false); // a Rust performance is open and must be finished or aborted
   const leakMonitor = useRef(createLeakMonitor());
@@ -159,14 +160,26 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   const skipAsked = useRef(false);
   // T-004-06: a validated song still needs a passed leak check to count for the ranking.
   const leakPending = song.referenceStatus === "validated" && leakCheckState(settings) !== "passed";
-  const leakShortcut = (
+  const shortcut = (text: string, action: string | null, to: Route) => (
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-bg/80 px-4 py-3">
-      <p className="text-warning">Para valer ranking, faça antes o teste de vazamento do microfone.</p>
-      <Button variant="secondary" onClick={() => navigate({ name: "mic" })}>
-        Fazer teste
-      </Button>
+      <p className="text-warning">{text}</p>
+      {action && (
+        <Button variant="secondary" onClick={() => navigate(to)}>
+          {action}
+        </Button>
+      )}
     </div>
   );
+  const leakShortcut = shortcut("Para valer ranking, faça antes o teste de vazamento do microfone.", "Fazer teste", { name: "mic" });
+  // UX-02: say before singing that there will be no score (or only training), with the way to fix it.
+  const toReference: Route = { name: "reference", songId: song.id };
+  const refShortcut = {
+    validated: null,
+    experimental: shortcut("A referência ainda não foi conferida: esta vez é treino.", "Conferir referência", toReference),
+    processing: shortcut("A referência desta música ainda está sendo preparada: esta vez é treino.", null, toReference),
+    invalid: shortcut("A referência desta música foi marcada como inválida: você canta, mas não ganha nota.", "Preparar referência", toReference),
+    none: shortcut("Esta música ainda não tem referência: você canta, mas não ganha nota.", "Preparar referência", toReference),
+  }[song.referenceStatus];
 
   useEffect(() => {
     dispatch({ type: "LOAD" });
@@ -277,6 +290,36 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
   };
 
   const live = state.status === "playing" || state.status === "paused";
+  /** UX-03: mid-song, leaving discards the run, so ask first (paused meanwhile); before the countdown it just leaves. */
+  const requestExit = () => {
+    const v = video.current;
+    if (!live || !v) return back();
+    const resume = !v.paused;
+    if (resume) v.pause();
+    setConfirmExit({ resume });
+  };
+  const leaving = useRef(false);
+  const leave = () => {
+    leaving.current = true; // the dialog's close event must not resume the video on the way out
+    back();
+  };
+  const keepSinging = () => {
+    if (leaving.current) return;
+    if (confirmExit?.resume) video.current?.play().catch((e: unknown) => dispatch({ type: "FAIL", message: errorMessage(e) }));
+    setConfirmExit(null);
+  };
+  const requestExitRef = useRef(requestExit);
+  requestExitRef.current = requestExit;
+  useEffect(() => {
+    if (remote || !live) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return; // an open dialog consumes its own Esc
+      e.preventDefault(); // App's Esc = back skips prevented events
+      requestExitRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [live]);
   /** R2: seeking a competitive run turns it into practice, so ask first. */
   const requestSeek = (to: number) => {
     const v = video.current;
@@ -332,7 +375,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
     if (remote) return; // the TV has no keyboard: the notebook sends commands
     const onKey = (e: KeyboardEvent) => {
       setControls(true);
-      if (pendingSeek != null || pendingGuide != null) return; // the confirmation dialog owns the keyboard
+      if (pendingSeek != null || pendingGuide != null || confirmExit != null) return; // the confirmation dialog owns the keyboard
       const t = e.target;
       if (t instanceof HTMLInputElement) return; // sliders handle their own arrows
       if (t instanceof HTMLButtonElement && (e.key === " " || e.key === "Enter")) return;
@@ -593,7 +636,7 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
             <Button variant="ghost" onClick={fullscreen}>
               Tela cheia (F)
             </Button>
-            <Button variant="ghost" onClick={back}>
+            <Button variant="ghost" onClick={requestExit}>
               Sair (Esc)
             </Button>
           </div>
@@ -608,9 +651,10 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
             {state.status === "ready" && remote && <LoadingState label="Começando…" />}
             {state.status === "ready" && !remote && (
               <>
+                {refShortcut}
                 {leakPending && leakShortcut}
                 <Button variant="primary" size="lg" autoFocus onClick={start}>
-                  {leakPending ? "Começar como treino" : "Começar"}
+                  {leakPending || refShortcut ? "Começar como treino" : "Começar"}
                 </Button>
               </>
             )}
@@ -652,6 +696,18 @@ export function Stage({ song, settings, round, remote }: { song: Song; settings:
           </Button>
           <Button variant="primary" onClick={confirmGuide}>
             Ligar e virar treino
+          </Button>
+        </div>
+      </Dialog>
+
+      <Dialog open={confirmExit != null} onClose={keepSinging} title="Sair sem salvar?">
+        <p className="mb-6 text-muted">Se sair agora, esta apresentação é descartada: não fica nota nem histórico.</p>
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={keepSinging}>
+            Continuar cantando
+          </Button>
+          <Button variant="danger" onClick={leave}>
+            Sair sem salvar
           </Button>
         </div>
       </Dialog>

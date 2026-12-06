@@ -1,0 +1,78 @@
+// T-022-05 (SPEC-022): UX polish from the first-use review (docs/testing/ux-review-v0.4.md), P1 items, against the
+// test-only fake. Keyboard focus and axe here; the logic is in the Vitest suites. Invented titles (Law 19).
+import { expect, test, type Page } from "@playwright/test";
+import { expectAccessible } from "./axe";
+import { installFakeBackend } from "./fake-backend";
+import { competitiveSettings, fullSpec, nav, settings, songs } from "./fixtures";
+import { mockTauri, useSyntheticVideo } from "./tauri-mock";
+
+async function open(page: Page, spec = fullSpec({ get_settings: { ok: competitiveSettings } })) {
+  await installFakeBackend(page, [80]);
+  const tracker = await mockTauri(page, spec);
+  await page.goto("/");
+  return tracker;
+}
+
+test("UX-01: a Preparação tem três passos em ordem, e cada um diz o que falta", async ({ page }) => {
+  const unchecked = songs.filter((s) => s.referenceStatus !== "validated");
+  const { pageErrors } = await open(
+    page,
+    fullSpec({ list_songs: { ok: unchecked }, get_settings: { ok: { ...settings("C:/Karaoke"), noiseFloorDbfs: -60, leakCheck: null } } }),
+  );
+  const steps = page.getByRole("region", { name: "Preparação" }).getByRole("listitem");
+  await expect(steps.getByRole("heading")).toHaveText(["Biblioteca (pronto)", "Uma música com referência (pendente)", "Microfone (pendente)"]);
+  await expect(steps.nth(1)).toContainText("Escolha uma música na biblioteca e prepare a referência dela.");
+  await expect(steps.nth(2)).toContainText("Falta o teste de vazamento, obrigatório para valer ranking.");
+  await expectAccessible(page, "Início → Preparação em três passos");
+  await steps.nth(2).getByRole("button", { name: "Fazer o teste" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Microfone" })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("UX-02/UX-03: aviso de 'sem referência' antes de começar; Esc no meio pergunta, com 'Continuar cantando' em foco", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { pageErrors } = await open(page);
+  await useSyntheticVideo(page, 20_000);
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Detalhes de Canção da Manhã" }).click(); // no reference
+  await page.getByRole("button", { name: "Cantar", exact: true }).click();
+  await expect(page.getByText("Esta música ainda não tem referência: você canta, mas não ganha nota.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preparar referência" })).toBeVisible();
+  const start = page.getByRole("button", { name: "Começar como treino" });
+  await expect(start).toBeFocused();
+  await expectAccessible(page, "Começar sem referência");
+  await start.click();
+  await expect(page.getByRole("button", { name: /Pausar/ })).toBeVisible({ timeout: 10_000 });
+
+  await page.keyboard.press("Escape");
+  const dialog = page.getByRole("dialog", { name: "Sair sem salvar?" });
+  await expect(dialog.getByRole("button", { name: "Continuar cantando" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Biblioteca" })).toHaveCount(0); // still singing
+  await expectAccessible(page, "Sair sem salvar?");
+  await page.keyboard.press("Escape"); // Esc on the dialog = keep singing
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /Pausar/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Sair sem salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Canção da Manhã" })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("UX-04/UX-06: referência vazia com três escolhas (a automática primeiro); sem modelo, o cartão explica no lugar", async ({ page }) => {
+  const { pageErrors } = await open(page);
+  await nav(page, "Biblioteca");
+  await page.getByRole("button", { name: "Referência de Canção da Manhã" }).click();
+  await expect(page.getByRole("heading", { name: "Sem referência" })).toBeVisible();
+  await page.keyboard.press("Tab"); // the first stop is the recommended way, not "Cantar"
+  await expect(page.getByRole("button", { name: "Instalar o modelo" })).toBeFocused();
+  await expect(page.getByText(/^Para gerar, o app precisa de um modelo de separação de voz \(([\d,.]+ MB, )?uma vez só\)\.$/)).toBeVisible();
+  await expect(page.getByText(/mon-melody/)).toHaveCount(0);
+  await expectAccessible(page, "Referência vazia: três escolhas");
+  await page.getByRole("button", { name: "Instalar o modelo" }).click();
+  const card = page.getByRole("heading", { level: 2, name: "Referência automática" }).locator("..");
+  await expect(card.getByText(/^[1-4]\. /)).toHaveCount(4);
+  await expect(card.getByText(/SHA-256/)).toBeHidden(); // inside "Detalhes técnicos"
+  await expect(card.getByText("Marque o aceite no passo 3 para escolher o arquivo.")).toBeVisible();
+  await expectAccessible(page, "Ajustes → Referência automática em passos");
+  expect(pageErrors).toEqual([]);
+});

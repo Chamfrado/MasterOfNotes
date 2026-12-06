@@ -62,10 +62,14 @@ test("fluxo completo: Cantar no notebook toca na TV; pausar, continuar, encerrar
   await bar.getByRole("button", { name: "Continuar" }).click();
   await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible();
 
-  await bar.getByRole("button", { name: "Encerrar" }).click();
+  // UX-03: the label says what happens. A11Y-402: by keyboard, the focus stays on the bar when the button goes away…
+  await bar.getByRole("button", { name: "Terminar e ver a nota" }).focus();
+  await main.keyboard.press("Enter");
   await expect(tv.getByLabel(/^77 pontos/)).toBeVisible({ timeout: 10_000 });
   await expect(bar.getByText(/Resultado/)).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Sair" })).toBeFocused();
   await expect(bar).toHaveCount(0, { timeout: 15_000 }); // 10 s of result, then between songs
+  await expect(main.locator("main")).toBeFocused(); // …and goes to the page when the bar is gone, never <body>
   await expect(tv.getByText("Adicione músicas pelo notebook ou pelo celular.")).toBeVisible();
   expect(pageErrors()).toEqual([]);
 });
@@ -80,11 +84,42 @@ test("bloqueios: com a TV cantando, o teste de vazamento fica desativado com o m
   await expect(main.getByText("A TV está cantando agora: espere a música acabar ou encerre pela barra da TV.").first()).toBeVisible();
   await expect(main.getByRole("button", { name: /Fazer teste|Testar de novo/ })).toBeDisabled();
 
-  await bar.getByRole("button", { name: "Sair" }).click();
+  // UX-03: mid-song, "Sair (sem nota)" pauses and asks, with the safe answer focused.
+  await bar.getByRole("button", { name: "Sair (sem nota)" }).click();
+  const dialog = main.getByRole("dialog", { name: "Sair sem salvar?" });
+  await expect(dialog.getByRole("button", { name: "Continuar cantando" })).toBeFocused();
+  await expect(bar.getByRole("button", { name: "Continuar", exact: true })).toBeVisible(); // paused meanwhile
+  await expectAccessible(main, "Sair sem salvar? (barra da TV)");
+  await dialog.getByRole("button", { name: "Sair sem salvar" }).click();
   await expect(bar).toHaveCount(0);
+  await expect(main.locator("main")).toBeFocused(); // A11Y-402
   await expect(tv.getByRole("heading", { name: "Entre músicas" })).toBeAttached();
   expect((await ipcCalls(tv, "abort_performance")).length).toBeGreaterThan(0);
   expect((await ipcCalls(tv, "finish_performance")).length).toBe(0);
+  expect(pageErrors()).toEqual([]);
+});
+
+test("A11Y-401: com a barra aberta, nenhum foco do Tab fica escondido atrás dela (12 músicas)", async ({ context }) => {
+  test.setTimeout(60_000);
+  const many = Array.from({ length: 12 }, (_, i) => song(`m${i}`, `Música de Teste ${i + 1}`, null));
+  const { main, pageErrors } = await twoWindows(context, [70], 20_000, { list_songs: { ok: [...songs, ...many] } });
+  await singOnTv(main, "Pôr do Sol em Óculos");
+  const bar = main.getByRole("region", { name: "Controle da TV" });
+  await expect(bar.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
+  await nav(main, "Biblioteca");
+  const hidden: string[] = [];
+  for (let i = 0; i < 120; i++) {
+    await main.keyboard.press("Tab");
+    const f = await main.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      const barEl = document.querySelector('[aria-label="Controle da TV"]')!;
+      const r = el.getBoundingClientRect();
+      return { name: el.getAttribute("aria-label") ?? el.textContent?.trim() ?? el.tagName, inBar: barEl.contains(el), bottom: r.bottom, barTop: barEl.getBoundingClientRect().top };
+    });
+    if (f.inBar) break;
+    if (f.bottom > f.barTop + 1) hidden.push(`${f.name} (${Math.round(f.bottom - f.barTop)} px)`);
+  }
+  expect(hidden).toEqual([]);
   expect(pageErrors()).toEqual([]);
 });
 

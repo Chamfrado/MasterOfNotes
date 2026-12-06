@@ -41,6 +41,7 @@ const song: ipc.Song = {
 const passedCheck = { deviceId: null, videoVolume: 1, passed: true, atMs: 0 };
 const settings = { videoVolume: 0.8, feedbackOverlay: "full", inputDeviceId: null, leakCheck: passedCheck } as ipc.AppSettings;
 const navigate = vi.fn();
+const back = vi.fn();
 
 // jsdom has no media pipeline: emulate play/pause state + events, and the frame callback.
 beforeEach(() => {
@@ -68,7 +69,7 @@ afterEach(() => vi.useRealTimers());
 
 async function renderToPlaying() {
   const { container, unmount } = render(
-    <NavContext.Provider value={{ route: { name: "player", songId: "s1" }, navigate, replace, back: vi.fn() }}>
+    <NavContext.Provider value={{ route: { name: "player", songId: "s1" }, navigate, replace, back }}>
       <ToastProvider>
         <Player songId="s1" />
       </ToastProvider>
@@ -120,6 +121,7 @@ describe("Player", () => {
 
   it("stops the run and explains when the mic fails mid-song", async () => {
     const video = await renderToPlaying();
+    await vi.waitFor(() => expect(ipc.onAudioError).toHaveBeenCalled()); // registered by an effect
     const onError = vi.mocked(ipc.onAudioError).mock.calls[0][0];
     act(() => onError({ code: "audio_device", message: "Problema com o microfone: desconectado." }));
     expect(screen.getByText("A partida foi interrompida. Problema com o microfone: desconectado.")).toHaveAttribute("role", "alert");
@@ -267,6 +269,56 @@ describe("Player", () => {
     fireEvent.error(container.querySelector("video")!);
     expect(screen.getByText(/H\.264 e áudio AAC/)).toBeInTheDocument();
     expect(ipc.updateSong).toHaveBeenCalledWith("s1", { playable: "no" });
+  });
+
+  it("UX-02: a song without a reference says so before starting, offers 'Preparar referência', and starts as training", async () => {
+    vi.mocked(ipc.listSongs).mockResolvedValue([{ ...song, referenceStatus: "none" }]);
+    const { container, unmount } = render(
+      <NavContext.Provider value={{ route: { name: "player", songId: "s1" }, navigate, replace, back }}>
+        <ToastProvider>
+          <Player songId="s1" />
+        </ToastProvider>
+      </NavContext.Provider>,
+    );
+    await screen.findByText("Carregando vídeo…");
+    fireEvent.loadedMetadata(container.querySelector("video")!);
+    expect(await screen.findByText("Esta música ainda não tem referência: você canta, mas não ganha nota.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Começar como treino" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Preparar referência" }));
+    expect(navigate).toHaveBeenCalledWith({ name: "reference", songId: "s1" });
+    unmount();
+
+    vi.mocked(ipc.listSongs).mockResolvedValue([{ ...song, referenceStatus: "experimental" }]);
+    const second = render(
+      <NavContext.Provider value={{ route: { name: "player", songId: "s1" }, navigate, replace, back }}>
+        <ToastProvider>
+          <Player songId="s1" />
+        </ToastProvider>
+      </NavContext.Provider>,
+    );
+    await screen.findByText("Carregando vídeo…");
+    fireEvent.loadedMetadata(second.container.querySelector("video")!);
+    expect(await screen.findByText("A referência ainda não foi conferida: esta vez é treino.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Conferir referência" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Começar como treino" })).toBeInTheDocument();
+  });
+
+  it("UX-03: Esc or Sair mid-song pauses and asks; 'Continuar cantando' resumes, 'Sair sem salvar' leaves", async () => {
+    const video = await renderToPlaying();
+    const esc = fireEvent.keyDown(window, { key: "Escape" });
+    expect(esc).toBe(false); // prevented: App's Esc = back does not run
+    const dialog = screen.getByRole("dialog", { name: "Sair sem salvar?" });
+    expect(dialog).toHaveTextContent("esta apresentação é descartada");
+    expect(video.paused).toBe(true);
+    expect(back).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar cantando" }));
+    expect(video.paused).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Sair sem salvar?" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair (Esc)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sair sem salvar" }));
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(video.paused).toBe(true); // the closing dialog does not resume on the way out
   });
 
   it("aborts an open performance when leaving", async () => {

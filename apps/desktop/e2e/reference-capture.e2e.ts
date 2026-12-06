@@ -50,9 +50,9 @@ test("gravar cantando: música sem referência → 3-2-1 → gravando → Parar 
 
   await expect(page.getByText("Notas gravadas. Confira o alinhamento e valide.")).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
-  for (const badge of ["Referência experimental", "Cantada", "Revisão 1", "5 notas"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  for (const badge of ["Referência a conferir", "Cantada", "5 notas"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Gravar de novo" })).toBeVisible(); // header: the active one is sung
-  await expect(page.getByRole("slider", { name: "Offset das notas" })).toHaveValue("0");
+  await expect(page.getByRole("slider", { name: "Atraso das notas" })).toHaveValue("0");
 
   await page.getByRole("button", { name: "Validar alinhamento" }).click();
   await expect(page.getByText("Referência validada", { exact: true })).toBeVisible();
@@ -116,12 +116,12 @@ test("gravar cantando sobre uma referência existente: aviso de histórico, a ca
   await useSyntheticVideo(page, 3000);
 
   await openReference(page, "Pôr do Sol em Óculos");
-  for (const badge of ["Referência validada", "JSON", "Revisão 2"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  for (const badge of ["Referência validada", "JSON"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Gravar cantando" }).click();
-  await expect(panel(page).getByText("A referência atual fica no histórico; a nova nasce experimental.")).toBeVisible();
+  await expect(panel(page).getByText("A referência atual fica no histórico; a nova nasce “a conferir”.")).toBeVisible();
   await record(page);
   await panel(page).getByRole("button", { name: "Parar", exact: true }).click();
-  for (const badge of ["Referência experimental", "Cantada", "Revisão 1"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
+  for (const badge of ["Referência a conferir", "Cantada"]) await expect(page.getByText(badge, { exact: true })).toBeVisible();
 
   // Reopen the app: the sung one is the active reference; the imported one stays in the history, inactive.
   await page.reload();

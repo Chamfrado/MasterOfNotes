@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe("trainingAction (derived from state, not from the reason text)", () => {
   it("points to the fix", () => {
-    expect(trainingAction({ id: "s", referenceStatus: "none" }, settings(passed))).toMatchObject({ label: "Importar referência", to: { name: "reference", songId: "s" } });
+    expect(trainingAction({ id: "s", referenceStatus: "none" }, settings(passed))).toMatchObject({ label: "Preparar referência", to: { name: "reference", songId: "s" } });
     expect(trainingAction({ id: "s", referenceStatus: "experimental" }, settings(passed))).toMatchObject({ label: "Abrir referência" });
     expect(trainingAction({ id: "s", referenceStatus: "validated" }, settings(null))).toMatchObject({ label: "Fazer teste de vazamento", to: { name: "mic" } });
     expect(trainingAction({ id: "s", referenceStatus: "validated" }, settings(passed))).toBeNull(); // seek / dropouts / too short
@@ -76,7 +76,7 @@ describe("Result", () => {
       songRecord: null,
     });
     expect(screen.getByText("Esta música não tem referência melódica.")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Importar referência" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Preparar referência" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Métricas exploratórias.*fora do ranking/ })).toBeInTheDocument();
     expect(screen.getByText("62%")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
