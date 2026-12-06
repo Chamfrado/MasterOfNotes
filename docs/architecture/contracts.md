@@ -79,7 +79,8 @@ Tipos públicos com `Serialize` em camelCase.
 ### 2.2 `scoring-engine` (Agente 2)
 
 ```rust
-pub const ALGORITHM_VERSION: u32 = 5;          // bump a cada mudança que altere notas (v5 desde a 0.1.1)
+pub const ALGORITHM_VERSION: u32 = 6;          // bump a cada mudança que altere notas (v6 desde a 0.4.1: SPEC-006 "Algoritmo v6")
+pub const SYNC_TOLERANCE_MS: f64 = 40.0;       // Scorer::finish busca o melhor deslocamento do bloco em ±este valor (âncora da execução)
 pub const REFERENCE_FORMAT_VERSION: u32 = 1;
 
 pub struct Note { pub start_ms: u32, pub dur_ms: u32, pub midi: f32, pub lyric: Option<String> }
@@ -185,13 +186,13 @@ pub fn transcribe(vocals: &[f32], sample_rate: u32) -> Vec<Note>;
 pub struct AlignResult { pub offset_ms: i32, pub confidence: f32 /* 0..1 */ }
 /// Busca exaustiva de defasagem (±15 s) em croma entre as notas (sintetizadas) e a mistura; offset a somar ao atual. Com confiança < 0,5 devolve offset 0 (manter o atual): sem melodia no áudio o pico é arbitrário (evidence/offset-alignment.md). A UI não mostra prévia nem "Aplicar" nesse caso.
 pub fn align_offset_ms(notes: &[Note], mix: &[f32], sample_rate: u32) -> AlignResult;
-pub enum AnalysisError { Model(String), Input(String) /* ex.: taxa ≠ 44,1 kHz */, Cancelled }  // Display pt-BR; Model/Input → AppError analysis_failed
+pub enum AnalysisError { Runtime(String) /* ONNX Runtime ausente */, Model(String) /* modelo não abre, desconhecido ou formato inesperado */, Inference(String) /* falha ao rodar */, Input(String) /* ex.: taxa ≠ 44,1 kHz */, Cancelled }  // Display pt-BR só para o log
 ```
 
 Settings: `separationModel: { id, name, acceptedMs } | null` (somente leitura via `update_settings`; muda pelos commands de modelo). Modelo em `app_data_dir/models/<id>.onnx`.
 Áudio do vídeo: decodificado na WebView (`decodeAudioData` + `OfflineAudioContext` → mono 44,1 kHz) e enviado como bytes f32 little-endian por IPC **raw** (`upload_song_audio`, cabeçalho `song-id`); o Rust guarda **um** item em memória (token) e **nunca** grava áudio em disco, com uma exceção desde a v0.4.0: a **voz separada da música** vira a voz guia (§2.11, ADR-0008). O áudio do microfone nunca é gravado.
 Referência gerada: `source = 'extracted'`, `status = 'experimental'`, ativa (a anterior vai para o histórico), como no import.
-**Erros (AppError.code) da SPEC-012:** `terms_not_accepted`, `model_unknown` (SHA-256 fora da lista), `model_not_installed`, `audio_invalid` (bytes vazios, não múltiplos de 4 ou > 20 min), `audio_token_invalid` (token velho ou de outra música), `busy` (já há uma geração), **`cancelled`** (o usuário cancelou: a promessa de `generate_reference` **rejeita** com esse código, sem salvar nada), `not_found` (inclui alinhar com uma referência inexistente), `analysis_failed` (AnalysisError::Model/Input: modelo ou runtime ONNX indisponível ou com falha; mensagem pt-BR do crate). "Sem voz" **não** é erro: é `AutoReferenceOutcome { reference: null, reason }`.
+**Erros (AppError.code) da SPEC-012:** `terms_not_accepted`, `model_unknown` (SHA-256 fora da lista), `model_not_installed`, `audio_invalid` (bytes vazios, não múltiplos de 4 ou > 20 min), `audio_token_invalid` (token velho ou de outra música), `busy` (já há uma geração), **`cancelled`** (o usuário cancelou: a promessa de `generate_reference` **rejeita** com esse código, sem salvar nada), `not_found` (inclui alinhar com uma referência inexistente), `analysis_failed` (Runtime/Model/Inference/Input: texto do app por variante, com a saída; o detalhe vai só para o log, T-022-14). "Sem voz" **não** é erro: é `AutoReferenceOutcome { reference: null, reason }`.
 
 **Adições v0.2.0 (SPEC-016, Agente 2):**
 ```rust
@@ -409,6 +410,7 @@ CREATE INDEX perf_leaderboard ON performances(song_id, reference_id, reference_r
 ## 4. IPC (Tauri commands e eventos)
 
 Fonte de verdade: [`apps/desktop/src/lib/ipc.ts`](../../apps/desktop/src/lib/ipc.ts). Todos os comandos retornam `Result<T, AppError>` em Rust; `AppError` serializa como `{ code: string, message: string }`, mensagem em pt-BR pronta para o usuário.
+- Regra das mensagens (T-022-14): o erro técnico vai para o log; a tela recebe o texto do app e o que fazer. Códigos comuns: `disk_full` (SQLite `DiskFull` ou `StorageFull`: "O disco está cheio…"), `db_corrupt` (o banco não abre; nada é apagado e a mensagem aponta a cópia `bak-vN`), `song_file_missing` (`update_song` não marca "incompatível" um arquivo que sumiu, ex.: disco externo), `io`, `database`, `internal`. `app_data_dir()` falhou → `error::data_dir_err` (um texto só).
 
 Regras:
 - Nome do comando Rust = nome snake_case da função em `ipc.ts`.
@@ -426,7 +428,7 @@ Regras:
   - `sync_performance`, `finish_performance` e `abort_performance` de outra janela → `no_performance`, e nada muda.
   - A mesma janela continua substituindo a própria execução esquecida.
   - A TV destruída aborta só a execução (e a análise da letra) da TV: `live::abort_owned_by(app, "tv")`.
-- Janela `tv` (`tv.html`): capability `capabilities/tv.json` só com `core:event:default` + `core:window:allow-set-fullscreen`. Os comandos do app são globais.
+- ACL por janela (T-022-03): o `build.rs` lê o `generate_handler!` e gera o conjunto de permissões da janela `main`; um command novo entra nela sozinho. A janela `tv` (`tv.html`, `capabilities/tv.json`) só tem `core:event:default`, `core:window:allow-set-fullscreen` e os `allow-<command>` que a TV usa: se a TV precisar de um command novo, acrescente `allow-<nome>` lá. Ajustes que a TV pode gravar ficam em `TV_SETTINGS` (`tv_window.rs`); o resto volta `invalid_setting`.
 
 ## 5. API HTTP da rede local (SPEC-017, ADR-0006) — `lan.rs` (Agente 4) ↔ `mobile.html` (Agente 3)
 

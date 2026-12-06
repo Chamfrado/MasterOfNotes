@@ -452,9 +452,11 @@ pub fn wake(app: &AppHandle) {
 
 // ---------- worker (one job at a time, background thread) ----------
 
-const MSG_NO_MODEL: &str = "Instale o modelo de separação em Ajustes para preparar a referência.";
+const MSG_NO_MODEL: &str =
+    "Instale o modelo de separação em Ajustes → Referência automática para preparar a referência.";
 const MSG_NEEDS_ORIGINAL: &str =
     "Este vídeo é de karaokê (sem voz). Escolha o videoclipe oficial para gerar a referência.";
+const MSG_ONLY_INSTRUMENTAL: &str = "A voz deste vídeo não rendeu uma referência, e a biblioteca guarda só o instrumental. Escolha o videoclipe oficial para gerar a referência, ou use Gravar cantando.";
 const MSG_MISMATCH: &str = "O karaokê parece estar em outro tom ou andamento que o clipe. Escolha outro clipe ou use Gravar cantando.";
 const MSG_CLIP_NO_VOICE: &str =
     "Não encontramos uma voz clara no clipe escolhido. Escolha outro clipe ou use Gravar cantando.";
@@ -474,7 +476,7 @@ fn downloads_dir(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("downloads"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// R2: jobs cut by closing the app go back to waiting; every temporary is deleted.
@@ -632,13 +634,11 @@ impl Ctx<'_> {
         meta: &VideoMeta,
         source_url: &str,
     ) -> AppResult<Song> {
-        let mut conn = lock(self.db);
-        let song = youtube::add_to_library(&mut conn, root, file, meta, source_url)?;
-        conn.execute(
+        let song = youtube::add_to_library(self.db, root, file, meta, source_url)?;
+        lock(self.db).execute(
             "UPDATE song_jobs SET song_id = ?2, title = ?3, updated_ms = ?4 WHERE id = ?1",
             (self.id, &song.id, &meta.title, now_ms()),
         )?;
-        drop(conn);
         let change = LibraryChange {
             added: vec![song.id.clone()],
             ..Default::default()
@@ -763,12 +763,34 @@ fn has_validated_reference(conn: &Connection, song_id: &str) -> AppResult<bool> 
     )?)
 }
 
+/// A song already in the library keeps its reference on a re-run (resume, retry) when it was
+/// validated (QA M2) or, with no clip to align, when it has one at all: the job was cut after
+/// storing it (lyrics, guide), and the file of a song that had a voice is its instrumental,
+/// which separated again gives "karaokê (sem voz)" or a junk guide.
+fn reference_kept(conn: &Connection, song_id: &str, with_clip: bool) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM melody_references
+         WHERE song_id = ?1 AND active = 1 AND (status = 'validated' OR NOT ?2))",
+        (song_id, with_clip),
+        |r| r.get(0),
+    )?)
+}
+
 fn mono(left: &[f32], right: &[f32]) -> Vec<f32> {
     left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
 }
 
 /// Final status + message of a job.
 type Outcome = (JobStatus, Option<String>);
+
+/// A song with a guide vocal had its voice separated from its own video: its library file is
+/// the instrumental (the voice path). Without a clip, separating it again only gives "karaokê
+/// (sem voz)", so the job asks for the clip. ponytail: the guide is the only trace of that
+/// path; a deleted guide falls back to separating the file.
+fn only_instrumental(song: &Song, with_clip: bool) -> Option<Outcome> {
+    (song.guide_offset_ms.is_some() && !with_clip)
+        .then(|| done(JobStatus::NeedsOriginal, Some(MSG_ONLY_INSTRUMENTAL)))
+}
 
 fn done(status: JobStatus, message: Option<&str>) -> Outcome {
     (status, message.map(str::to_owned))
@@ -918,16 +940,11 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
         let song = library::get_song(&lock(ctx.db), id).ok()?;
         (song.available && Path::new(&song.path).is_file()).then_some(song)
     });
-    if let Some(song) = &song {
-        let validated = has_validated_reference(&lock(ctx.db), &song.id)?;
-        if validated {
-            log::info!(
-                "job {}: song {} keeps its validated reference",
-                job.id,
-                song.id
-            );
-            return Ok(done(JobStatus::Ready, None));
-        }
+    if let Some(song) = &song
+        && reference_kept(&lock(ctx.db), &song.id, job.original_url.is_some())?
+    {
+        log::info!("job {}: song {} keeps its reference", job.id, song.id);
+        return Ok(done(JobStatus::Ready, None));
     }
 
     let (song, karaoke) = match (song, model.as_ref()) {
@@ -948,6 +965,9 @@ fn prepare_job(ctx: &Ctx, job: &SongJob, tmp: &Path) -> AppResult<Outcome> {
         }
         // A song already in the library (karaoke waiting for its clip, or a retry).
         (Some(song), Some((model_path, model))) => {
+            if let Some(outcome) = only_instrumental(&song, job.original_url.is_some()) {
+                return Ok(outcome);
+            }
             ctx.status(JobStatus::Preparing, Some(JobStage::Decode), None)?;
             let (l, r) = tools::decode_stereo_44k(&tools, Path::new(&song.path), cancel)?;
             if job.original_url.is_none() {
@@ -1521,6 +1541,56 @@ mod tests {
         reference("experimental", true); // the validated one is now inactive
         assert!(!has_validated_reference(&conn, "s1").unwrap());
         assert!(!has_validated_reference(&conn, "other").unwrap());
+    }
+
+    #[test]
+    fn retry_of_an_instrumental_asks_for_the_clip() {
+        let (_d, conn) = db();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        let song = || library::get_song(&conn, "s1").unwrap();
+        // Kept as is (no model then, or a karaoke video): its file is prepared.
+        assert_eq!(only_instrumental(&song(), false), None);
+        // The voice path saved a guide and kept the instrumental: no new separation.
+        conn.execute("UPDATE songs SET guide_offset_ms = 0", [])
+            .unwrap();
+        assert_eq!(
+            only_instrumental(&song(), false),
+            Some(done(JobStatus::NeedsOriginal, Some(MSG_ONLY_INSTRUMENTAL)))
+        );
+        // With a clip, the instrumental is the karaoke track to align: prepared.
+        assert_eq!(only_instrumental(&song(), true), None);
+    }
+
+    #[test]
+    fn rerun_without_a_clip_keeps_any_reference() {
+        let (_d, conn) = db();
+        conn.execute(
+            "INSERT INTO songs (id, path, file_name, title, extension, size_bytes, modified_ms, added_ms, updated_ms)
+             VALUES ('s1', 'C:/x.mp4', 'x.mp4', 'x', 'mp4', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        // No reference yet (kept as is earlier, without a model): prepared on the re-run.
+        assert!(!reference_kept(&conn, "s1", false).unwrap());
+        assert!(!reference_kept(&conn, "s1", true).unwrap());
+        conn.execute(
+            "INSERT INTO melody_references (song_id, source, format_version, status, notes_json, active, created_ms, updated_ms)
+             VALUES ('s1', 'extracted', 1, 'experimental', '[]', 1, 0, 0)",
+            [],
+        )
+        .unwrap();
+        // Cut during the lyrics after the reference was stored: kept, not separated again.
+        assert!(reference_kept(&conn, "s1", false).unwrap());
+        // A clip chosen for alignment replaces an experimental reference.
+        assert!(!reference_kept(&conn, "s1", true).unwrap());
+        conn.execute("UPDATE melody_references SET status = 'validated'", [])
+            .unwrap();
+        assert!(reference_kept(&conn, "s1", true).unwrap());
     }
 
     fn notes(n: u32) -> Vec<Note> {

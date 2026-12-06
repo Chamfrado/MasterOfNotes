@@ -14,8 +14,8 @@
 
 use audio_engine::{CaptureConfig, analyze_buffer, window_len};
 use scoring_engine::{
-    ALGORITHM_VERSION, Difficulty, MelodyReference, Note, ScoreResult, Scorer, VoiceFrame,
-    segment_notes,
+    ALGORITHM_VERSION, Difficulty, MelodyReference, Note, SYNC_TOLERANCE_MS, ScoreResult, Scorer,
+    VoiceFrame, segment_notes,
 };
 use std::f64::consts::TAU;
 
@@ -317,8 +317,10 @@ fn white_noise_scores_at_most_5() {
 
 #[test]
 fn delay_of_200ms_costs_rhythm_not_pitch() {
+    // v6: a delay held through the whole run is forgiven up to the sync tolerance
+    // (40 ms, the anchor's error); the target is for 200 ms beyond it.
     let s = regression_song();
-    let r = sing(&s, |t| at(&s, t - 200.0));
+    let r = sing(&s, |t| at(&s, t - 200.0 - SYNC_TOLERANCE_MS));
     report("Atraso de 200 ms", &r);
     assert!((0.3..=0.6).contains(&r.rhythm), "{r:?}");
     assert!(r.pitch >= 0.7, "{r:?}");
@@ -431,9 +433,10 @@ fn a3_early_and_late_cost_the_same_rhythm() {
         .enumerate()
         .map(|(i, &m)| (500.0 + i as f64 * 1400.0, 1000.0, m))
         .collect();
+    // v6: shifts beyond the 40 ms sync tolerance (the run-wide offset it forgives).
     for shift in [100.0, 200.0, 300.0] {
-        let late = sing(&s, |t| at(&s, t - shift));
-        let early = sing(&s, |t| at(&s, t + shift));
+        let late = sing(&s, |t| at(&s, t - shift - SYNC_TOLERANCE_MS));
+        let early = sing(&s, |t| at(&s, t + shift + SYNC_TOLERANCE_MS));
         report(&format!("A3 atrasado {shift} ms"), &late);
         report(&format!("A3 adiantado {shift} ms"), &early);
         assert!(
@@ -444,21 +447,23 @@ fn a3_early_and_late_cost_the_same_rhythm() {
     // Entering early and holding to the end no longer escapes the rhythm penalty.
     let hold = sing(&s, |t| {
         s.iter()
-            .find(|&&(st, d, _)| t >= st - 190.0 && t < st + d)
+            .find(|&&(st, d, _)| t >= st - 190.0 - SYNC_TOLERANCE_MS && t < st + d)
             .map(|n| n.2)
     });
     report("A3 entra 190 ms antes e segura", &hold);
     assert!(hold.rhythm <= 0.6, "{hold:?}");
 }
 
+/// A4 as revised by T-022-18 (was "+90 c ≤ 40"): a constant semitone is charged
+/// by pitch, not by rhythm and sustain too, and lands at 45–55 on Normal.
 #[test]
-fn a4_plus_90_cents_scores_at_most_40() {
+fn a4_constant_semitone_scores_45_to_55() {
     let s = regression_song();
     for c in [50.0, 75.0, 90.0, 100.0, 125.0] {
         let r = sing(&s, |t| at(&s, t).map(|m| m + c / 100.0));
         report(&format!("A4 +{c} cents constante"), &r);
-        if c == 90.0 {
-            assert!(r.score <= 40.0, "{r:?}");
+        if c == 100.0 {
+            assert!((45.0..=55.0).contains(&r.score), "{r:?}");
         }
     }
 }
@@ -736,9 +741,10 @@ fn n4_short_tied_notes_tolerate_latency_error() {
 fn a3_short_rests_do_not_cap_the_early_penalty() {
     // The regression song has 200 ms rests: shifting ±300 ms must cost the same.
     let s = regression_song();
+    // v6: shifts beyond the 40 ms sync tolerance (the run-wide offset it forgives).
     for shift in [150.0, 200.0, 300.0] {
-        let late = sing(&s, |t| at(&s, t - shift));
-        let early = sing(&s, |t| at(&s, t + shift));
+        let late = sing(&s, |t| at(&s, t - shift - SYNC_TOLERANCE_MS));
+        let early = sing(&s, |t| at(&s, t + shift + SYNC_TOLERANCE_MS));
         report(&format!("A3 pausas de 200 ms, atrasado {shift} ms"), &late);
         report(
             &format!("A3 pausas de 200 ms, adiantado {shift} ms"),
@@ -759,7 +765,7 @@ fn a3_short_rests_do_not_cap_the_early_penalty() {
                 .map(|n| n.2)
         })
     };
-    let (e190, e400) = (enter(190.0), enter(400.0));
+    let (e190, e400) = (enter(190.0 + SYNC_TOLERANCE_MS), enter(400.0));
     report("A3 pausas de 200 ms, entra 190 ms antes e segura", &e190);
     report(
         "A3 pausas de 200 ms, entra 400 ms antes (corta a anterior)",
@@ -773,8 +779,8 @@ fn a3_short_rests_do_not_cap_the_early_penalty() {
         .enumerate()
         .map(|(i, &m)| (500.0 + i as f64 * 1100.0, 1000.0, m))
         .collect();
-    let late = sing(&short, |t| at(&short, t - 200.0));
-    let early = sing(&short, |t| at(&short, t + 200.0));
+    let late = sing(&short, |t| at(&short, t - 200.0 - SYNC_TOLERANCE_MS));
+    let early = sing(&short, |t| at(&short, t + 200.0 + SYNC_TOLERANCE_MS));
     report("A3 pausas de 100 ms, atrasado 200 ms", &late);
     report("A3 pausas de 100 ms, adiantado 200 ms", &early);
     assert!(
@@ -803,13 +809,13 @@ fn a4_constant_detune_on_the_regression_song() {
             .map(|c| curve[c - 10] - curve[c])
             .fold(0f32, f32::max);
         eprintln!(
-            "A4 {d:?}: maior queda em 10 cents = {max_jump:.1}; +90 = {}",
-            curve[90]
+            "A4 {d:?}: maior queda em 10 cents = {max_jump:.1}; +100 = {}",
+            curve[100]
         );
         assert!(curve.windows(2).all(|w| w[1] <= w[0]), "{d:?} not monotone");
         assert!(max_jump <= 10.0, "{d:?}: {max_jump}");
         if d == Difficulty::Normal {
-            assert!(curve[90] <= 40.0, "+90 = {}", curve[90]);
+            assert!((45.0..=55.0).contains(&curve[100]), "+100 = {}", curve[100]);
         }
     }
 }
@@ -1239,7 +1245,7 @@ fn golden_cases() -> Vec<(&'static str, ScoreResult)> {
     ]
 }
 
-/// Exact expected results for ALGORITHM_VERSION 5. Regenerate only together
+/// Exact expected results for ALGORITHM_VERSION 6. Regenerate only together
 /// with a version bump: run with `-- --nocapture golden` and paste.
 fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
     let r = |score, pitch, rhythm, sustain, coverage, notes_hit, notes_total| ScoreResult {
@@ -1250,45 +1256,43 @@ fn golden_expected() -> Vec<(&'static str, ScoreResult)> {
         coverage,
         notes_total,
         notes_hit,
-        algorithm_version: 5,
+        algorithm_version: 6,
         ..Default::default()
     };
     vec![
         ("perfect", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
         (
             "plus_75_cents",
-            r(51.7, 0.6424838, 0.28496748, 0.28496748, 1.0, 10, 10),
+            r(66.8, 0.6424838, 0.71413606, 0.71413606, 1.0, 10, 10),
         ),
-        (
-            "delay_200",
-            r(73.1, 0.80178905, 0.44848484, 0.804, 1.0, 10, 10),
-        ),
+        ("delay_200", r(79.8, 0.84, 0.630303, 0.84, 1.0, 10, 10)),
         ("vibrato", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
-        ("siren", r(0.1, 0.0014386226, 0.0, 0.0, 0.0, 0, 10)),
+        ("siren", r(0.1, 0.0016104971, 0.0, 0.0, 0.0, 0, 10)),
         ("tied_repeated", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
         ("human_voice", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
         (
             "human_vibrato_75",
-            r(99.9, 0.99835986, 1.0, 1.0, 1.0, 10, 10),
+            r(99.9, 0.9987281, 1.0, 1.0, 1.0, 10, 10),
         ),
         (
             "hold_previous_150",
-            r(72.6, 0.7412293, 0.66727275, 0.7412293, 1.0, 10, 10),
+            r(81.9, 0.81659573, 0.8309091, 0.81659573, 1.0, 10, 10),
         ),
         (
             "short_50_late_25",
             r(95.8, 0.9685284, 0.9370568, 0.9370568, 1.0, 20, 20),
         ),
         ("missing_10_percent", r(100.0, 1.0, 1.0, 1.0, 1.0, 10, 10)),
+        // v6: YIN subharmonic fix (T-022-01, alone 27.1) + sync search (T-022-02, alone 26.6); v5 26.5.
         (
             "e1_trill_100",
-            r(26.5, 0.40205285, 0.010089772, 0.010089772, 0.2, 2, 10),
+            r(27.3, 0.40234023, 0.034094017, 0.034094017, 0.4, 4, 10),
         ),
         (
             "e1_random_150",
-            r(39.4, 0.4489467, 0.28762674, 0.2954537, 0.4, 4, 10),
+            r(39.6, 0.4519429, 0.2870239, 0.30005884, 0.5, 5, 10),
         ),
-        ("early_400", r(68.1, 0.8470751, 0.0, 0.867, 1.0, 10, 10)),
+        ("early_400", r(70.6, 0.8793607, 0.0, 0.895, 1.0, 10, 10)),
     ]
 }
 

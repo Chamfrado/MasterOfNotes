@@ -99,7 +99,8 @@ const REASON_FEW_NOTES: &str =
     "Poucas notas detectadas: cante a melodia mais perto do microfone e tente de novo.";
 /// The guide vocal leaking from the speakers is read by the recognizer: lyrics need the
 /// same passed leak check as competition (decision 2026-12-05, T-018-12).
-const REASON_LYRICS_LEAK: &str = "Faça o teste de vazamento (Ajustes) para pontuar pela letra.";
+const REASON_LYRICS_LEAK: &str =
+    "Faça o teste de vazamento na tela Microfone para pontuar pela letra.";
 const REASON_LYRICS_NO_LYRICS: &str =
     "Esta música não tem letra ativa: a nota desta apresentação é só de afinação.";
 const REASON_LYRICS_NO_MODEL: &str = "O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação.";
@@ -498,7 +499,9 @@ pub fn prepare_run(
         Some("validated") if s.leak_check_ok() => (true, None),
         Some("validated") => (
             false,
-            Some("Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking."),
+            Some(
+                "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.",
+            ),
         ),
         Some("invalid") => (
             false,
@@ -1115,8 +1118,7 @@ mod tests {
 
     #[test]
     fn leak_check_gates_competitive() {
-        let reason_leak =
-            "Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking.";
+        let reason_leak = "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.";
         let competitive = |conn: &Connection| prepare(conn, &args()).unwrap().2;
         let (_d, mut conn) = env(Some("validated"), Some(10_000));
 

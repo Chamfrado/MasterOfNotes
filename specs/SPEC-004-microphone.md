@@ -39,7 +39,7 @@ Critérios:
 ## STATUS
 - T-004-01 `review` (Agente 2, 2026-11-19): YIN + gate + clipping + `analyze_buffer` em `crates/audio-engine`. 15 testes sintéticos verdes. Todos os critérios acima medidos em [scoring-accuracy.md](../docs/testing/scoring-accuracy.md). CPU ≈ 2,7% de um núcleo.
 - Detalhes de implementação: `clipped` olha só o hop do frame (cada amostra conta uma vez para o % de clipping). `f0_hz = None` quando confiança < 0,6, então `voiced = gate && f0.is_some()`. O tempo do frame é o centro da janela: `sample_index + window_len/2` (`audio_engine::window_len`).
-- Limitação conhecida: tom acima de 1100 Hz é lido como o subharmônico dentro da faixa (2 kHz → 1 kHz). Não afeta a pontuação (dobra de oitava).
+- Tom acima de 1100 Hz não tem altura (T-022-10). Antes, ele era lido como o subharmônico dentro da faixa (2 kHz → 1 kHz). Isso fazia o "anel" de cliques de teclado virar voz e acender o `leak_suspected` (docs/testing/pitch-robustness.md, "Transientes").
 - T-004-02/03 `review` (Agente 2, 2026-11-19):
   - `Capture`: cpal 0.15 (WASAPI) → ring SPSC `rtrb` (2 s) → thread `mic-analysis`, que também é dona do stream (por isso `Capture: Send`). O callback só faz downmix e `push`: não aloca nem bloqueia; ring cheio descarta amostras;
   - `list_input_devices`: o id é o nome do dispositivo (cpal 0.15 não tem id estável);

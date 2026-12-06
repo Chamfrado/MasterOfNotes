@@ -24,8 +24,20 @@ use serde::Serialize;
 use speech::Resampler16k;
 use std::sync::{Arc, Mutex};
 
-/// Re-anchor when the estimated song time drifts more than this from the video.
-const RESYNC_MS: f64 = 40.0;
+/// Re-anchor when the estimated song time drifts more than this from the video. A run
+/// may therefore carry an offset up to this bound (drifting within it between
+/// re-anchors); the final score searches the best constant one (scoring v6,
+/// T-022-02), which absorbs most of it but not all: the two move together.
+const RESYNC_MS: f64 = scoring_engine::SYNC_TOLERANCE_MS;
+/// T-022-11: the anchor is the median of the offsets implied by the last syncs (8 × 250 ms
+/// = 2 s), not the first sync after play. Each sync carries its own error (one display
+/// frame of rVFC lead, the IPC delay, the mic counter moving once per audio block); the
+/// median keeps the typical one and drops the outliers. The first sync after a (re)start
+/// is the `play`/`seeked` event's `currentTime` (measured 58–91 ms ahead in Chromium): it
+/// anchors until the first periodic sync arrives and never enters the window.
+const SYNC_WINDOW: usize = 8;
+/// Re-anchor only when the median moved more than this: each re-anchor shifts song time.
+const REANCHOR_MS: f64 = 4.0;
 /// One UI tick every N analysis frames (10 ms each) ≈ 33 Hz. The scorer gets every frame.
 const TICK_EVERY: u64 = 3;
 /// Leak heuristic (SPEC-004 R9, indicative only): voiced frames farther than
@@ -268,6 +280,17 @@ pub struct LivePerformance {
     session: Arc<Mutex<Session>>,
 }
 
+const MIC_UNAVAILABLE: &str =
+    "Não foi possível abrir o microfone. Conecte-o ou escolha outro na tela Microfone.";
+const MIC_STOPPED: &str = "O microfone parou de responder. Confira o cabo e se o Windows libera o microfone para apps (Configurações → Privacidade → Microfone).";
+
+/// Microphone failure at the IPC edge: the driver's text (lower-case, often cpal's English) goes
+/// to the log; the screen gets the app's text with a way out (T-022-14, MSG-30).
+fn mic_err(code: &'static str, text: &str, e: audio_engine::AudioError) -> AppError {
+    log::error!("{code}: {e}");
+    AppError::new(code, text)
+}
+
 impl LivePerformance {
     /// Opens the microphone. Frames are discarded until the first
     /// `sync(.., playing = true, ..)`. `on_tick` runs on the analysis thread.
@@ -302,7 +325,7 @@ impl LivePerformance {
                 }
             })
         }
-        .map_err(|e| AppError::new("mic_unavailable", e.to_string()))?;
+        .map_err(|e| mic_err("mic_unavailable", MIC_UNAVAILABLE, e))?;
         lock(&session).set_sample_rate(capture.sample_rate());
         Ok(Self { capture, session })
     }
@@ -327,7 +350,7 @@ impl LivePerformance {
     pub fn take_error(&self) -> Option<AppError> {
         self.capture
             .take_error()
-            .map(|e| AppError::new("mic_error", e.to_string()))
+            .map(|e| mic_err("mic_error", MIC_STOPPED, e))
     }
 
     pub fn finish(self) -> PerformanceSummary {
@@ -438,6 +461,10 @@ struct Session {
     probe_samples: Vec<f32>,
     probe_first: u64,
     anchors: Vec<Anchor>,
+    /// T-022-11: offsets (video ms − mic ms) implied by the periodic syncs since the play
+    /// stretch began, newest last; `provisional` = the anchor still comes from the event sync.
+    offsets: std::collections::VecDeque<f64>,
+    provisional: bool,
     /// Lyrics runs only: the 16 kHz voice and the voiced frames.
     lyrics: Option<VoiceTap>,
 }
@@ -497,6 +524,8 @@ impl Session {
             probe_samples: Vec::new(),
             probe_first: 0,
             anchors: Vec::new(),
+            offsets: std::collections::VecDeque::new(),
+            provisional: false,
             lyrics: cfg.lyrics.then(|| VoiceTap {
                 voice: LyricsVoice {
                     pcm: Vec::with_capacity((VOICE_RESERVE_MS * VOICE_RATE / 1000) as usize),
@@ -587,20 +616,38 @@ impl Session {
             self.close_segment();
             return;
         }
+        let offset = video_ms - self.samples_to_ms(now as f64);
         match self.anchor {
-            Some(a) if (self.video_ms_at(a, now) - video_ms).abs() <= RESYNC_MS => {}
-            Some(_) => {
-                // Drift: re-anchor without reprocessing; played time stays continuous.
-                self.anchor = Some(Anchor {
-                    video_ms,
-                    sample: now,
-                });
+            Some(a) => {
+                // A jump (stall, clock step) restarts the window; so does the first periodic
+                // sync after the event one. Re-anchoring never reprocesses frames, and played
+                // time stays continuous.
+                if self.provisional || (self.video_ms_at(a, now) - video_ms).abs() > RESYNC_MS {
+                    self.offsets.clear();
+                }
+                self.provisional = false;
+                if self.offsets.len() == SYNC_WINDOW {
+                    self.offsets.pop_front();
+                }
+                self.offsets.push_back(offset);
+                let mut w: Vec<f64> = self.offsets.iter().copied().collect();
+                w.sort_by(f64::total_cmp);
+                let m = (w[(w.len() - 1) / 2] + w[w.len() / 2]) / 2.0; // len ≥ 1
+                let current = a.video_ms - self.samples_to_ms(a.sample as f64);
+                if (m - current).abs() > REANCHOR_MS || self.offsets.len() == 1 {
+                    self.anchor = Some(Anchor {
+                        video_ms: m + self.samples_to_ms(now as f64),
+                        sample: now,
+                    });
+                }
             }
             None => {
                 self.anchor = Some(Anchor {
                     video_ms,
                     sample: now,
                 });
+                self.offsets.clear();
+                self.provisional = true;
                 self.discard_before = now;
                 self.play_from.get_or_insert(video_ms);
             }
@@ -1111,6 +1158,17 @@ mod tests {
     }
 
     #[test]
+    fn a_mic_failure_shows_the_app_text_not_the_driver_text() {
+        let e = mic_err(
+            "mic_error",
+            MIC_STOPPED,
+            audio_engine::AudioError::Device("The requested device is no longer available".into()),
+        );
+        assert_eq!((e.code, e.message.as_str()), ("mic_error", MIC_STOPPED));
+        assert!(MIC_UNAVAILABLE.contains("tela Microfone"));
+    }
+
+    #[test]
     fn pause_discards_frames_and_stops_the_played_clock() {
         let mut s = session(None, false, 0.0);
         s.sync(0.0, true, false, 0);
@@ -1130,16 +1188,21 @@ mod tests {
     }
 
     #[test]
-    fn small_drift_keeps_the_anchor_large_drift_reanchors() {
+    fn the_anchor_follows_the_median_of_periodic_syncs() {
+        let at = |s: &Session| s.anchor.map(|a| (a.video_ms.round(), a.sample));
         let mut s = session(None, false, 0.0);
-        s.sync(0.0, true, false, 0);
-        s.sync(1.03, true, false, 48_000); // 30 ms off: keep
-        assert_eq!(s.anchor.map(|a| a.sample), Some(0));
-        s.sync(1.1, true, false, 48_000); // 100 ms off: re-anchor
-        let a = s.anchor.unwrap();
-        assert_eq!((a.video_ms, a.sample), (1100.0, 48_000));
-        // Played time follows the video clock: 1.1 s by the last sync + 1 s tail.
-        assert_eq!(s.summary(96_000).played_ms, 2100);
+        s.sync(0.0, true, false, 0); // play event: provisional
+        s.sync(1.03, true, false, 48_000); // first periodic sync replaces it
+        assert_eq!(at(&s), Some((1030.0, 48_000)));
+        for k in 2..6 {
+            s.sync(k as f64 + 0.03, true, false, k * 48_000);
+        }
+        s.sync(6.05, true, false, 6 * 48_000); // one sample 20 ms late: the median ignores it
+        assert_eq!(at(&s), Some((1030.0, 48_000)));
+        s.sync(7.13, true, false, 7 * 48_000); // 100 ms jump: re-anchor at once
+        assert_eq!(at(&s), Some((7130.0, 7 * 48_000)));
+        // Played time follows the video clock: 7.13 s by the last sync + 1 s tail.
+        assert_eq!(s.summary(8 * 48_000).played_ms, 8130);
     }
 
     #[test]
@@ -2544,5 +2607,179 @@ mod tests {
             "threads leaked"
         );
         assert!(last.private_mb - first.private_mb < 5.0, "memory grew");
+    }
+
+    // ---------- T-022-11: sync anchor error model ----------
+
+    /// Measured in Chromium (e2e/anchor-timing.e2e.ts, 40 plays, headless at 60 Hz): per play,
+    /// (error of `currentTime` at the `play` event in video ms, `play` → first frame on screen in ms).
+    const PLAY_MEASURED: [(f64, f64); 40] = [
+        (85.4, 91.2),
+        (64.4, 70.0),
+        (85.1, 90.7),
+        (55.3, 60.9),
+        (66.1, 71.8),
+        (68.0, 73.7),
+        (77.2, 82.9),
+        (86.9, 92.6),
+        (58.6, 81.0),
+        (73.4, 79.1),
+        (65.4, 71.1),
+        (69.9, 75.6),
+        (60.0, 65.7),
+        (67.5, 73.3),
+        (57.3, 63.0),
+        (84.1, 89.7),
+        (62.9, 68.7),
+        (71.6, 77.3),
+        (91.1, 96.9),
+        (67.0, 72.7),
+        (62.8, 68.6),
+        (59.8, 65.5),
+        (84.8, 90.5),
+        (83.9, 89.7),
+        (78.8, 84.5),
+        (67.8, 73.5),
+        (91.1, 96.8),
+        (83.1, 72.2),
+        (86.7, 92.5),
+        (83.7, 89.4),
+        (77.4, 83.1),
+        (82.9, 88.6),
+        (75.0, 80.8),
+        (85.7, 91.5),
+        (79.6, 85.2),
+        (83.3, 89.1),
+        (60.6, 66.4),
+        (87.2, 92.9),
+        (69.0, 74.4),
+        (79.8, 85.5),
+    ];
+
+    struct XorShift(u64);
+    impl XorShift {
+        /// Uniform in [0, 1).
+        fn u(&mut self) -> f64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+        fn exp(&mut self, mean: f64) -> f64 {
+            -mean * (1.0 - self.u()).ln()
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    struct Rig {
+        /// Display frame period (ms): rVFC's mediaTime is the frame shown one frame after `now`.
+        frame_ms: f64,
+        /// Audio callback block (ms): `captured_samples` only moves once per block.
+        block_ms: f64,
+        /// ❓ IPC JS → Rust: busy main thread for the first second after `play` (React re-renders).
+        heavy_start: bool,
+    }
+
+    /// One 180 s run: song-time error of the session's anchor (video ms, + = ahead), every 100 ms
+    /// of mic time from the first frame on screen.
+    fn anchor_run(seed: u64, rig: Rig) -> Vec<f64> {
+        let mut rng = XorShift(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0xBF58_476D_1CE4_E5B9));
+        let sr = SR as f64 / 1000.0; // samples per ms
+        let mut s = session(None, false, 0.0);
+        let drift = (rng.u() * 2.0 - 1.0) * 50e-6; // video clock vs mic clock, ±50 ppm
+        let (play_err, start) = PLAY_MEASURED[seed as usize % PLAY_MEASURED.len()];
+        let (v0, t_play) = (5000.0, 1000.0 + rng.u() * rig.block_ms);
+        let t_start = t_play + start;
+        let media = |t: f64| v0 + (t - t_start) * (1.0 + drift);
+        let ipc = |rng: &mut XorShift, t: f64| {
+            let base = 0.3 + rng.exp(0.7);
+            let spike = if rng.u() < 0.03 {
+                5.0 + rng.u() * 20.0
+            } else {
+                0.0
+            };
+            let busy = if rig.heavy_start && t - t_play < 1000.0 {
+                2.0 + rng.exp(5.0)
+                    + if rng.u() < 0.15 {
+                        10.0 + rng.u() * 30.0
+                    } else {
+                        0.0
+                    }
+            } else {
+                0.0
+            };
+            base + spike + busy
+        };
+        let count = |t: f64| ((t / rig.block_ms).floor() * rig.block_ms * sr) as u64;
+        // (arrival in mic ms, video ms) in arrival order.
+        let mut syncs = vec![(t_play + ipc(&mut rng, t_play), media(t_play) + play_err)];
+        let first_lead = if rng.u() < 3.0 / 40.0 { 2.0 } else { 1.0 } * rig.frame_ms;
+        let mut tc = t_start - first_lead;
+        let mut lead = first_lead;
+        let mut last = f64::NEG_INFINITY;
+        let end = t_start + 180_000.0;
+        while tc < end {
+            if tc - last >= 250.0 {
+                last = tc;
+                let arrival = (tc + ipc(&mut rng, tc)).max(syncs.last().map_or(0.0, |x| x.0));
+                syncs.push((arrival, media(tc + lead)));
+            }
+            lead = rig.frame_ms;
+            tc += rig.frame_ms;
+        }
+        let mut errs = Vec::new();
+        let mut k = 0;
+        let mut t = t_start;
+        while t < end {
+            while k < syncs.len() && syncs[k].0 <= t {
+                s.sync(syncs[k].1 / 1000.0, true, false, count(syncs[k].0));
+                k += 1;
+            }
+            if let Some(a) = s.anchor {
+                errs.push(s.video_ms_at(a, (t * sr) as u64) - media(t));
+            }
+            t += 100.0;
+        }
+        errs
+    }
+
+    fn pct(v: &mut [f64], p: f64) -> f64 {
+        v.sort_by(f64::total_cmp);
+        v[((v.len() - 1) as f64 * p).round() as usize]
+    }
+
+    /// (bias, p95 |error − bias| over all frames, p5–p95 width of the per-run median error) in ms.
+    fn anchor_stats(rig: Rig, runs: u64) -> (f64, f64, f64) {
+        let per_run: Vec<Vec<f64>> = (0..runs).map(|seed| anchor_run(seed, rig)).collect();
+        let mut all: Vec<f64> = per_run.iter().flatten().copied().collect();
+        let bias = pct(&mut all, 0.5);
+        let mut dev: Vec<f64> = all.iter().map(|e| (e - bias).abs()).collect();
+        let mut levels: Vec<f64> = per_run.iter().map(|r| pct(&mut r.clone(), 0.5)).collect();
+        let width = pct(&mut levels, 0.95) - pct(&mut levels, 0.05);
+        (bias, pct(&mut dev, 0.95), width)
+    }
+
+    #[test]
+    #[ignore = "measurement (T-022-11): prints the anchor error model table"]
+    fn anchor_error_model() {
+        eprintln!(
+            "\n| Tela | Bloco do microfone | IPC no início | viés (ms) | p95 do erro − viés (ms) | nível entre execuções, p5–p95 (ms) |\n|---|---|---|---|---|---|"
+        );
+        for (screen, frame_ms) in [("60 Hz", 1000.0 / 60.0), ("144 Hz", 1000.0 / 144.0)] {
+            for block_ms in [10.0, 20.0] {
+                for heavy_start in [false, true] {
+                    let rig = Rig {
+                        frame_ms,
+                        block_ms,
+                        heavy_start,
+                    };
+                    let (bias, p95, width) = anchor_stats(rig, 200);
+                    eprintln!(
+                        "| {screen} | {block_ms} ms | {} | {bias:+.1} | {p95:.1} | {width:.1} |",
+                        if heavy_start { "carregado" } else { "leve" }
+                    );
+                }
+            }
+        }
     }
 }

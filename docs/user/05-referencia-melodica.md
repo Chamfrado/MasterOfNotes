@@ -6,7 +6,7 @@
 
 O vídeo de karaokê tem imagem, música e letra, mas **não diz ao computador quais notas devem ser cantadas**. A **referência melódica** é essa lista de notas: qual nota, quando começa e quanto dura. É contra ela que o Master Of Notes compara a sua voz.
 
-- **Sem referência, não há pontuação.** Você pode cantar, mas o resultado mostra só métricas de treino (veja [Cantar](06-cantar.md#resultado)).
+- **Sem referência, não há pontuação.** Você pode cantar, mas o resultado mostra só as medidas do treino (veja [Cantar](06-cantar.md#resultado)).
 - A melodia vem de um arquivo, de alguém que a cante ou, se o vídeo tiver a voz do cantor, do próprio vídeo, com um modelo que você instala.
 
 ## De onde tirar a referência
@@ -62,7 +62,7 @@ A referência entra como **experimental**, com o selo **UltraStar**.
 
 **Dueto.** Se o arquivo for de dueto (duas vozes, P1 e P2), o app importa **só a parte do primeiro cantor** (incluindo os trechos que os dois cantam juntos) e mostra o aviso *"Arquivo de dueto: importamos a parte do primeiro cantor."*
 
-**Alinhe depois de importar.** O arquivo UltraStar marca o tempo das notas em relação à **gravação original** da música, e não ao seu vídeo de karaokê. Se o vídeo tem uma introdução diferente, as notas ficam adiantadas ou atrasadas. Por isso, logo depois de importar, aparece abaixo do título da tela: *"Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."* Clique em **[Alinhar automaticamente](#alinhar-automaticamente)**: o app propõe o offset, e você confere sobre o vídeo antes de aplicar. O aviso some quando você usa Alinhar automaticamente (e também se sair da tela). Nas [músicas do YouTube](15-musicas-do-youtube.md), que não têm esse botão, o aviso termina com *"Ajuste o offset pelo vídeo antes de validar."*: alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
+**Alinhe depois de importar.** O arquivo UltraStar marca o tempo das notas em relação à **gravação original** da música, e não ao seu vídeo de karaokê. Se o vídeo tem uma introdução diferente, as notas ficam adiantadas ou atrasadas. Por isso, logo depois de importar, aparece abaixo do título da tela: *"Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."* Clique em **[Alinhar automaticamente](#alinhar-automaticamente)**: o app propõe o atraso das notas, e você confere sobre o vídeo antes de aplicar. O aviso some quando você usa Alinhar automaticamente (e também se sair da tela). Nas [músicas do YouTube](15-musicas-do-youtube.md), que não têm esse botão, o aviso termina com *"Ajuste o offset pelo vídeo antes de validar."*: alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 
 ![Tela da referência logo depois de importar um UltraStar de dueto: abaixo do título, o aviso "Arquivos UltraStar costumam seguir o tempo da gravação original, não o deste vídeo. Use Alinhar automaticamente antes de validar."; os selos Referência experimental e UltraStar; e os avisos "Arquivo de dueto: importamos a parte do primeiro cantor." e "Referência importada. Confira o alinhamento e valide."](media/referencia-ultrastar.png)
 
@@ -102,7 +102,7 @@ Sem o arquivo da melodia, dá para criar a referência **cantando**. A pessoa qu
 
 **Cancelar** descarta a gravação e não muda nada.
 
-Se a música já tinha referência, o painel avisa: *"A referência atual fica no histórico; a nova nasce experimental."* A referência anterior não é apagada, mas deixa de ser a usada nas partidas.
+Se a música já tinha referência, o painel avisa: *"A referência atual fica no histórico; a nova nasce experimental."* A referência anterior não é apagada, mas deixa de ser a usada nas apresentações.
 
 Se o app detectar **menos de 3 notas** (microfone mudo, voz baixa demais, silêncio), nada é salvo: aparece o motivo e o botão **Gravar de novo**.
 
@@ -110,7 +110,7 @@ Se o app detectar **menos de 3 notas** (microfone mudo, voz baixa demais, silên
 
 Uma referência cantada entra como **experimental**, igual a um arquivo importado. Antes de valer ranking:
 
-1. Dê play e confira as notas sobre o vídeo, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo). Se as barras estiverem todas adiantadas ou atrasadas, ajuste o offset.
+1. Dê play e confira as notas sobre o vídeo, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo). Se as barras estiverem todas adiantadas ou atrasadas, ajuste o atraso das notas.
 2. Se as notas estiverem erradas (nota fora da melodia, trecho faltando), grave de novo: quando a referência ativa é cantada, o botão se chama **Gravar de novo**.
 3. Quando estiver tudo certo, clique em **Validar alinhamento**. Veja [Validar](#validar).
 
@@ -120,7 +120,7 @@ Se o vídeo tem a **voz do cantor**, o app pode criar a referência sozinho: ele
 
 ### Quando funciona
 
-- **Só em vídeos com a voz do cantor, em volume claro.** Num vídeo de karaokê só instrumental, não há voz para separar. Se o app não encontra uma voz clara (vídeo instrumental ou voz baixa demais na mixagem), não salva nada e avisa: *"Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um MIDI."*
+- **Só em vídeos com a voz do cantor, em volume claro.** Num vídeo de karaokê só instrumental, não há voz para separar. Se o app não encontra uma voz clara (vídeo instrumental ou voz baixa demais na mixagem), não salva nada e avisa: *"Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)."*
 - **Voz fraca.** Se a voz existe, mas está fraca, o app gera a referência e, logo em seguida, mostra um aviso abaixo do título e dos botões da tela da referência. O aviso volta sempre que você abre a referência, até validá-la ou trocá-la por outra: *"A voz deste vídeo está fraca: a referência pode ter ficado incompleta. Revise as notas com atenção antes de validar."* Nesse caso, faltam notas com mais frequência.
 - **A voz do vídeo vira o gabarito.** Se o cantor original enfeita, improvisa ou sai da melodia num trecho, a referência gerada copia isso.
 - Coro, segunda voz, muito efeito na voz ou instrumentos com som parecido com o da voz podem gerar notas erradas. Por isso a revisão no fim é obrigatória.
@@ -156,11 +156,12 @@ O modelo fica no seu computador. O app nunca envia o modelo nem o áudio para lu
 
 *Animação encurtada, com notas de exemplo: a geração real leva alguns minutos, e o aviso final mostra o tempo de verdade.*
 
-Se a música já tinha referência, o painel avisa: *"A referência atual vai para o histórico; a nova nasce experimental."* A anterior fica guardada e deixa de ser usada nas partidas, como em Gravar cantando.
+Se a música já tinha referência, o painel avisa: *"A referência atual vai para o histórico; a nova nasce experimental."* A anterior fica guardada e deixa de ser usada nas apresentações, como em Gravar cantando.
 
 Se o app não encontra uma voz clara, o painel mostra o motivo, e nada é salvo:
 
-![Painel Gerar automaticamente com a mensagem "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um MIDI." e os botões Tentar de novo e Cancelar.](media/referencia-sem-voz.png)
+<!-- Recapturar media/referencia-sem-voz.png: a mensagem agora termina em "importe um arquivo (MIDI ou UltraStar)." -->
+![Painel Gerar automaticamente com a mensagem "Não encontramos uma voz clara neste vídeo: pode ser só instrumental ou a voz estar baixa demais. Use Gravar cantando ou importe um arquivo (MIDI ou UltraStar)." e os botões Tentar de novo e Cancelar.](media/referencia-sem-voz.png)
 
 ### Revise antes de validar
 
@@ -168,7 +169,7 @@ Se o app não encontra uma voz clara, o painel mostra o motivo, e nada é salvo:
 
 1. Dê play e acompanhe as notas sobre o vídeo do começo ao fim, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 2. Se as notas acompanham a voz, clique em **Validar alinhamento**.
-3. Se houver erros, prefira outro caminho. O app não tem editor de notas: dá para ajustar o offset, mas não corrigir uma nota de cada vez. Use **Gravar cantando** ou importe um MIDI.
+3. Se houver erros, prefira outro caminho. O app não tem editor de notas: dá para ajustar o atraso das notas, mas não corrigir uma nota de cada vez. Use **Gravar cantando** ou importe um arquivo (MIDI ou UltraStar).
 
 O áudio do vídeo é analisado na memória e descartado. Ficam guardadas só as notas e a [voz guia](18-voz-guia.md) (a voz do cantor separada, cerca de 3 MB).
 
@@ -177,7 +178,7 @@ O áudio do vídeo é analisado na memória e descartado. Ficam guardadas só as
 O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem uma introdução mais longa, por exemplo. Por isso, confira o alinhamento:
 
 1. Na tela da referência, dê play no vídeo. As **notas da referência aparecem desenhadas por cima do vídeo**: cada barra é uma nota (mais alta na tela = nota mais aguda), e a linha branca vertical marca o instante atual. A nota que está tocando agora fica **amarela**.
-2. Compare com a voz do vídeo (ou com a letra destacada). Se as barras chegam **antes** da voz, aumente o offset. Se chegam **depois**, diminua.
+2. Compare com a voz do vídeo (ou com a letra destacada). Se as barras chegam **antes** da voz, aumente o atraso. Se chegam **depois**, diminua.
 3. Ajuste com o controle **Offset das notas** (até ±10 segundos) ou com os botões **−100 ms**, **−10 ms**, **+10 ms** e **+100 ms**. *Positivo atrasa as notas; negativo adianta.*
 4. Clique em **Salvar offset**. Para voltar ao valor salvo, use **Desfazer**.
 
@@ -185,38 +186,38 @@ O MIDI e o vídeo raramente começam no mesmo instante. Às vezes o vídeo tem u
 
 Para ouvir o cantor original enquanto confere, use o controle **[Voz guia](18-voz-guia.md#ouvir-ao-conferir-a-referência)**. Ele ajuda muito num vídeo de karaokê, que não tem a voz.
 
-Salvar um novo offset volta a referência para **experimental**, porque o alinhamento mudou e precisa ser conferido de novo.
+Salvar um novo atraso das notas volta a referência para **experimental**, porque o alinhamento mudou e precisa ser conferido de novo.
 
-Numa referência **UltraStar**, a [letra](17-pontuacao-pela-letra.md#a-letra-da-música) que veio no arquivo se move junto com o offset e também volta a ser **Experimental**: valide de novo as duas. Uma letra de outra fonte (LRCLIB, colada…) não se move.
+Numa referência **UltraStar**, a [letra](17-pontuacao-pela-letra.md#a-letra-da-música) que veio no arquivo se move junto com o atraso das notas e também volta a ser **Experimental**: valide de novo as duas. Uma letra de outra fonte (LRCLIB, colada…) não se move.
 
 ### Alinhar automaticamente
 
-Em vez de procurar o offset à mão, clique em **Alinhar automaticamente**, no cartão do offset. O app extrai o áudio do vídeo (*"Extraindo áudio do vídeo…"*), compara as notas da referência com a música (*"Calculando o alinhamento…"*) e **propõe** um offset, por exemplo: *"Proposta: +1200 ms (confiança 92%). A prévia já usa esse valor."* Funciona com qualquer referência (MIDI, JSON, Cantada ou Extraída) e não precisa do modelo de separação.
+Em vez de procurar o atraso à mão, clique em **Alinhar automaticamente**, no cartão do atraso das notas. O app extrai o áudio do vídeo (*"Extraindo áudio do vídeo…"*), compara as notas da referência com a música (*"Calculando o alinhamento…"*) e **propõe** um atraso, por exemplo: *"Proposta: +1200 ms (confiança 92%). A prévia já usa esse valor."* Funciona com qualquer referência (MIDI, JSON, Cantada ou Extraída) e não precisa do modelo de separação.
 
 O app só propõe: **nada é salvo sozinho**. Dê play e confira a prévia sobre o vídeo:
 
-- se estiver certa, clique em **Aplicar** para salvar o offset;
-- se não estiver, clique em **Descartar** para voltar ao offset anterior, e ajuste à mão.
+- se estiver certa, clique em **Aplicar** para salvar o atraso proposto;
+- se não estiver, clique em **Descartar** para voltar ao atraso anterior, e ajuste à mão.
 
-![Tela da referência com as notas sobre o vídeo e, no cartão do offset, "Proposta: +40 ms (confiança 92%). A prévia já usa esse valor." com os botões Aplicar e Descartar.](media/referencia-alinhar-auto.png)
+![Tela da referência com as notas sobre o vídeo e, no cartão do atraso das notas, "Proposta: +40 ms (confiança 92%). A prévia já usa esse valor." com os botões Aplicar e Descartar.](media/referencia-alinhar-auto.png)
 
 *Proposta e confiança de exemplo.*
 
-Se o offset atual já estiver certo, o app só avisa: *"O alinhamento atual já confere (confiança Y%)."*
+Se o atraso atual já estiver certo, o app só avisa: *"O alinhamento atual já confere (confiança Y%)."*
 
-**Quando não dá para alinhar.** O alinhamento automático compara as notas com a **melodia** da música. Se o áudio do vídeo não tem a melodia (um karaokê ou um instrumental), a confiança fica baixa e o app **não propõe nada**: não há prévia nem **Aplicar**, e o offset atual continua o mesmo. Aparece *"Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo."* Nesse caso, alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
+**Quando não dá para alinhar.** O alinhamento automático compara as notas com a **melodia** da música. Se o áudio do vídeo não tem a melodia (um karaokê ou um instrumental), a confiança fica baixa e o app **não propõe nada**: não há prévia nem **Aplicar**, e o atraso atual continua o mesmo. Aparece *"Não foi possível alinhar com segurança: o áudio desta música não tem a melodia (instrumental ou karaokê). Ajuste pelo vídeo."* Nesse caso, alinhe à mão, como em [Alinhar com o vídeo](#alinhar-com-o-vídeo).
 
 **Músicas do YouTube.** Nelas, o botão **Alinhar automaticamente** não aparece. O arquivo baixado fica só com o instrumental, e as notas criadas no preparo já vêm no tempo do vídeo. Se precisar de um ajuste fino, use o controle **Offset das notas** e os botões de ajuste, e clique em **Salvar offset**.
 
 ## Validar
 
-Quando as notas acompanharem a voz do vídeo, clique em **Validar alinhamento**. A referência passa a **Referência validada** e as partidas dessa música **valem ranking** (desde que o [teste de vazamento](04-microfone.md#teste-de-vazamento) esteja aprovado).
+Quando as notas acompanharem a voz do vídeo, clique em **Validar alinhamento**. A referência passa a **Referência validada** e as apresentações dessa música **valem ranking** (desde que o [teste de vazamento](04-microfone.md#teste-de-vazamento) esteja aprovado).
 
 ![Referência validada: selos Referência validada, JSON, Revisão 1 e 25 notas, e o aviso "Referência validada: partidas valem ranking."](media/referencia-validar.png)
 
 Se você salvou o offset e ainda não validou, aparece *"Salve o offset antes de validar."*
 
-Se a referência estiver errada (trilha errada, música diferente), clique em **Marcar inválida**. Partidas com referência inválida viram treino até você importar outra com **Importar outra**, [gravar cantando](#gravar-cantando) ou [gerar automaticamente](#gerar-automaticamente-a-partir-do-vídeo).
+Se a referência estiver errada (trilha errada, música diferente), clique em **Marcar inválida**. Apresentações com referência inválida viram treino até você importar outra com **Importar outra**, [gravar cantando](#gravar-cantando) ou [gerar automaticamente](#gerar-automaticamente-a-partir-do-vídeo).
 
 ## Experimental x validada
 
@@ -227,7 +228,7 @@ Se a referência estiver errada (trilha errada, música diferente), clique em **
 | Vale ranking? | **Não** (treino) | **Sim** |
 | Aparece em Festa, Duelo e Desafio? | Não | Sim |
 
-Importar outra referência (ou gravar cantando, ou gerar automaticamente) cria uma referência nova, e salvar um novo offset aumenta a **revisão** (o selo *Revisão N*). A referência anterior fica guardada no histórico. Notas feitas com uma referência ou revisão antiga ficam no histórico como **Versão anterior** e não se misturam com o ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
+Importar outra referência (ou gravar cantando, ou gerar automaticamente) cria uma referência nova, e salvar um novo atraso das notas aumenta a **revisão** (o selo *Revisão N*). A referência anterior fica guardada no histórico. Notas feitas com uma referência ou revisão antiga ficam no histórico como **Versão anterior** e não se misturam com o ranking atual. Veja [Ranking e histórico](09-ranking-e-historico.md#versão-anterior).
 
 ---
 

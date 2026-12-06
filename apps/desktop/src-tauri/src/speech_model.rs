@@ -47,7 +47,7 @@ fn speech_root(app: &AppHandle) -> AppResult<PathBuf> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("models").join("speech"))
-        .map_err(|e| AppError::new("io", format!("Pasta de dados indisponível: {e}")))
+        .map_err(crate::error::data_dir_err)
 }
 
 /// The installed model's folder, when the setting and every file are there. For the
@@ -225,11 +225,10 @@ fn write_setting(conn: &mut Connection, value: Option<&InstalledSpeechModel>) ->
     Ok(())
 }
 
+/// The whole speech folder: the installed model plus any leftover (`<id>.new`/`.old` of a
+/// cut install, a replaced model whose folder was in use).
 fn remove_from(db: &std::sync::Mutex<Connection>, root: &Path) -> AppResult<()> {
-    let installed = settings::load(&lock(db))?.speech_model;
-    if let Some(m) = installed.filter(|m| plain_name(&m.id)) {
-        remove_dir(&root.join(m.id))?;
-    }
+    remove_dir(root)?;
     write_setting(&mut lock(db), None)
 }
 
@@ -384,8 +383,17 @@ mod tests {
                 .is_none()
         );
 
+        // Leftovers of a cut install and of a model replaced while in use go too.
+        for left in ["aaaa1111.new", "aaaa1111.old", "zzzz9999"] {
+            std::fs::create_dir_all(root.join(left)).unwrap();
+            std::fs::write(root.join(left).join("encoder.onnx"), b"x").unwrap();
+        }
         remove_from(&db, &root).unwrap();
-        assert!(!root.join("aaaa1111").exists());
+        assert!(
+            !root.exists(),
+            "{:?}",
+            std::fs::read_dir(&root).map(|d| d.count())
+        );
         assert_eq!(settings::load(&lock(&db)).unwrap().speech_model, None);
     }
 

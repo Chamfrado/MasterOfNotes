@@ -257,7 +257,7 @@ test("sem o teste de vazamento aprovado: modo letra desligado nesta execução, 
   await openSong(page, "Pôr do Sol em Óculos");
   await page.getByRole("button", { name: "Cantar", exact: true }).click();
   await page.getByRole("button", { name: "Começar como treino" }).click();
-  await expect(page.getByText("Faça o teste de vazamento (Ajustes) para pontuar pela letra.")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Faça o teste de vazamento na tela Microfone para pontuar pela letra.")).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Modo letra", { exact: true })).toHaveCount(0);
   expect((await ipcCalls(page, "start_performance")).length).toBe(1);
   await expect(page.getByRole("heading", { level: 1, name: "Resultado" })).toBeVisible({ timeout: 15_000 });
@@ -274,7 +274,7 @@ test("sem o teste de vazamento aprovado: modo letra desligado nesta execução, 
     },
     "a1",
   );
-  expect(noLyrics).toMatchObject({ lyricsMode: "off", lyricsReason: "Faça o teste de vazamento (Ajustes) para pontuar pela letra." });
+  expect(noLyrics).toMatchObject({ lyricsMode: "off", lyricsReason: "Faça o teste de vazamento na tela Microfone para pontuar pela letra." });
   expect(pageErrors).toEqual([]);
 });
 

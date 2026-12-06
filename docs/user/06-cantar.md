@@ -30,7 +30,7 @@ No alto da tela:
 
 - **À esquerda, a nota que você deve cantar** (por exemplo, *Ré4*; veja [nome das notas](14-glossario.md#nome-das-notas)) e uma avaliação dos últimos instantes: **Excelente**, **Muito bom**, **Bom**, **Precisa melhorar** ou **Não detectado** (o app não ouviu voz).
 - **A bolinha** mostra sua afinação: no centro = afinado; à direita = você está **acima** da nota (mais agudo); à esquerda = **abaixo** (mais grave).
-- **À direita, a pontuação parcial**, que considera só as notas que já terminaram. Se a partida for treino, aparece o selo **Treino**.
+- **À direita, a pontuação parcial**, que considera só as notas que já terminaram. Se a apresentação for treino, aparece o selo **Treino**.
 - Nos trechos sem canto (introdução, solos), aparece *"Aguardando a próxima nota…"*. Esses trechos não contam para a nota.
 
 ### A faixa das notas e a letra
@@ -60,31 +60,31 @@ Mexa o mouse ou aperte uma tecla para mostrar os controles. Eles somem sozinhos 
 
 | Controle | Tecla | O que faz |
 |---|---|---|
-| **Pausar** / **Continuar** | Espaço | Pausa e retoma. Pausar não tira a partida do ranking. |
-| Barra de posição | ← / → | Volta ou avança 5 segundos. Numa partida que vale ranking, pede confirmação (veja abaixo). |
+| **Pausar** / **Continuar** | Espaço | Pausa e retoma. Pausar não tira a apresentação do ranking. |
+| Barra de posição | ← / → | Volta ou avança 5 segundos. Numa apresentação que vale ranking, pede confirmação (veja abaixo). |
 | **Volume** | ↑ / ↓ | Sobe ou desce 5%. Fica salvo. |
-| **Voz guia** | G | O volume da [voz guia](18-voz-guia.md), a voz do cantor original. Começa em 0 em cada música, e a tecla G liga (50%) e desliga. **Ligar faz a partida virar treino.** |
+| **Voz guia** | G | O volume da [voz guia](18-voz-guia.md), a voz do cantor original. Começa em 0 em cada música, e a tecla G liga (50%) e desliga. **Ligar faz a apresentação virar treino.** |
 | **Painel** | H | Troca o modo do painel. |
 | **Tela cheia** | F | Liga e desliga a tela cheia. |
-| **Sair** | Esc | Sai do player. **A partida é descartada: nada é salvo.** |
+| **Sair** | Esc | Sai do player. **A apresentação é descartada: nada é salvo.** |
 
 ### Pular trecho = treino
 
-Avançar ou voltar a música numa partida que vale ranking abre a pergunta **Pular trecho?**:
+Avançar ou voltar a música numa apresentação que vale ranking abre a pergunta **Pular trecho?**:
 
 ![Janela "Pular trecho?": Avançar ou voltar a música transforma esta partida em treino: a nota não entra no ranking. Botões Continuar valendo e Pular e virar treino.](media/cantar-pular-trecho.png)
 
-- **Continuar valendo**: não pula, e a partida continua valendo.
-- **Pular e virar treino**: pula, e a partida passa a ser treino. Aparece o selo **Treino — fora do ranking**.
+- **Continuar valendo**: não pula, e a apresentação continua valendo.
+- **Pular e virar treino**: pula, e a apresentação passa a ser treino. Aparece o selo **Treino — fora do ranking**.
 
 ## Valendo ranking ou treino?
 
-Uma partida **vale ranking** quando:
+Uma apresentação **vale ranking** quando:
 
 1. a música tem **referência validada** ([Referência melódica](05-referencia-melodica.md#validar));
 2. o **teste de vazamento** está aprovado para o microfone e o volume atuais ([Microfone](04-microfone.md#teste-de-vazamento));
 3. você **não pula trechos** durante a música;
-4. o **áudio do microfone chega sem falhas**: se mais de 5% do áudio se perder (por exemplo, um microfone USB com mau contato), a partida vira treino;
+4. o **áudio do microfone chega sem falhas**: se mais de 5% do áudio se perder (por exemplo, um microfone USB com mau contato), a apresentação vira treino;
 5. **pelo menos metade da música** é tocada;
 6. você **não liga a [voz guia](18-voz-guia.md#ouvir-ao-cantar)**.
 
@@ -92,7 +92,7 @@ Senão, ela é **treino**: você recebe a nota, ela fica no histórico com o sel
 
 | Motivo mostrado | Como resolver |
 |---|---|
-| *Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking.* | Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). |
+| *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | Faça o [teste de vazamento](04-microfone.md#teste-de-vazamento). |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | [Valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | [Importe outra referência](05-referencia-melodica.md#importar). |
 | *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | [Importe uma referência](05-referencia-melodica.md#importar). |
@@ -124,17 +124,18 @@ Quando o vídeo termina, aparece a tela **Resultado**.
 - Botões: **Cantar de novo**, **Ver ranking** e **Outra música**. Numa partida com rodadas, o botão principal é **Voltar para a partida**.
 - Com a [pontuação pela letra](17-pontuacao-pela-letra.md#o-resultado) ligada, o Resultado vem depois de **Analisando a letra…** e mostra também como a nota foi feita e o cartão **Letra: X de Y palavras**.
 
-### Quando a partida valeu como treino
+### Quando a apresentação valeu como treino
 
 Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do ranking** e o motivo. Quando há uma correção direta, o cartão traz um botão que leva até ela.
 
-![Resultado de uma partida de treino: nota, cartão "Treino — fora do ranking" com o motivo "Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking." e o botão Fazer teste de vazamento, seguido das métricas em porcentagem.](media/resultado-treino.png)
+<!-- Recapturar media/resultado-treino.png: o motivo mudou (T-022-14); capture.docs.ts já tem o texto novo. -->
+![Resultado de uma apresentação de treino: nota, cartão "Treino — fora do ranking" com o motivo "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil." e o botão Fazer teste de vazamento, seguido das métricas em porcentagem.](media/resultado-treino.png)
 
 *Valores ilustrativos.*
 
 | Motivo mostrado | Botão | O que fazer |
 |---|---|---|
-| *Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking.* | **Fazer teste de vazamento** | Faça o [teste](04-microfone.md#teste-de-vazamento) e cante de novo. |
+| *Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.* | **Fazer teste de vazamento** | Faça o [teste](04-microfone.md#teste-de-vazamento) e cante de novo. |
 | *A referência desta música ainda não foi validada: a apresentação é só treino.* | **Abrir referência** | [Confira e valide o alinhamento](05-referencia-melodica.md#validar). |
 | *A referência desta música foi marcada como inválida: a apresentação é só treino.* | **Abrir referência** | [Importe outra referência](05-referencia-melodica.md#importar). |
 | *Esta música não tem referência melódica: não há pontuação, só métricas de treino.* | **Importar referência** | [Importe uma referência](05-referencia-melodica.md#importar). |
@@ -144,7 +145,7 @@ Logo abaixo da nota aparece um cartão amarelo com o selo **Treino — fora do r
 
 ### Música sem referência
 
-Sem referência não há nota. O cartão de treino aparece com o botão **Importar referência**, e embaixo vêm só as **Métricas exploratórias (fora do ranking)**:
+Sem referência não há nota. O cartão de treino aparece com o botão **Importar referência**, e embaixo vêm só as **Medidas do treino (fora do ranking)**:
 
 - **Tempo cantando**: em quanto da música o app ouviu voz;
 - **Estabilidade da afinação**: o quanto sua voz ficou firme, sem oscilar, em cada nota que você sustentou.

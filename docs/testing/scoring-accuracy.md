@@ -67,7 +67,20 @@ Custo de troca de nota (λ), varrido em 2 / 4 / 8 / 12 / 16:
 
 ⏳ **Ainda não medido:** voz real, a do proprietário, gravando pela tela "Gravar cantando".
 
-## Algoritmo v5 (`ALGORITHM_VERSION = 5`, atual; encerra o ciclo de ajuste com voz sintética)
+## Algoritmo v6 (`ALGORITHM_VERSION = 6`, atual; primeira mudança com voz real)
+
+Decisões: SPEC-006, seção "Algoritmo v6". Os números (sondas v5 × v6, voz real com 4 acapellas CC, trapaças, golden) estão em [scoring-review-v6.md](evidence/scoring-review-v6.md); o detector em [pitch-robustness.md](pitch-robustness.md); a âncora em [sync-anchor.md](evidence/sync-anchor.md).
+
+**Reproduzir:** `cargo test -p scoring-engine --test regression -- --nocapture --test-threads=1` (golden de 14 fixtures; muda só o `plus_75_cents`, 51,7 → 66,8).
+
+| Meta | v5 | v6 |
+|---|---|---|
+| A4(c) | +90 c ≤ 40 (37,1) | +100 c entre 45 e 55 (50,1; +90 c = 56,8) |
+| Queda máxima em 10 c, nos três níveis | ≤ 10 | 6,3–6,7 |
+| Mesma voz real deslocada 0–40 ms | varia 4–7 | varia 0–1,3 |
+| Trapaças (E1, sirene, nota fixa, murmúrio, fala ritmada) | teto ≤ 44 | iguais ao v6 sem o tom do cantor (tabela na evidência) |
+
+## Algoritmo v5 (`ALGORITHM_VERSION = 5`; histórico, vale para performances gravadas com `algorithmVersion = 5`)
 
 Decisões: SPEC-006, seção "Algoritmo v5", a partir da [4ª rodada de QA](evidence/scoring-review-v4.md).
 **Daqui em diante, a pontuação só muda com evidência de voz real.**
@@ -379,7 +392,7 @@ Reproduzir: `cargo test -p audio-engine`
 | −30 vs −6 dBFS (senoide 330 Hz) | mesmo `voiced`; f0 com diferença < 0,01 Hz; confiança com diferença < 1e-3 |
 | Clipping (senoide saturada) | ≥ 99% dos frames com `clipped` |
 | Tom de 40 Hz (abaixo da faixa) | f0 = None em todos os frames |
-| Tom de 2 kHz (acima da faixa) | lido como 1000 Hz, o subharmônico (limitação conhecida do YIN: lags menores que 1/1100 s não são buscados). Inofensivo para a pontuação por causa da dobra de oitava |
+| Tom de 2 kHz (acima da faixa) | sem altura desde a T-022-10. Antes era lido como 1000 Hz, o subharmônico, o que fazia cliques de teclado virarem voz (pitch-robustness.md, "Transientes") |
 
 ## Custo de CPU
 

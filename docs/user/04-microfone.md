@@ -89,7 +89,7 @@ Use o controle **Ajuste de latência** (de −500 a +500 ms). A regra: *se a pon
 
 ## Teste de vazamento
 
-Para uma partida **valer ranking**, o microfone **não pode captar a música** que sai das caixas de som. Se captar, o app poderia dar pontos para a voz-guia do vídeo em vez de para você. O teste confere isso.
+Para uma apresentação **valer ranking**, o microfone **não pode captar a música** que sai das caixas de som. Se captar, o app poderia dar pontos para a voz-guia do vídeo em vez de para você. O teste confere isso.
 
 1. Use fones de ouvido, se tiver.
 2. Clique em **Fazer teste** (ou **Testar de novo**).
@@ -100,7 +100,7 @@ O teste usa uma música que tenha referência melódica (de preferência validad
 | Selo | Significa |
 |---|---|
 | **Não feito** | O teste ainda não foi feito. |
-| **Aprovado** | Partidas com este microfone valem ranking até este volume. |
+| **Aprovado** | Apresentações com este microfone valem ranking até este volume. |
 | **Reprovado** | O microfone captou a música. |
 | **Refazer (microfone ou volume mudou)** | Você trocou de microfone ou subiu o volume da música acima do volume testado. Baixar o volume não exige refazer. |
 
