@@ -77,7 +77,8 @@ const resultNoReference: PerformanceOutcome = {
   reason: "Esta música não tem referência melódica: não há pontuação, só métricas de treino.",
 };
 
-const LEAK_REASON = "Faça o teste de vazamento do microfone (ou use fones) para pontuar no ranking.";
+const LEAK_REASON =
+  "Para valer ranking, faça o teste de vazamento na tela Microfone. Com fones de ouvido ele passa fácil.";
 const resultTraining: PerformanceOutcome = {
   performanceId: 12,
   competitive: false,

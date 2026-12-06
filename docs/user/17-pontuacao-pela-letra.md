@@ -15,7 +15,7 @@ O reconhecimento roda **no seu computador**, sem internet, e a sua voz não é g
 
 ## Os dois modos
 
-Em **Ajustes → Pontuação da letra**, no grupo **Modo**:
+Em **Ajustes → Pontuação pela letra**, no grupo **Modo**:
 
 | Modo | Como a nota é feita |
 |---|---|
@@ -38,7 +38,7 @@ Para uma apresentação ser pontuada pela letra, são necessárias quatro coisas
 
 Se faltar a letra, o modelo ou o teste, você canta normalmente e a nota é **só de afinação**. O player mostra o motivo:
 
-- *"Faça o teste de vazamento (Ajustes) para pontuar pela letra."*
+- *"Faça o teste de vazamento na tela Microfone para pontuar pela letra."*
 - *"Esta música não tem letra ativa: a nota desta apresentação é só de afinação."*
 - *"O modelo de reconhecimento de fala não está instalado: a nota desta apresentação é só de afinação."*
 
@@ -48,9 +48,9 @@ Para a nota **valer ranking** com letra, a letra também precisa estar **validad
 
 O reconhecimento usa o **Whisper base (multilíngue)**, um modelo de reconhecimento de fala da OpenAI com licença MIT. O app baixa o modelo para você, com o seu aceite.
 
-![Cartão Pontuação da letra em Ajustes: os modos Desligado, Afinação só vale com a letra certa e Nota combinada (marcado), com a linha Exige o teste de vazamento aprovado; o aviso de que sem o modelo de fala as músicas valem só pela afinação; o interruptor Buscar letras na internet ligado; o texto de privacidade; e o modelo Whisper base (multilíngue) de 222 MB, licença MIT, idiomas pt e en, a Página do projeto no Hugging Face, o texto sobre a origem do download, a caixa de aceite e o botão Instalar modelo de fala.](media/letra-ajustes.png)
+![Cartão Pontuação pela letra em Ajustes: os modos Desligado, Afinação só vale com a letra certa e Nota combinada (marcado), com a linha Exige o teste de vazamento aprovado; o aviso de que sem o modelo de fala as músicas valem só pela afinação; o interruptor Buscar letras na internet ligado; o texto de privacidade; e o modelo Whisper base (multilíngue) de 222 MB, licença MIT, idiomas pt e en, a Página do projeto no Hugging Face, o texto sobre a origem do download, a caixa de aceite e o botão Instalar modelo de fala.](media/letra-ajustes.png)
 
-1. Abra **Ajustes** e vá até **Pontuação da letra → Modelo de reconhecimento de fala**.
+1. Abra **Ajustes** e vá até **Pontuação pela letra → Modelo de reconhecimento de fala**.
 2. Confira o nome, o tamanho (cerca de **222 MB**), a **Licença** e os **Idiomas**. Se quiser, abra a **Página do projeto**.
 3. Marque **Aceito a licença do modelo de fala; ele é de terceiros.**
 4. Clique em **Instalar modelo de fala**. A barra mostra o download, e o botão fica *"Baixando e conferindo…"*.
@@ -88,7 +88,7 @@ A letra pode vir de vários lugares:
 
 ### Buscar letra (LRCLIB)
 
-O [LRCLIB](https://lrclib.net) é um banco de letras **gratuito e comunitário**, com o tempo de cada linha. Como ele fica na internet, a busca exige o seu aceite: em **Ajustes → Pontuação da letra**, ligue **Buscar letras na internet**. Na busca, **só o título, o artista e a duração da música saem do seu computador.**
+O [LRCLIB](https://lrclib.net) é um banco de letras **gratuito e comunitário**, com o tempo de cada linha. Como ele fica na internet, a busca exige o seu aceite: em **Ajustes → Pontuação pela letra**, ligue **Buscar letras na internet**. Na busca, **só o título, o artista e a duração da música saem do seu computador.**
 
 1. Clique em **Buscar letra**.
 2. Confira o **Título** e o **Artista** (opcional) e clique em **Buscar**.
@@ -173,7 +173,7 @@ Em **Ajustar tempo (ms)**, digite quanto mover a letra inteira, em milissegundos
 
 Cada ajuste cria uma versão nova da letra, que volta a ser **experimental**: valide de novo depois de ajustar.
 
-Numa letra que veio de um **arquivo UltraStar**, mudar o offset da [referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo) também move a letra, e ela volta a ser **Experimental**.
+Numa letra que veio de um **arquivo UltraStar**, mudar o atraso das notas da [referência melódica](05-referencia-melodica.md#alinhar-com-o-vídeo) também move a letra, e ela volta a ser **Experimental**.
 
 ### Validar
 
