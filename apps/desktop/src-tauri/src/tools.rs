@@ -338,10 +338,6 @@ async fn write_capped(
     Ok(())
 }
 
-fn verify(file: &Path, t: &Pinned) -> AppResult<()> {
-    verify_file(file, t.size, t.sha256)
-}
-
 /// Size, then SHA-256, against the pinned values. Err `tool_checksum_mismatch`.
 pub fn verify_file(file: &Path, size: u64, sha256: &str) -> AppResult<()> {
     let got = std::fs::metadata(file)?.len();
@@ -354,7 +350,7 @@ pub fn verify_file(file: &Path, size: u64, sha256: &str) -> AppResult<()> {
 
 /// Verifies a downloaded file and puts its exe into `staging`.
 fn place(t: &Pinned, downloaded: &Path, staging: &Path) -> AppResult<()> {
-    verify(downloaded, t)?;
+    verify_file(downloaded, t.size, t.sha256)?;
     let exe = staging.join(t.exe);
     let Some(entry) = t.zip_entry else {
         std::fs::rename(downloaded, &exe)?;
@@ -1276,7 +1272,7 @@ mod tests {
             download(&http_client().unwrap(), &PINNED[0], &dest, &progress).await
         })
         .unwrap();
-        verify(&dest, &PINNED[0]).unwrap();
+        verify_file(&dest, PINNED[0].size, PINNED[0].sha256).unwrap();
         let calls = calls.into_inner().unwrap();
         assert!(calls.len() > 10 && calls.windows(2).all(|w| w[0] < w[1]));
         assert_eq!(calls.last(), Some(&1.0));

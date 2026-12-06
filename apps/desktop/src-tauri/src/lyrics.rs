@@ -366,19 +366,7 @@ pub fn shift(conn: &Connection, id: i64, delta_ms: i64) -> AppResult<SongLyrics>
         ));
     }
     let l = get(conn, id)?;
-    let lines: Vec<LyricLine> = l
-        .lines
-        .into_iter()
-        .filter_map(|x| {
-            let start = i64::from(x.start_ms) + delta_ms;
-            let end = i64::from(x.end_ms) + delta_ms;
-            (end > 0).then(|| LyricLine {
-                start_ms: start.max(0) as u32,
-                end_ms: end as u32,
-                text: x.text,
-            })
-        })
-        .collect();
+    let lines = offset_lines(l.lines, delta_ms as i32); // |delta| ≤ 60 s
     if lines.is_empty() {
         return Err(AppError::invalid_input(
             "Com esse ajuste nenhuma linha ficaria na música.",
