@@ -137,4 +137,4 @@ Critérios:
 - 2026-12-05, Agente 5: T-021-06 em `review` (`agent-5/v040-docs`).
   - Rótulos conferidos com a UI em main (dfe4d0b): **Abrir na TV** (Ajustes e Fila), **Fechar a tela da TV** (só em Ajustes), barra **Controle da TV** (Painel; Sair some durante a análise; Pular fora da fila = Sair), *Aguardando o notebook para começar.*, aviso do **Cantar** com a TV ocupada, *Começa em N s*, ordem dos cartões em Ajustes.
   - Capturas novas (duas páginas, notebook + `tv.html`): `tv-entre-musicas`, `tv-cantando`, `tv-barra`, `ajustes-tela-da-tv`; `configuracoes` refeita com **Texto grande**.
-  - Achado: a `NoteLane` sai com ~350 px de largura (canvas com `inset-x-8` e largura automática fica na proporção 2:1). Avisado ao coordenador. `tv-cantando` e `cantar-painel-completo` serão refeitas quando a correção entrar em main.
+  - Achado: a `NoteLane` sai com ~350 px de largura (canvas com `inset-x-8` e largura automática fica na proporção 2:1). Avisado ao coordenador; corrigido em main (4d23728). Os grupos 06, 18 e 19 foram capturados de novo depois da correção, e a faixa ocupa a largura toda.

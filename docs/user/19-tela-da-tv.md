@@ -45,7 +45,7 @@ A TV usa sempre o texto grande, para ver de longe, e segue a opção **Reduzir m
 
 *Nomes e notas ilustrativos.*
 
-![A TV cantando: no alto, o painel com a nota Sol4, a avaliação Bom e a bolinha de afinação, e a pontuação 79,8; à esquerda, a faixa das notas com o rastro da voz; no meio, o vídeo; embaixo, a linha da letra e a próxima.](media/tv-cantando.png)
+![A TV cantando: no alto, o painel com a nota Sol4, a avaliação Bom e a bolinha de afinação, e a pontuação 79,9; logo abaixo, de uma borda à outra, a faixa das notas com o rastro da voz; no meio, o vídeo; embaixo, a linha da letra e a próxima.](media/tv-cantando.png)
 
 *Música de teste do projeto; notas e pontuação ilustrativas.*
 
