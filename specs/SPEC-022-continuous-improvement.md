@@ -8,6 +8,15 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 - **Dados de teste:** áudio sintético ou CC, nunca commitado se for de terceiros (Lei 19). Nenhum prompt de UAC ou Firewall, nenhum instalador na máquina do proprietário, e processos encerrados só pelo PID próprio.
 - **Sem release nova:** o que entrar forma o candidato v0.4.1, que só é publicado com o OK do proprietário.
 
+## Vocabulário decidido (T-022-12, coordenador, 2026-12-06)
+Vale para a UI, as mensagens do Rust e o guia:
+- **apresentação** = uma vez cantada (Player, histórico, resultado); **partida** só para Festa, Duelo e Desafio;
+- **medidas do treino** (não "métricas de treino" nem "Métricas exploratórias");
+- **medição da latência** (não "sonda");
+- **atraso das notas** (não "offset"; o IPC e o código não mudam);
+- **importe um arquivo (MIDI ou UltraStar)** (não "importe um MIDI");
+- o cartão de Ajustes se chama **Pontuação pela letra**, como o Rust e o guia.
+
 ## TASKS
 | ID | Tarefa | Dono | Status |
 |---|---|---|---|
@@ -16,6 +25,14 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
 | T-022-03 | **Lei 09: comandos por janela.** A janela `tv` só alcança os comandos de que precisa (QA v0.4.0 Q16), via manifesto de comandos do Tauri e capabilities por janela, sem quebrar a `main`. Mais caça a bugs no código de infra (jobs, tools, update, lan) com revisão própria. | Agente 1 | review |
 | T-022-04 | **Primeira experiência (UX):** percorrer o app como um usuário novo, no fake e nas capturas: instalar, biblioteca, referência, cantar, fila, TV, ajustes. Relatório de atritos (rótulo confuso, passo escondido, mensagem sem saída, contraste, teclado), com prioridade, para virar tarefas do Agente 3. Atualizar o guia no que mudar. | Agente 5 | todo |
 | T-022-05 | **Polimento de UI** a partir do T-022-04 e do backlog do QA. Inclui: recarregar o `Song` depois de aplicar o offset da referência, para a voz guia tocar com o `guideOffsetMs` novo (consequência do T-022-06). | Agente 3 | todo |
+| T-022-07 | **Acessibilidade das telas novas da v0.4.0** (TV, barra remota, cartões da voz guia): axe, teclado, foco, live regions, Texto grande. Relatório para o Agente 3. | Agente 5 | todo |
+| T-022-08 | **Margem do gate (SPEC-004 R4).** Detecção em voz × falsos positivos com ruído, para +4/+6/+8/+10 dB, sem enfraquecer o teste de vazamento. Implementar só se houver uma margem claramente melhor; senão, documentar a curva. | Agente 2 | todo |
+| T-022-09 | **Evidência com voz real do algoritmo v6** (SPEC-006, release-process passo 5): acapellas CC locais × referência extraída delas, deslocamentos de 0/±20/±40 ms, v5 × v6, viés da busca e um amador sintético. | Agente 4 | todo |
+| T-022-10 | **Transientes** (teclado, palmas, plosivas, batidas): quantos quadros viram voz e o efeito na nota e no vazamento. Corrigir pela causa só se relevante e sem regressão no banco de vozes. | Agente 2 | todo |
+| T-022-11 | **Precisão da âncora de sincronização:** medir de onde vem o erro de até 40 ms (chegada do IPC × rVFC) e reduzir (tempo de apresentação do rVFC, filtro de várias amostras), para depois baixar o `SYNC_TOLERANCE_MS`. Meta: p95 ≤ 15 ms. | Agente 4 | todo |
+| T-022-12 | **Mensagens de erro e aviso:** levantar todas (Rust e UI) e conferir se dizem o que aconteceu, o que fazer e se usam termos consistentes com o guia. Relatório por dono. | Agente 5 | todo |
+| T-022-13 | **Resiliência:** banco corrompido ou migração no meio, `settings.json` inválido, disco cheio (banco, voz guia, downloads, instalações, log), pasta da biblioteca desconectada, rotação do log. O app abre, explica e nunca perde dados em silêncio. | Agente 1 | review |
+| T-022-14 | **Textos das mensagens** (`docs/testing/messages-v0.4.md`, branch do Agente 5): cada dono corrige os seus achados, com o vocabulário decidido acima. Erro técnico cru nunca chega à tela: vai para o log, e a tela mostra o texto do app com a saída. | Agentes 1–4 | todo |
 | T-022-06 | **Q12: offset da voz guia de clipe.** Quando o offset de uma referência que veio de karaokê + clipe é corrigido à mão, `guide_offset_ms` acompanha a mesma diferença. Só nesse caso: na biblioteca e no YouTube com voz, a voz guia já está alinhada ao vídeo. Exceção de dono: `reference.rs::set_offset` (do Agente 1). | Agente 2 | todo |
 
 ## STATUS
@@ -37,3 +54,20 @@ Pedido do proprietário (2026-12-06), ausente por ~12 h: testes com voz, algorit
     - `update_yt_dlp` deixa versão e hash antigos se o `--version` falhar logo depois da troca do exe;
     - uma remoção parcial (arquivo preso) é relatada como "em uso, tente de novo", e tentar de novo resolve;
     - há uma janela de milissegundos em que um clipe escolhido logo que o worker pega o job é ignorado (o job termina `needs_original`, e escolher de novo resolve).
+- 2026-12-06, Agente 1: T-022-13 e a parte do Agente 1 na T-022-14 em `review` (`agent-1/improve-resilience`). Cada cenário teve um teste que reproduz; a correção veio só onde faltava.
+  - **Banco danificado:** arquivo com lixo ou truncado → `db_corrupt`, com o caminho, "nada foi apagado", como restaurar a cópia `.bak-vN` mais nova (quando existe) e como começar do zero. O arquivo nunca é tocado (`quick_check` na abertura). E2E real (build `e2etest`, banco com lixo): o app abre, a Início mostra a explicação, e o arquivo continua igual.
+    - Um `-wal` órfão ou com lixo é ignorado pelo SQLite; ficou um teste de regressão.
+    - Uma migração que falha no meio desfaz só a versão que falhou e diz onde está a cópia.
+    - Restaurar pelo próprio app (botão) fica como proposta, porque precisa de UI.
+  - **Ajuste ilegível:** não há `settings.json`, os ajustes são linhas no SQLite. Uma linha que não é JSON, ou que tem outro tipo (gravada por uma versão nova), fazia todos os ajustes falharem. Agora essa chave volta ao padrão (com log), e a linha fica como está.
+  - **Disco cheio:** `io::Error` StorageFull (Windows 112/39), `SQLITE_FULL` e o stderr do yt-dlp/ffmpeg ("No space left on device", "Errno 28", "There is not enough space on the disk") viram `disk_full` "O disco está cheio. Libere espaço e tente de novo."
+    - O SQLite desfaz a instrução (teste com `max_page_count`).
+    - O download usa um writer injetado (`write_capped`), testado com ENOSPC; quem chama apaga o staging.
+    - A voz guia é do Agente 2 (`a_failed_encode_writes_nothing` já existe).
+    - O log é do plugin (❓: não testado com disco cheio).
+  - **Disco externo desconectado:** o vídeo falha, e o Player (notebook ou TV) mandava `playable = "no"`. A música ganhava "Formato incompatível", com o "Cantar" desligado, mesmo depois de o disco voltar. O `update_song` agora recusa com `song_file_missing` ("conecte o disco e tente de novo"). A mensagem de pasta não encontrada também diz o que fazer.
+  - **Log:** não crescia para sempre, mas o padrão do plugin (40 KB, KeepOne) apagava o arquivo inteiro a cada rotação. Agora são 1 MB + 3 arquivos datados.
+  - **Mensagens (T-022-14):**
+    - MSG-01/03/10: `io::Error` por tipo, sem o texto do Windows; uma função para a pasta de dados (`error::data_dir_err`); os erros internos terminam com o que fazer.
+    - MSG-02: microfone por tipo, sem o texto do cpal (vale também para o `performance.rs`, MSG-30).
+    - MSG-04 a 11: textos ajustados.
