@@ -21,6 +21,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - Uma partida ou noite de fila começada antes de atualizar e continuada depois mistura notas das duas versões no placar. Um Duelo em que cada lado cantou numa versão fica sem vencedor.
 
 ### Melhorado
+- Na revisão da referência, dá para **apagar as notas de um trecho** marcado no vídeo (um solo de instrumento, uma fala ou um efeito que a separação confundiu com a voz), com desfazer antes de salvar; ao validar, o aviso diz o que foi salvo (atraso, notas ou os dois).
+- O rastro da voz na tela **não pisca mais uma oitava acima ou abaixo** quando a leitura de um instante erra a oitava; uma troca de oitava de verdade aparece um instante depois. A pontuação não muda.
+- O resultado sai **mais rápido no fim da música** em computadores com vários núcleos, com a mesma nota de antes.
 - **Telas mais claras para quem começa:**
   - a referência melódica vazia oferece **Gerar automaticamente** (recomendado), **Gravar cantando** e **Importar arquivo**, e toda referência nova aparece como **Referência a conferir**;
   - o ajuste passa a se chamar **atraso das notas**, e validar a referência é um clique só;
@@ -57,6 +60,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versioname
   - ela não consegue mais apagar vozes guia, reler a biblioteca nem mudar outros ajustes, além do volume do vídeo e do painel de feedback.
 
 ### Corrigido
+- **Computador ocupado no meio da música:** quando o microfone perdia vários pedaços de áudio seguidos, as notas podiam ficar adiantadas por um instante e custar pontos; agora o app espera a confirmação antes de reajustar o tempo.
 - **Mensagens de erro mais claras:** falhas do microfone, da separação de voz, de arquivos e de disco agora dizem o que aconteceu e o que fazer, sem texto técnico (o detalhe vai para o registro técnico). O mesmo vale quando o vídeo não começa a tocar, quando a janela de escolher arquivo ou o navegador não abrem, e nos erros sem explicação própria ("Algo deu errado. Tente de novo; se continuar, feche e abra o app.").
 - **As telas falam a mesma língua:** "apresentação" para uma vez que alguém canta, "Medidas do treino" para o que se mede sem nota, "medição da latência" e "atraso das notas" em todas as telas.
 - **Disco cheio** agora é avisado como "O disco está cheio. Libere espaço e tente de novo.", inclusive nos downloads do YouTube, e nada fica gravado pela metade.
